@@ -1,0 +1,4979 @@
+{
+  "base_30_50": {
+    "gates": [
+      0.3,
+      0.5,
+      0.8
+    ],
+    "file": null,
+    "sha256": null,
+    "ba2_load_lut_sensor": {
+      "avg_cands": 6.45,
+      "p95_cands": 17,
+      "max_cands": 22,
+      "pct_gt32": 0.0
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.63
+      },
+      "3": {
+        "r800": 0.1935,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.7
+      },
+      "7": {
+        "r800": 0.6566,
+        "r950": 0.7154
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.54,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.5372,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7432027588701844,
+            "body_recall50": 0.7678571428571429,
+            "body_gt": 112,
+            "head_ap50": 0.770007127841481,
+            "head_recall50": 0.7747747747747747,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.697884426699393,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 4,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.189873417721519,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3333333333333333,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6765986014442169,
+            "body_recall50": 0.7171717171717171,
+            "body_gt": 99,
+            "head_ap50": 0.8450033075509019,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7773311858111285,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 3,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7247534278164638,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7661710542687468,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6766617971357763,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.666399838765596,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8459148380694546,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8055804114556832,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7726316960969113,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 3,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.42857142857142855,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7582368307019335,
+            "body_recall50": 0.7857142857142857,
+            "body_gt": 112,
+            "head_ap50": 0.8006317894317364,
+            "head_recall50": 0.8108108108108109,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6003664594684449,
+            "raw_eye_recall30": 0.7364864864864865,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6009997059658048,
+            "gated_eye_recall30": 0.7364864864864865,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9901638300003328,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7303370786516854,
+            "composite": 0.719956108699825,
+            "negative_fp_counts_by_class": {
+              "body": 11,
+              "head": 8,
+              "eye": 14
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4177215189873418,
+            "zero_fp_neg_ratio": 0.8227848101265823,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.2,
+              "fluffy_dog_breed": 0.42857142857142855,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.7777777777777778,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.0
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7086323005037781,
+            "body_recall50": 0.7575757575757576,
+            "body_gt": 99,
+            "head_ap50": 0.8527031764893029,
+            "head_recall50": 0.8623853211009175,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8374486187444945,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.7995946985791919,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 7,
+              "eye": 11
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.31645569620253167,
+            "zero_fp_neg_ratio": 0.8481012658227848,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.75
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7396916146296507,
+            "body_recall50": 0.7767857142857143,
+            "body_gt": 112,
+            "head_ap50": 0.7731253770125432,
+            "head_recall50": 0.7927927927927928,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5676456450923935,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5684437170976877,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8932238455460357,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6741573033707865,
+            "composite": 0.6937535695799606,
+            "negative_fp_counts_by_class": {
+              "body": 12,
+              "head": 8,
+              "eye": 13
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4177215189873418,
+            "zero_fp_neg_ratio": 0.810126582278481,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.4,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.4,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.6111111111111112,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7138525248113647,
+            "body_recall50": 0.7676767676767676,
+            "body_gt": 99,
+            "head_ap50": 0.8697704538786096,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8422367613706011,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8088189310604535,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 8,
+              "eye": 9
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.3037974683544304,
+            "zero_fp_neg_ratio": 0.8354430379746836,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.2777777777777778,
+              "sofa_armchair": 0.125,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.88
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.88,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.92
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.92,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 88.0,
+            "orphan": 9
+          },
+          "LUT": {
+            "head": 85.0,
+            "eye": 97.0,
+            "surv": 84.0,
+            "orphan": 13
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 80.4,
+            "eye": 90.2,
+            "surv": 79.4,
+            "orphan": 11
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 95.0,
+            "eye": 98.0,
+            "surv": 94.0,
+            "orphan": 4
+          },
+          "LUT": {
+            "head": 93.0,
+            "eye": 97.0,
+            "surv": 92.0,
+            "orphan": 5
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 91.2,
+            "eye": 95.1,
+            "surv": 89.2,
+            "orphan": 6
+          },
+          "LUT": {
+            "head": 87.3,
+            "eye": 95.1,
+            "surv": 86.3,
+            "orphan": 9
+          }
+        }
+      }
+    }
+  },
+  "strictFP_g25_35": {
+    "gates": [
+      0.25,
+      0.35,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_strictFP_g25_35.bin",
+    "sha256": "58ebec3fe0290109e3bb7158d2c61de6c9c01ee6eb5f14beb66e12b40165919c",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 9.21,
+      "p95_cands": 23,
+      "max_cands": 33,
+      "pct_gt32": 0.5
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.63
+      },
+      "3": {
+        "r800": 0.1935,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.7
+      },
+      "7": {
+        "r800": 0.4435,
+        "r950": 0.7154
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7432027588701844,
+            "body_recall50": 0.7678571428571429,
+            "body_gt": 112,
+            "head_ap50": 0.770007127841481,
+            "head_recall50": 0.7747747747747747,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.697884426699393,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 4,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.189873417721519,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3333333333333333,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6765986014442169,
+            "body_recall50": 0.7171717171717171,
+            "body_gt": 99,
+            "head_ap50": 0.8450033075509019,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7773311858111285,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 3,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7247534278164638,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7661710542687468,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6766617971357763,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.666399838765596,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8459148380694546,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8055804114556832,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7726316960969113,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 3,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.42857142857142855,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7653417584844313,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.8214085994472896,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6066604475284878,
+            "raw_eye_recall30": 0.75,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6071892898805753,
+            "gated_eye_recall30": 0.75,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.04777748832867,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7415730337078652,
+            "composite": 0.7313132159374321,
+            "negative_fp_counts_by_class": {
+              "body": 15,
+              "head": 14,
+              "eye": 31
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.759493670886076,
+            "zero_fp_neg_ratio": 0.7468354430379747,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7233943146366686,
+            "body_recall50": 0.7777777777777778,
+            "body_gt": 99,
+            "head_ap50": 0.8675532650151349,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365887,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8093980992961307,
+            "negative_fp_counts_by_class": {
+              "body": 10,
+              "head": 8,
+              "eye": 13
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.3924050632911392,
+            "zero_fp_neg_ratio": 0.810126582278481,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.125,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7465239127662967,
+            "body_recall50": 0.7857142857142857,
+            "body_gt": 112,
+            "head_ap50": 0.791985117179584,
+            "head_recall50": 0.8198198198198198,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.576715607500795,
+            "raw_eye_recall30": 0.722972972972973,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5773676039987582,
+            "gated_eye_recall30": 0.722972972972973,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9964815542165166,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6966292134831461,
+            "composite": 0.7052922113148797,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 15,
+              "eye": 29
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.7721518987341772,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.8,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 1.1666666666666667,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7433965986859021,
+            "body_recall50": 0.8080808080808081,
+            "body_gt": 99,
+            "head_ap50": 0.8617517759247411,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8422367613706011,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8159940630340098,
+            "negative_fp_counts_by_class": {
+              "body": 11,
+              "head": 13,
+              "eye": 15
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7341772151898734,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.75
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.88
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.88,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 0.96,
+          "surv": 0.88
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 88.0,
+            "orphan": 9
+          },
+          "LUT": {
+            "head": 85.0,
+            "eye": 97.0,
+            "surv": 84.0,
+            "orphan": 13
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 80.4,
+            "eye": 90.2,
+            "surv": 79.4,
+            "orphan": 11
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  },
+  "strictFP_g20_35": {
+    "gates": [
+      0.2,
+      0.35,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_strictFP_g20_35.bin",
+    "sha256": "ea8e9836013405357759efad09f890bdee954b8155956ffb4330124567bb4a23",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 9.21,
+      "p95_cands": 23,
+      "max_cands": 33,
+      "pct_gt32": 0.5
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.63
+      },
+      "3": {
+        "r800": 0.1935,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.7
+      },
+      "7": {
+        "r800": 0.4435,
+        "r950": 0.7154
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7432027588701844,
+            "body_recall50": 0.7678571428571429,
+            "body_gt": 112,
+            "head_ap50": 0.770007127841481,
+            "head_recall50": 0.7747747747747747,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.697884426699393,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 4,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.189873417721519,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3333333333333333,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6765986014442169,
+            "body_recall50": 0.7171717171717171,
+            "body_gt": 99,
+            "head_ap50": 0.8450033075509019,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7773311858111285,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 3,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7247534278164638,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7661710542687468,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6766617971357763,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.666399838765596,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8459148380694546,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8055804114556832,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7726316960969113,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 3,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.42857142857142855,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7653417584844313,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.8214085994472896,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6066604475284878,
+            "raw_eye_recall30": 0.75,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6071892898805753,
+            "gated_eye_recall30": 0.75,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.04777748832867,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7415730337078652,
+            "composite": 0.7313132159374321,
+            "negative_fp_counts_by_class": {
+              "body": 15,
+              "head": 14,
+              "eye": 31
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.759493670886076,
+            "zero_fp_neg_ratio": 0.7468354430379747,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7233943146366686,
+            "body_recall50": 0.7777777777777778,
+            "body_gt": 99,
+            "head_ap50": 0.8675532650151349,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365887,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8093980992961307,
+            "negative_fp_counts_by_class": {
+              "body": 10,
+              "head": 8,
+              "eye": 13
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.3924050632911392,
+            "zero_fp_neg_ratio": 0.810126582278481,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.125,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7465239127662967,
+            "body_recall50": 0.7857142857142857,
+            "body_gt": 112,
+            "head_ap50": 0.791985117179584,
+            "head_recall50": 0.8198198198198198,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.576715607500795,
+            "raw_eye_recall30": 0.722972972972973,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5773676039987582,
+            "gated_eye_recall30": 0.722972972972973,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9964815542165166,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6966292134831461,
+            "composite": 0.7052922113148797,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 15,
+              "eye": 29
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.7721518987341772,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.8,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 1.1666666666666667,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7433965986859021,
+            "body_recall50": 0.8080808080808081,
+            "body_gt": 99,
+            "head_ap50": 0.8617517759247411,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8422367613706011,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8159940630340098,
+            "negative_fp_counts_by_class": {
+              "body": 11,
+              "head": 13,
+              "eye": 15
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7341772151898734,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.75
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.88
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.88,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 0.96,
+          "surv": 0.88
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 88.0,
+            "orphan": 9
+          },
+          "LUT": {
+            "head": 85.0,
+            "eye": 97.0,
+            "surv": 84.0,
+            "orphan": 13
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 80.4,
+            "eye": 90.2,
+            "surv": 79.4,
+            "orphan": 11
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  },
+  "strictFP_g20_30": {
+    "gates": [
+      0.2,
+      0.3,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_strictFP_g20_30.bin",
+    "sha256": "e14ac4941ce981c9da586f994abc4c05971fc51dab00e46f36c9d2179b723f61",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 10.39,
+      "p95_cands": 25,
+      "max_cands": 37,
+      "pct_gt32": 1.0
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.63
+      },
+      "3": {
+        "r800": 0.1935,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.7
+      },
+      "7": {
+        "r800": 0.4435,
+        "r950": 0.7154
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7432027588701844,
+            "body_recall50": 0.7678571428571429,
+            "body_gt": 112,
+            "head_ap50": 0.770007127841481,
+            "head_recall50": 0.7747747747747747,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.697884426699393,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 4,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.189873417721519,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3333333333333333,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6765986014442169,
+            "body_recall50": 0.7171717171717171,
+            "body_gt": 99,
+            "head_ap50": 0.8450033075509019,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7773311858111285,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 3,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7247534278164638,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7661710542687468,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6766617971357763,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.666399838765596,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8459148380694546,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8055804114556832,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7726316960969113,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 3,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.11392405063291139,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.42857142857142855,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7725165033823906,
+            "body_recall50": 0.8035714285714286,
+            "body_gt": 112,
+            "head_ap50": 0.8204528704965394,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6119882576502351,
+            "raw_eye_recall30": 0.7635135135135135,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6126044435782378,
+            "gated_eye_recall30": 0.7635135135135135,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.0639865910164312,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7640449438202247,
+            "composite": 0.7351912724857227,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 16,
+              "eye": 35
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.8607594936708861,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 1.2,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.4444444444444444,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7447478512681817,
+            "body_recall50": 0.8080808080808081,
+            "body_gt": 99,
+            "head_ap50": 0.8671706686721431,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365886,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8163884127256379,
+            "negative_fp_counts_by_class": {
+              "body": 13,
+              "head": 10,
+              "eye": 16
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7848101265822784,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 1.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 1.125
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.753375664497911,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.7850656273467878,
+            "head_recall50": 0.8108108108108109,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5789246138584904,
+            "raw_eye_recall30": 0.7297297297297297,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.579750139397035,
+            "gated_eye_recall30": 0.7297297297297297,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9990661196673218,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7078651685393258,
+            "composite": 0.7060638104139113,
+            "negative_fp_counts_by_class": {
+              "body": 19,
+              "head": 18,
+              "eye": 34
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.8987341772151899,
+            "zero_fp_neg_ratio": 0.6708860759493671,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 1.4,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 1.2857142857142858,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.25,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7578410532071681,
+            "body_recall50": 0.8282828282828283,
+            "body_gt": 99,
+            "head_ap50": 0.8615451472777453,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.842236761370601,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8207400049920999,
+            "negative_fp_counts_by_class": {
+              "body": 14,
+              "head": 14,
+              "eye": 16
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.5569620253164557,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.4285714285714286,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.6111111111111112,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.88
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.88,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.88,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 0.96,
+          "surv": 0.88
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 88.0,
+            "orphan": 9
+          },
+          "LUT": {
+            "head": 85.0,
+            "eye": 97.0,
+            "surv": 84.0,
+            "orphan": 13
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 80.4,
+            "eye": 90.2,
+            "surv": 79.4,
+            "orphan": 11
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  },
+  "valopt_g25_35": {
+    "gates": [
+      0.25,
+      0.35,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_valopt_g25_35.bin",
+    "sha256": "e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 9.21,
+      "p95_cands": 23,
+      "max_cands": 33,
+      "pct_gt32": 0.5
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.6
+      },
+      "3": {
+        "r800": 0.1135,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.68
+      },
+      "7": {
+        "r800": 0.4216,
+        "r950": 0.68
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7354402475398072,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7782366587615022,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.6980400998959411,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.20253164556962025,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6674536903084762,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8449397759654169,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7742617049040534,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 4,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9240506329113924,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.724713075624847,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7675375290177893,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6771038379882516,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6658951847947566,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8545607023750893,
+            "head_recall50": 0.8623853211009175,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8050384479200923,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7751647783633127,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 4,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.5714285714285714,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.764669805682731,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.8221513813690914,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6066604475284878,
+            "raw_eye_recall30": 0.75,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6071892898805753,
+            "gated_eye_recall30": 0.75,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.04777748832867,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7415730337078652,
+            "composite": 0.7313368256441327,
+            "negative_fp_counts_by_class": {
+              "body": 15,
+              "head": 14,
+              "eye": 31
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.759493670886076,
+            "zero_fp_neg_ratio": 0.7468354430379747,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7214172874910828,
+            "body_recall50": 0.7777777777777778,
+            "body_gt": 99,
+            "head_ap50": 0.867557873862733,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365887,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8087406265301348,
+            "negative_fp_counts_by_class": {
+              "body": 10,
+              "head": 8,
+              "eye": 13
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.3924050632911392,
+            "zero_fp_neg_ratio": 0.810126582278481,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.125,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.74648356057468,
+            "body_recall50": 0.7857142857142857,
+            "body_gt": 112,
+            "head_ap50": 0.7935219509397112,
+            "head_recall50": 0.8198198198198198,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.576715607500795,
+            "raw_eye_recall30": 0.722972972972973,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5773676039987582,
+            "gated_eye_recall30": 0.722972972972973,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9964815542165166,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6966292134831461,
+            "composite": 0.7057910385043832,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 15,
+              "eye": 29
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.7721518987341772,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.8,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 1.1666666666666667,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7352778794321623,
+            "body_recall50": 0.797979797979798,
+            "body_gt": 99,
+            "head_ap50": 0.8624125909609228,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8422367613706011,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8135080949614903,
+            "negative_fp_counts_by_class": {
+              "body": 11,
+              "head": 13,
+              "eye": 15
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7341772151898734,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.75
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.92
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.92,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 91.0,
+            "eye": 97.0,
+            "surv": 90.0,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 87.0,
+            "orphan": 10
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 83.3,
+            "eye": 90.2,
+            "surv": 81.4,
+            "orphan": 9
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  },
+  "valopt_g20_35": {
+    "gates": [
+      0.2,
+      0.35,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_valopt_g20_35.bin",
+    "sha256": "58bcc43b78ceb00480d33163a38bb1c8956cb023c6f3b0274c1167cce3ea977d",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 9.21,
+      "p95_cands": 23,
+      "max_cands": 33,
+      "pct_gt32": 0.5
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.6
+      },
+      "3": {
+        "r800": 0.1135,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.68
+      },
+      "7": {
+        "r800": 0.4216,
+        "r950": 0.68
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7354402475398072,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7782366587615022,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.6980400998959411,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.20253164556962025,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6674536903084762,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8449397759654169,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7742617049040534,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 4,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9240506329113924,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.724713075624847,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7675375290177893,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6771038379882516,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6658951847947566,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8545607023750893,
+            "head_recall50": 0.8623853211009175,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8050384479200923,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7751647783633127,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 4,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.5714285714285714,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.764669805682731,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.8221513813690914,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6066604475284878,
+            "raw_eye_recall30": 0.75,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6071892898805753,
+            "gated_eye_recall30": 0.75,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.04777748832867,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7415730337078652,
+            "composite": 0.7313368256441327,
+            "negative_fp_counts_by_class": {
+              "body": 15,
+              "head": 14,
+              "eye": 31
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.759493670886076,
+            "zero_fp_neg_ratio": 0.7468354430379747,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7214172874910828,
+            "body_recall50": 0.7777777777777778,
+            "body_gt": 99,
+            "head_ap50": 0.867557873862733,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365887,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8087406265301348,
+            "negative_fp_counts_by_class": {
+              "body": 10,
+              "head": 8,
+              "eye": 13
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.3924050632911392,
+            "zero_fp_neg_ratio": 0.810126582278481,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.7142857142857143,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.125,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.74648356057468,
+            "body_recall50": 0.7857142857142857,
+            "body_gt": 112,
+            "head_ap50": 0.7935219509397112,
+            "head_recall50": 0.8198198198198198,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.576715607500795,
+            "raw_eye_recall30": 0.722972972972973,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5773676039987582,
+            "gated_eye_recall30": 0.722972972972973,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9964815542165166,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6966292134831461,
+            "composite": 0.7057910385043832,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 15,
+              "eye": 29
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.7721518987341772,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.8,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 1.1666666666666667,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7352778794321623,
+            "body_recall50": 0.797979797979798,
+            "body_gt": 99,
+            "head_ap50": 0.8624125909609228,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8422367613706011,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8135080949614903,
+            "negative_fp_counts_by_class": {
+              "body": 11,
+              "head": 13,
+              "eye": 15
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7341772151898734,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.1428571428571428,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.75,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.75
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.92
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.92,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 91.0,
+            "eye": 97.0,
+            "surv": 90.0,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 87.0,
+            "orphan": 10
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 83.3,
+            "eye": 90.2,
+            "surv": 81.4,
+            "orphan": 9
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  },
+  "valopt_g20_30": {
+    "gates": [
+      0.2,
+      0.3,
+      0.8
+    ],
+    "file": "rank_table_754_v3_3c_designB_valopt_g20_30.bin",
+    "sha256": "5f1ec75fccfeb16f2205ab7972aeae4f3f297339558b904a87738dffba5cbb6b",
+    "ba2_load_lut_sensor": {
+      "avg_cands": 10.39,
+      "p95_cands": 25,
+      "max_cands": 37,
+      "pct_gt32": 1.0
+    },
+    "curves": {
+      "0": {
+        "r800": 0.0257,
+        "r950": 0.1689
+      },
+      "1": {
+        "r800": 0.1725,
+        "r950": 0.5701
+      },
+      "2": {
+        "r800": 0.0941,
+        "r950": 0.6
+      },
+      "3": {
+        "r800": 0.1135,
+        "r950": 0.6912
+      },
+      "4": {
+        "r800": 0.1399,
+        "r950": 0.5787
+      },
+      "5": {
+        "r800": 0.0698,
+        "r950": 0.5
+      },
+      "6": {
+        "r800": 0.325,
+        "r950": 0.68
+      },
+      "7": {
+        "r800": 0.4216,
+        "r950": 0.68
+      },
+      "8": {
+        "r800": 0.0863,
+        "r950": 0.7369
+      },
+      "9": {
+        "r800": 0.328,
+        "r950": 0.6572
+      },
+      "10": {
+        "r800": 0.372,
+        "r950": 0.6
+      },
+      "11": {
+        "r800": 0.4073,
+        "r950": 0.6569
+      }
+    },
+    "test": {
+      "search_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7354402475398072,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7782366587615022,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.580268487931734,
+            "raw_eye_recall30": 0.7027027027027027,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5804433933865136,
+            "gated_eye_recall30": 0.7027027027027027,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9877566087820737,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6853932584269663,
+            "composite": 0.6980400998959411,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 4
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.20253164556962025,
+            "zero_fp_neg_ratio": 0.8987341772151899,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.125,
+              "in_domain_absent": 0.3888888888888889,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6674536903084762,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8449397759654169,
+            "head_recall50": 0.8532110091743119,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.8103916484382669,
+            "raw_eye_recall30": 0.8299319727891157,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8103916484382669,
+            "gated_eye_recall30": 0.8299319727891157,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.911741630705761,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7742617049040534,
+            "negative_fp_counts_by_class": {
+              "body": 4,
+              "head": 4,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9240506329113924,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.2857142857142857,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.375
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.724713075624847,
+            "body_recall50": 0.7589285714285714,
+            "body_gt": 112,
+            "head_ap50": 0.7675375290177893,
+            "head_recall50": 0.7837837837837838,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5388499621937282,
+            "raw_eye_recall30": 0.6554054054054054,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.5390609093221186,
+            "gated_eye_recall30": 0.6554054054054054,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.8149883466738193,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.6179775280898876,
+            "composite": 0.6771038379882516,
+            "negative_fp_counts_by_class": {
+              "body": 7,
+              "head": 5,
+              "eye": 2
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.17721518987341772,
+            "zero_fp_neg_ratio": 0.8860759493670886,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 0.14285714285714285,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.375,
+              "in_domain_absent": 0.2222222222222222,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.6658951847947566,
+            "body_recall50": 0.7070707070707071,
+            "body_gt": 99,
+            "head_ap50": 0.8545607023750893,
+            "head_recall50": 0.8623853211009175,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.804808275923538,
+            "raw_eye_recall30": 0.8231292517006803,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8050384479200923,
+            "gated_eye_recall30": 0.8231292517006803,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7833877933469344,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.6666666666666666,
+            "composite": 0.7751647783633127,
+            "negative_fp_counts_by_class": {
+              "body": 3,
+              "head": 4,
+              "eye": 3
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.12658227848101267,
+            "zero_fp_neg_ratio": 0.9367088607594937,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.2,
+              "dog_solo": 0.0,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 0.5714285714285714,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.0,
+              "in_domain_absent": 0.16666666666666666,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 0.25
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      },
+      "track_z5ii": {
+        "lut": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7717810572630092,
+            "body_recall50": 0.8035714285714286,
+            "body_gt": 112,
+            "head_ap50": 0.8214452862886648,
+            "head_recall50": 0.8378378378378378,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.6119882576502351,
+            "raw_eye_recall30": 0.7635135135135135,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.6125830096635484,
+            "gated_eye_recall30": 0.7635135135135135,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 2.0639865910164312,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7640449438202247,
+            "composite": 0.7352697844050741,
+            "negative_fp_counts_by_class": {
+              "body": 17,
+              "head": 16,
+              "eye": 35
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.8607594936708861,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 1.2,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 0.8571428571428571,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.0,
+              "in_domain_absent": 1.4444444444444444,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7427708241225958,
+            "body_recall50": 0.8080808080808081,
+            "body_gt": 99,
+            "head_ap50": 0.8673080032328773,
+            "head_recall50": 0.8807339449541285,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.836925901705879,
+            "raw_eye_recall30": 0.8639455782312925,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8372467182365886,
+            "gated_eye_recall30": 0.8639455782312925,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.9695188264054604,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7407407407407407,
+            "composite": 0.8157751818640205,
+            "negative_fp_counts_by_class": {
+              "body": 13,
+              "head": 10,
+              "eye": 16
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.4936708860759494,
+            "zero_fp_neg_ratio": 0.7848101265822784,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.0,
+              "cat_bear_animal": 0.6,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.0,
+              "fluffy_dog_breed": 1.0,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.5555555555555556,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 1.125
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        },
+        "srgb": {
+          "sensor": {
+            "images": 198,
+            "body_ap50": 0.7532753798664992,
+            "body_recall50": 0.7946428571428571,
+            "body_gt": 112,
+            "head_ap50": 0.7865017295273762,
+            "head_recall50": 0.8108108108108109,
+            "head_gt": 111,
+            "raw_eye_ap30": 0.5789246138584904,
+            "raw_eye_recall30": 0.7297297297297297,
+            "raw_eye_gt": 148,
+            "gated_eye_ap30": 0.579750139397035,
+            "gated_eye_recall30": 0.7297297297297297,
+            "gated_eye_gt": 148,
+            "eye_median_err_px": 1.9990661196673218,
+            "small_eye_gt": 89,
+            "small_eye_recall30": 0.7078651685393258,
+            "composite": 0.7065090829303035,
+            "negative_fp_counts_by_class": {
+              "body": 19,
+              "head": 18,
+              "eye": 34
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.8987341772151899,
+            "zero_fp_neg_ratio": 0.6708860759493671,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 1.4,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.9,
+              "fluffy_dog_breed": 1.2857142857142858,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 1.25,
+              "in_domain_absent": 1.2222222222222223,
+              "sofa_armchair": 0.0,
+              "teddy_plush": 1.5
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          },
+          "upright": {
+            "images": 198,
+            "body_ap50": 0.7496699201399926,
+            "body_recall50": 0.8181818181818182,
+            "body_gt": 99,
+            "head_ap50": 0.8622059623139271,
+            "head_recall50": 0.8715596330275229,
+            "head_gt": 109,
+            "raw_eye_ap30": 0.842236761370601,
+            "raw_eye_recall30": 0.8707482993197279,
+            "raw_eye_gt": 147,
+            "gated_eye_ap30": 0.8428338144913862,
+            "gated_eye_recall30": 0.8707482993197279,
+            "gated_eye_gt": 147,
+            "eye_median_err_px": 1.7946805430071262,
+            "small_eye_gt": 27,
+            "small_eye_recall30": 0.7037037037037037,
+            "composite": 0.8182365656484353,
+            "negative_fp_counts_by_class": {
+              "body": 14,
+              "head": 14,
+              "eye": 16
+            },
+            "negative_images": 79,
+            "neg_fp_per_img": 0.5569620253164557,
+            "zero_fp_neg_ratio": 0.7215189873417721,
+            "neg_fp_per_img_by_category": {
+              "adversarial_real": 0.3333333333333333,
+              "cat_bear_animal": 0.8,
+              "dog_solo": 0.1,
+              "dog_with_person": 0.1,
+              "fluffy_dog_breed": 1.4285714285714286,
+              "fur_rug_blanket": 0.0,
+              "human_portrait": 0.875,
+              "in_domain_absent": 0.6111111111111112,
+              "sofa_armchair": 0.25,
+              "teddy_plush": 0.875
+            },
+            "negative_images_by_category": {
+              "in_domain_absent": 18,
+              "adversarial_real": 3,
+              "cat_bear_animal": 5,
+              "dog_solo": 10,
+              "dog_with_person": 10,
+              "fluffy_dog_breed": 7,
+              "fur_rug_blanket": 2,
+              "human_portrait": 8,
+              "sofa_armchair": 8,
+              "teddy_plush": 8
+            }
+          }
+        }
+      }
+    },
+    "stress": {
+      "search_z5ii": {
+        "c32": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "t65": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.88,
+          "head": 1.0,
+          "surv": 0.88
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.92
+        },
+        "panB": {
+          "eye": 0.88,
+          "head": 0.92,
+          "surv": 0.8
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 0.92,
+          "surv": 0.84
+        }
+      },
+      "track_z5ii": {
+        "c32": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "t65": {
+          "eye": 1.0,
+          "head": 1.0,
+          "surv": 1.0
+        },
+        "t105": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "corTL": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "corBR": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panL": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panR": {
+          "eye": 0.96,
+          "head": 1.0,
+          "surv": 0.96
+        },
+        "panT": {
+          "eye": 0.96,
+          "head": 0.92,
+          "surv": 0.96
+        },
+        "panB": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        },
+        "panB_blur": {
+          "eye": 0.92,
+          "head": 1.0,
+          "surv": 0.92
+        }
+      }
+    },
+    "live": {
+      "search_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 91.0,
+            "eye": 97.0,
+            "surv": 90.0,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 88.0,
+            "eye": 97.0,
+            "surv": 87.0,
+            "orphan": 10
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 89.2,
+            "eye": 93.1,
+            "surv": 86.3,
+            "orphan": 7
+          },
+          "LUT": {
+            "head": 83.3,
+            "eye": 90.2,
+            "surv": 81.4,
+            "orphan": 9
+          }
+        }
+      },
+      "track_z5ii": {
+        "rec_20261220_151857_lr_jump": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_152225_closeup": {
+          "LiveJPEG": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          },
+          "LUT": {
+            "head": 100.0,
+            "eye": 100.0,
+            "surv": 100.0,
+            "orphan": 0
+          }
+        },
+        "rec_20261220_161207_pan_edge": {
+          "LiveJPEG": {
+            "head": 99.0,
+            "eye": 99.0,
+            "surv": 98.0,
+            "orphan": 1
+          },
+          "LUT": {
+            "head": 98.0,
+            "eye": 100.0,
+            "surv": 98.0,
+            "orphan": 2
+          }
+        },
+        "rec_20261220_162459_pan_edge": {
+          "LiveJPEG": {
+            "head": 97.1,
+            "eye": 97.1,
+            "surv": 95.1,
+            "orphan": 2
+          },
+          "LUT": {
+            "head": 93.1,
+            "eye": 96.1,
+            "surv": 91.2,
+            "orphan": 5
+          }
+        }
+      }
+    }
+  }
+}

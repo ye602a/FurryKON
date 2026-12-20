@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="obsidian">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FurryKON × FPW Studio — Nikon Z5II Companion</title>
+<style>
+/* ============================================================================
+   FPW UIKIT — Author / Design System by 折纸千野 (Used with permission)
+   ============================================================================ */
+:root {
+  --top-bar-h: 42px;
+  --inspector-w: 340px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 22px;
+  --sp-xs: 4px;
+  --sp-sm: 6px;
+  --sp-md: 10px;
+  --sp-lg: 16px;
+  --dur: 0.24s;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: "Google Sans Flex", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-num: "Google Sans Flex", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+}
+
+/* Theme 1: Obsidian (暗房红黑) — #0D0D0E anodized mat + #E04426 Leica vermilion */
+html[data-theme="obsidian"] {
+  --canvas: #0D0D0E;
+  --lightbox-mat: #131315;
+  --shell: rgba(21, 21, 23, 0.94);
+  --well: rgba(12, 12, 14, 0.84);
+  --card: #17171A;
+  --elevated: #212125;
+  --hover: #27272C;
+  --border: rgba(255, 255, 255, 0.094);
+  --border-rim: rgba(255, 255, 255, 0.188);
+  --text: rgba(244, 242, 237, 0.95);
+  --muted: rgba(216, 213, 206, 0.82);
+  --dim: rgba(172, 169, 162, 0.58);
+  --accent: #E04426;
+  --accent-text: #FFFFFF;
+  --accent-surface: rgba(224, 68, 38, 0.175);
+  --inv-bg: #F4F2ED;
+  --inv-fg: #121214;
+  --inv-hover: #FFFFFF;
+  --good: #4CC984;
+  --warning: #E5A94C;
+  --error: #E04426;
+  --glass-bg: rgba(24, 24, 28, 0.62);
+  --glass-rim: rgba(255, 255, 255, 0.22);
+  --glass-spec: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 48%, rgba(255,255,255,0.06) 100%);
+  --shadow-subtle: 0 1px 4px rgba(0,0,0,0.24), 0 5px 16px rgba(0,0,0,0.22);
+  --shadow-card: 0 1.5px 5px rgba(0,0,0,0.30), 0 7px 22px rgba(0,0,0,0.28);
+  --shadow-floating: 0 2px 6.5px rgba(0,0,0,0.36), 0 11px 32px rgba(0,0,0,0.34);
+}
+
+/* Theme 2: ArchivalPaper (棉纸奶白) — #EFECE6 baryta mat + #C9361A Leica vermilion */
+html[data-theme="paper"] {
+  --canvas: #EFECE6;
+  --lightbox-mat: #131315;
+  --shell: rgba(249, 247, 242, 0.95);
+  --well: rgba(232, 228, 220, 0.84);
+  --card: #FAF8F4;
+  --elevated: #F6F3EC;
+  --hover: #EEEAE1;
+  --border: rgba(28, 26, 23, 0.094);
+  --border-rim: rgba(28, 26, 23, 0.204);
+  --text: rgba(24, 23, 21, 0.96);
+  --muted: rgba(64, 61, 56, 0.84);
+  --dim: rgba(102, 98, 92, 0.66);
+  --accent: #C9361A;
+  --accent-text: #FFFFFF;
+  --accent-surface: rgba(201, 54, 26, 0.12);
+  --inv-bg: #1B1A18;
+  --inv-fg: #FAF8F4;
+  --inv-hover: #2F2D29;
+  --good: #1D8A4E;
+  --warning: #A66212;
+  --error: #C9361A;
+  --glass-bg: rgba(250, 248, 244, 0.72);
+  --glass-rim: rgba(28, 26, 23, 0.16);
+  --glass-spec: linear-gradient(180deg, rgba(255,255,255,0.68) 0%, rgba(255,255,255,0.12) 52%, rgba(255,255,255,0.30) 100%);
+  --shadow-subtle: 0 1px 4px rgba(0,0,0,0.08), 0 4px 14px rgba(0,0,0,0.09);
+  --shadow-card: 0 1.5px 5px rgba(0,0,0,0.10), 0 6px 20px rgba(0,0,0,0.11);
+  --shadow-floating: 0 2px 6.5px rgba(0,0,0,0.12), 0 10px 30px rgba(0,0,0,0.15);
+}
+
+/* Theme 3: AstroNight (星夜暗红) — Nikon Z8/Z9 Warm Display Colors Mode 2 */
+html[data-theme="astro"] {
+  --canvas: #0E0809;
+  --lightbox-mat: #0B0607;
+  --shell: rgba(24, 13, 15, 0.94);
+  --well: rgba(14, 7, 9, 0.86);
+  --card: #221215;
+  --elevated: #2E191D;
+  --hover: #381E23;
+  --border: rgba(235, 118, 92, 0.14);
+  --border-rim: rgba(240, 168, 86, 0.28);
+  --text: rgba(245, 214, 166, 0.96);
+  --muted: rgba(218, 154, 126, 0.85);
+  --dim: rgba(180, 110, 96, 0.70);
+  --accent: #E8A838;
+  --accent-text: #1A0B08;
+  --accent-surface: rgba(232, 168, 56, 0.18);
+  --inv-bg: #F2C97D;
+  --inv-fg: #1A0B08;
+  --inv-hover: #FBE0A8;
+  --good: #A9C66B;
+  --warning: #F2BE49;
+  --error: #E2442F;
+  --glass-bg: rgba(34, 18, 21, 0.72);
+  --glass-rim: rgba(240, 168, 86, 0.30);
+  --glass-spec: linear-gradient(180deg, rgba(245,214,166,0.14) 0%, rgba(245,214,166,0.02) 50%, rgba(232,168,56,0.08) 100%);
+  --shadow-subtle: 0 1px 4px rgba(0,0,0,0.34), 0 5px 16px rgba(0,0,0,0.32);
+  --shadow-card: 0 1.5px 5px rgba(0,0,0,0.40), 0 7px 22px rgba(0,0,0,0.38);
+  --shadow-floating: 0 2px 6.5px rgba(0,0,0,0.46), 0 11px 32px rgba(0,0,0,0.44);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--canvas); color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; line-height: 17px;
+  -webkit-font-smoothing: antialiased;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+/* --- Layout Shell --- */
+.app {
+  display: flex; flex-direction: column; width: 100%; height: 100%;
+}
+
+/* --- Top Bar (42px FPW UIKIT) --- */
+.topbar {
+  height: var(--top-bar-h); flex: 0 0 var(--top-bar-h);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; gap: 12px;
+  background: var(--shell);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  z-index: 20;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+.brand {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.brand-badge {
+  width: 24px; height: 24px; border-radius: var(--r-sm);
+  background: var(--inv-bg); color: var(--inv-fg);
+  display: grid; place-items: center; overflow: hidden;
+  box-shadow: var(--shadow-subtle); flex-shrink: 0;
+}
+.brand-badge img {
+  width: 20px; height: 20px; object-fit: contain;
+  filter: invert(1);
+}
+html[data-theme="paper"] .brand-badge img { filter: none; }
+.brand-title {
+  font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap;
+}
+.brand-sub {
+  font-size: 11.5px; color: var(--dim); font-weight: 500;
+}
+.conn-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px; border-radius: var(--r-sm);
+  background: var(--card); border: 1px solid var(--border);
+  font-size: 11.5px; color: var(--muted); cursor: pointer;
+  transition: all 0.16s var(--ease);
+}
+.conn-pill:hover { background: var(--hover); border-color: var(--border-rim); color: var(--text); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); transition: background 0.2s; }
+.dot.ok { background: var(--good); box-shadow: 0 0 8px var(--good); }
+.dot.err { background: var(--error); }
+
+/* Center Exposure Strip */
+.telemetry-strip {
+  display: flex; align-items: center; gap: 4px;
+  padding: 2px; border-radius: var(--r-md);
+  background: var(--well); border: 1px solid var(--border);
+  font-family: var(--font-num); font-variant-numeric: tabular-nums;
+}
+.tel-item {
+  display: flex; align-items: baseline; gap: 4px;
+  padding: 2px 9px; border-radius: var(--r-sm);
+  font-size: 12px; color: var(--text); font-weight: 500;
+}
+.tel-item .k { font-size: 11px; color: var(--dim); font-weight: 400; font-family: var(--font-sans); }
+.tel-sep { width: 1px; height: 12px; background: var(--border); }
+
+/* Right Topbar Controls */
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.segmented {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px; border-radius: var(--r-md);
+  background: var(--well); border: 1px solid var(--border);
+}
+.seg-btn {
+  white-space: nowrap;
+  height: 24px; padding: 0 9px; border: none; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted);
+  font-family: var(--font-sans); font-size: 11.5px; font-weight: 500;
+  cursor: pointer; transition: all 0.18s var(--ease);
+}
+.seg-btn:hover { color: var(--text); background: var(--hover); }
+.seg-btn.active {
+  background: var(--inv-bg); color: var(--inv-fg);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+}
+
+/* --- Workspace Main --- */
+.workspace {
+  flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden;
+  position: relative;
+}
+
+/* --- Center Optical Canvas --- */
+.stage {
+  flex: 1 1 auto; min-width: 0; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--canvas); overflow: hidden; padding: 14px 16px 76px;
+  transition: background var(--dur) var(--ease), padding var(--dur) var(--ease);
+}
+body.lightbox-dim .stage { background: var(--lightbox-mat); padding: 10px 10px 72px; }
+body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opacity: 0; pointer-events: none; }
+
+.viewport-frame {
+  position: relative; max-width: 100%; max-height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-lg); overflow: hidden;
+  background: #080809;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+#lv-img {
+  display: block; max-width: 100%; max-height: calc(100vh - 134px);
+  width: auto; height: auto; object-fit: contain;
+  cursor: crosshair;
+}
+#lv-overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
+}
+
+/* Canvas Corner HUD Badges */
+.hud-tl, .hud-tr {
+  position: absolute; top: 12px; display: flex; align-items: center; gap: 6px;
+  pointer-events: none; z-index: 6;
+}
+.hud-tl { left: 12px; }
+.hud-tr { right: 12px; }
+.hud-chip {
+  height: 24px; padding: 0 9px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(14, 14, 16, 0.72); color: #F4F2ED;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  font-size: 11.5px; font-family: var(--font-num); font-variant-numeric: tabular-nums;
+}
+.hud-chip.accent {
+  background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600;
+}
+.hud-chip.rec {
+  background: #E04426; color: #FFFFFF; border-color: transparent; font-weight: 600;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* Offline / Standby Placeholder */
+.standby-overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  background: rgba(13, 13, 14, 0.86); color: #F4F2ED; text-align: center;
+  padding: 24px; z-index: 8; transition: opacity 0.2s;
+}
+.standby-overlay.hidden { opacity: 0; pointer-events: none; }
+.standby-title { font-size: 15px; font-weight: 600; }
+.standby-desc { font-size: 12px; color: rgba(216,213,206,0.78); max-width: 360px; }
+
+/* --- Liquid Glass Floating DynamicBar (FPW RADII.pill = 22px) --- */
+.dynamic-bar {
+  position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+  height: 44px; padding: 5px 8px; border-radius: var(--r-pill);
+  display: flex; align-items: center; gap: 4px;
+  background: var(--glass-bg);
+  background-image: var(--glass-spec);
+  border: 1px solid var(--glass-rim);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--shadow-floating);
+  z-index: 15;
+  transition: all var(--dur) var(--ease);
+}
+.dbar-btn {
+  height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid transparent;
+  background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-sans); font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+  transition: all 0.16s var(--ease);
+}
+.dbar-btn:hover { background: var(--hover); border-color: var(--border); }
+.dbar-btn.primary {
+  background: var(--inv-bg); color: var(--inv-fg); font-weight: 600;
+}
+.dbar-btn.primary:hover { background: var(--inv-hover); }
+.dbar-btn.accent {
+  background: var(--accent); color: var(--accent-text); font-weight: 600;
+}
+.dbar-btn.active {
+  background: var(--accent-surface); color: var(--accent); border-color: var(--accent);
+}
+.dbar-sep { width: 1px; height: 18px; background: var(--border-rim); margin: 0 2px; }
+
+/* --- Right Inspector Sidebar (340px FPW Standard) --- */
+.inspector {
+  width: var(--inspector-w); flex: 0 0 auto;
+  background: var(--shell); border-left: 1px solid var(--border);
+  overflow-y: auto; padding: 10px;
+  display: flex; flex-direction: column; gap: 10px;
+  transition: width var(--dur) var(--ease), opacity var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.inspector::-webkit-scrollbar { width: 6px; }
+.inspector::-webkit-scrollbar-thumb { background: var(--border-rim); border-radius: 3px; }
+
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r-lg); padding: 10px 12px;
+  box-shadow: var(--shadow-subtle);
+  display: flex; flex-direction: column; gap: 8px;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.card-hdr {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.card-title {
+  font-size: 12.5px; font-weight: 600; color: var(--text); letter-spacing: 0.01em;
+}
+.card-meta {
+  font-size: 11.5px; color: var(--dim); font-family: var(--font-num); font-variant-numeric: tabular-nums;
+}
+
+/* Histogram Frame */
+.hist-well {
+  height: 68px; border-radius: var(--r-md); overflow: hidden;
+  background: var(--well); border: 1px solid var(--border);
+  position: relative;
+}
+#hist-canvas { width: 100%; height: 100%; display: block; }
+
+/* Subject Grid & AF Grid */
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.kit-btn {
+  height: 30px; padding: 0 9px; border-radius: var(--r-md);
+  border: 1px solid var(--border); background: var(--elevated); color: var(--text);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  cursor: pointer; transition: all 0.16s var(--ease);
+}
+.kit-btn:hover { background: var(--hover); border-color: var(--border-rim); }
+.kit-btn.active {
+  background: var(--inv-bg); color: var(--inv-fg); border-color: transparent; font-weight: 600;
+}
+.kit-btn.furry.active {
+  background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.12) inset;
+}
+.kit-btn.span-2 { grid-column: span 2; }
+.kit-btn.subtle { background: transparent; color: var(--muted); }
+.kit-btn.subtle:hover { background: var(--hover); color: var(--text); }
+
+/* Toggle Rows */
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 3px 0; cursor: pointer;
+}
+.toggle-label { font-size: 12px; color: var(--muted); }
+.toggle-sub { font-size: 11px; color: var(--dim); line-height: 15px; }
+.switch {
+  width: 34px; height: 20px; border-radius: 10px; position: relative;
+  background: var(--well); border: 1px solid var(--border-rim);
+  transition: all 0.18s var(--ease); flex-shrink: 0;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--muted); transition: all 0.18s var(--ease);
+}
+.switch.on { background: var(--accent); border-color: transparent; }
+.switch.on::after { left: 16px; background: var(--accent-text); }
+
+/* Hint Banner */
+.notice {
+  padding: 7px 9px; border-radius: var(--r-md);
+  background: var(--accent-surface); border: 1px solid var(--border);
+  font-size: 11.5px; line-height: 16px; color: var(--text);
+}
+.notice.good {
+  background: rgba(76, 201, 132, 0.13); border-color: rgba(76, 201, 132, 0.30);
+}
+
+/* Trace Metrics Mini Grid */
+.trace-metrics {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+}
+.metric-pill {
+  padding: 5px 7px; border-radius: var(--r-md);
+  background: var(--well); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 1px;
+}
+.metric-k { font-size: 10.5px; color: var(--dim); }
+.metric-v { font-size: 13px; font-weight: 600; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--text); }
+.metric-v.warn { color: var(--warning); }
+.metric-v.err { color: var(--error); }
+.metric-v.good { color: var(--good); }
+.tag-row {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+}
+.tag-btn {
+  height: 24px; padding: 0 4px; border-radius: var(--r-sm);
+  border: 1px solid var(--border); background: var(--well); color: var(--muted);
+  font-family: var(--font-sans); font-size: 11px; cursor: pointer;
+  transition: all 0.14s var(--ease);
+}
+.tag-btn:hover { color: var(--text); border-color: var(--border-rim); }
+.tag-btn.active { background: var(--accent-surface); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+/* Log Well */
+.log-well {
+  height: 108px; overflow-y: auto; padding: 6px 8px;
+  border-radius: var(--r-md); background: var(--well); border: 1px solid var(--border);
+  font-family: var(--font-num); font-size: 11px; line-height: 16px; color: var(--muted);
+  user-select: text;
+}
+.log-well div { white-space: pre-wrap; word-break: break-all; }
+
+/* Toast */
+.toast {
+  position: fixed; top: 54px; left: 50%; transform: translateX(-50%) translateY(-8px);
+  padding: 6px 14px; border-radius: var(--r-pill);
+  background: var(--inv-bg); color: var(--inv-fg);
+  font-size: 12px; font-weight: 500; box-shadow: var(--shadow-floating);
+  opacity: 0; pointer-events: none; transition: all 0.22s var(--ease); z-index: 50;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- 42px FurryKON × FPW Studio Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge" title="FurryKON × FPW Studio · FPW UIKIT by 折纸千野">
+        <img src="/assets/fursona_badge.jpg" alt="Furry" />
+      </div>
+      <div>
+        <div class="brand-title">FurryKON <span class="brand-sub">· Z5II Studio</span></div>
+      </div>
+      <button class="conn-pill" id="btn-reconnect" title="点击重新连接相机">
+        <span class="dot" id="conn-dot"></span>
+        <span id="conn-text">连接中...</span>
+      </button>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="tel-item"><span class="k">光圈</span><span id="tel-f">--</span></div>
+      <div class="tel-sep"></div>
+      <div class="tel-item"><span class="k">快门</span><span id="tel-s">--</span></div>
+      <div class="tel-sep"></div>
+      <div class="tel-item"><span class="k">ISO</span><span id="tel-iso">--</span></div>
+      <div class="tel-sep"></div>
+      <div class="tel-item"><span class="k">电量</span><span id="tel-bat">--%</span></div>
+      <div class="tel-sep"></div>
+      <div class="tel-item"><span class="k">LV</span><span id="tel-fps">-- FPS</span></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="conn-pill" id="btn-lang" onclick="toggleLang()" title="Switch UI Language (中 / EN)">中 / EN</button>
+      <button class="conn-pill" id="btn-lightbox" title="Tab 键切换暗房聚焦模式">暗房 Tab</button>
+      <div class="segmented" id="theme-seg">
+        <button class="seg-btn active" data-set-theme="obsidian">暗房红黑</button>
+        <button class="seg-btn" data-set-theme="paper">棉纸奶白</button>
+        <button class="seg-btn" data-set-theme="astro">星夜暗红</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Center Optical Stage -->
+    <section class="stage" id="stage">
+      <div class="viewport-frame" id="viewport-frame">
+        <img id="lv-img" src="/stream.mjpeg" alt="Z5II LiveView" draggable="false" />
+        <canvas id="lv-overlay"></canvas>
+
+        <div class="hud-tl">
+          <span class="hud-chip accent" id="hud-subj">Furry</span>
+          <span class="hud-chip" id="hud-afmode">AF 区域: --</span>
+          <span class="hud-chip rec" id="hud-rec" style="display:none;">● REC</span>
+          <span class="hud-chip rec" id="hud-trace" style="display:none;">● AF 轨迹</span>
+        </div>
+        <div class="hud-tr">
+          <span class="hud-chip" id="hud-af384" style="display:none;">384: --</span>
+          <span class="hud-chip" id="hud-afxy">AF: --</span>
+        </div>
+
+        <div class="standby-overlay" id="standby">
+          <div class="standby-title" id="standby-title">正在连接 Nikon Z5II…</div>
+          <div class="standby-desc" id="standby-desc">若相机已自动休眠，轻按半快门唤醒相机后点击下方按钮即可瞬间恢复实时画面。</div>
+          <button class="dbar-btn primary" onclick="sendCmd('reconnect', {})">重新连接相机</button>
+        </div>
+      </div>
+
+      <!-- Signature FPW Liquid Glass DynamicBar -->
+      <div class="dynamic-bar">
+        <button class="dbar-btn primary" onclick="sendCmd('af_drive', {})" title="Space">◎ AF-ON</button>
+        <button class="dbar-btn" onclick="sendCmd('cancel_af', {})">取消 AF</button>
+        <div class="dbar-sep"></div>
+        <button class="dbar-btn" onclick="sendCmd('capture_card', {})" title="Enter">📷 拍照</button>
+        <button class="dbar-btn" id="btn-rec" onclick="sendCmd('toggle_rec', {})" title="R">● 录像</button>
+        <div class="dbar-sep"></div>
+        <button class="dbar-btn" onclick="centerAf()">⌖ 归中</button>
+        <button class="dbar-btn" id="btn-grid" onclick="toggleGrid()" title="G">▦ 网格</button>
+        <button class="dbar-btn" id="btn-trace-bar" onclick="toggleAfTrace()" title="T">📈 录轨迹</button>
+        <button class="dbar-btn" onclick="sendCmd('save_snapshot', {})">💾 采样</button>
+        <button class="dbar-btn" id="btn-lv" onclick="sendCmd('toggle_lv', {})">⏯ LV</button>
+      </div>
+    </section>
+
+    <!-- 340px FPW Inspector Sidebar -->
+    <aside class="inspector">
+      <!-- Card 1: Live Histogram -->
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">实时光学直方图</span>
+          <span class="card-meta" id="hist-meta">RGB · 640×424</span>
+        </div>
+        <div class="hist-well">
+          <canvas id="hist-canvas" width="316" height="68"></canvas>
+        </div>
+      </div>
+
+      <!-- Card 2: Subject Detection Engine -->
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">主体侦测引擎</span>
+          <div class="segmented">
+            <button class="seg-btn active" id="tab-photo" onclick="setSubjTab('photo')">照片</button>
+            <button class="seg-btn" id="tab-video" onclick="setSubjTab('video')">视频</button>
+          </div>
+        </div>
+        <div class="grid-2" id="subj-grid">
+          <button class="kit-btn furry span-2" data-subj="6">🐺 Furry（兽装专项）</button>
+          <button class="kit-btn" data-subj="1">自动 Auto</button>
+          <button class="kit-btn" data-subj="2">人物 People</button>
+          <button class="kit-btn" data-subj="3">动物 Animal</button>
+          <button class="kit-btn" data-subj="5">鸟类 Birds</button>
+          <button class="kit-btn" data-subj="4">车辆 Vehicle</button>
+          <button class="kit-btn subtle" data-subj="0">关闭 Off</button>
+        </div>
+      </div>
+
+      <!-- Card 3: Focus Precision & Anti-Drift Control -->
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">对焦模式与点击精度</span>
+          <div class="segmented" id="fmode-seg">
+            <button class="seg-btn" data-fmode="0">AF-S</button>
+            <button class="seg-btn" data-fmode="1">AF-C</button>
+            <button class="seg-btn" data-fmode="4">MF</button>
+          </div>
+        </div>
+
+        <div class="grid-2" id="afarea-grid">
+          <button class="kit-btn" data-afarea="0x8011">⛶ 自动区域（全区域）</button>
+          <button class="kit-btn" data-afarea="0x8012">◎ 3D 跟踪</button>
+          <button class="kit-btn" data-afarea="0x8010">✦ 单点 AF</button>
+          <button class="kit-btn" data-afarea="0x8017">· 微点 AF</button>
+          <button class="kit-btn" data-afarea="0x8018">▭ 宽区域 S</button>
+          <button class="kit-btn" data-afarea="0x8019">▭ 宽区域 L</button>
+          <button class="kit-btn" data-afarea="0x801e">⬚ 宽区域 C1</button>
+          <button class="kit-btn" data-afarea="0x801f">⬚ 宽区域 C2</button>
+          <button class="kit-btn" data-afarea="0x0002">◈ 动态区域 S</button>
+          <button class="kit-btn" data-afarea="0x8013">◈ 动态区域 M</button>
+        </div>
+
+        <div class="notice" id="af-drift-notice">
+          当前处于自动/跟踪区域：相机会在区域内自动追焦主体；若要指哪打哪零飘移，请切换「单点 AF」或「微点 AF」。
+        </div>
+
+        <div class="toggle-row" onclick="toggleOpt('clickAf')">
+          <div>
+            <div class="toggle-label">点击画面后自动触发 AF-ON</div>
+            <div class="toggle-sub">关闭则仅精确移框，彻底避免 3D 追焦飘移</div>
+          </div>
+          <div class="switch" id="sw-clickAf"></div>
+        </div>
+        <div class="toggle-row" onclick="toggleOpt('showAf')">
+          <div class="toggle-label">叠加 Z5II 实时 AF 框与点击准星</div>
+          <div class="switch on" id="sw-showAf"></div>
+        </div>
+      </div>
+
+      <!-- Card 4: AF Telemetry Trajectory Recorder -->
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">AF 轨迹录制仪</span>
+          <span class="card-meta" id="trace-meta">待机 · 0 帧</span>
+        </div>
+        <div class="tag-row" id="trace-tag-row">
+          <button class="tag-btn active" data-tag="lr_jump">左右眼跳</button>
+          <button class="tag-btn" data-tag="closeup">特写大眼</button>
+          <button class="tag-btn" data-tag="pan_edge">横移边缘</button>
+          <button class="tag-btn" data-tag="general">通用实拍</button>
+        </div>
+        <div class="trace-metrics">
+          <div class="metric-pill">
+            <span class="metric-k">录制帧数</span>
+            <span class="metric-v" id="tm-frames">0</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-k">眼跳变 (≥18px)</span>
+            <span class="metric-v" id="tm-jumps">0</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-k">丢框次数</span>
+            <span class="metric-v" id="tm-drops">0</span>
+          </div>
+        </div>
+        <button class="kit-btn furry" id="btn-trace-main" onclick="toggleAfTrace()">⏺ 开始录制 AF 轨迹 (快捷键 T)</button>
+        <div class="grid-2">
+          <button class="kit-btn" onclick="sendCmd('export_af_trace', {})">📤 导出轨迹包</button>
+          <button class="kit-btn subtle" onclick="sendCmd('open_af_recordings', {})">📂 轨迹目录</button>
+        </div>
+        <div class="toggle-row" onclick="toggleOpt('showTrail')">
+          <div>
+            <div class="toggle-label">画布显示实时 AF 尾迹（红线 = 跳变）</div>
+            <div class="toggle-sub">自动输出 384×256 坐标 JSONL 与跳变标注图</div>
+          </div>
+          <div class="switch on" id="sw-showTrail"></div>
+        </div>
+        <div class="toggle-row" onclick="toggleAutoSample()">
+          <div>
+            <div class="toggle-label">0.5s 静帧采样（<span id="sample-count">0 帧</span>）</div>
+            <div class="toggle-sub">输出至 studio/captures/</div>
+          </div>
+          <div class="switch" id="sw-autoSample"></div>
+        </div>
+        <div class="grid-2">
+          <button class="kit-btn subtle" onclick="sendCmd('save_snapshot', {})">💾 单帧采样</button>
+          <button class="kit-btn subtle" onclick="sendCmd('open_captures', {})">📂 采样目录</button>
+        </div>
+      </div>
+
+      <!-- Card 5: PTP Telemetry Log -->
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">PTP 指令日志</span>
+          <span class="card-meta">WPD · 112 Ops</span>
+        </div>
+        <div class="log-well" id="log-box"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUBJ_NAMES = {0:"Off", 1:"Auto", 2:"People", 3:"Animal", 4:"Vehicle", 5:"Birds", 6:"Furry"};
+// Firmware-verified Nikon Z5II C 1.20 0xD05D enum table (VA 0x43F89028 / 0x43F89010)
+const AFAREA_NAMES = {
+  0x8017: "微点 AF",
+  0x8010: "单点 AF",
+  0x0002: "动态区域 S",
+  0x8013: "动态区域 M",
+  0x8014: "动态区域 L",
+  0x8018: "宽区域 S",
+  0x8019: "宽区域 L",
+  0x801e: "宽区域 C1",
+  0x801f: "宽区域 C2",
+  0x8012: "3D 跟踪",
+  0x8011: "自动区域（全区域）",
+  0x8033: "对象跟踪 AF"
+};
+
+let subjTab = "photo";
+let traceTag = "lr_jump";
+let opts = { clickAf: false, showAf: true, showGrid: false, showTrail: true };
+let lastState = {};
+let lastClick = null; // {nx, ny, ts}
+let histCanvasTmp = document.createElement("canvas");
+histCanvasTmp.width = 160; histCanvasTmp.height = 106;
+let histCtxTmp = histCanvasTmp.getContext("2d", { willReadFrequently: true });
+
+// --- Theme switching (FPW 3 Optical Studio Themes) ---
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  localStorage.setItem("fpw_z5ii_theme", t);
+  document.querySelectorAll("#theme-seg .seg-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.setTheme === t);
+  });
+}
+applyTheme(localStorage.getItem("fpw_z5ii_theme") || "obsidian");
+document.querySelectorAll("#theme-seg .seg-btn").forEach(b => {
+  b.addEventListener("click", () => applyTheme(b.dataset.setTheme));
+});
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+function toggleOpt(k) {
+  opts[k] = !opts[k];
+  document.getElementById("sw-" + k).classList.toggle("on", opts[k]);
+  renderOverlay();
+}
+
+function toggleGrid() {
+  opts.showGrid = !opts.showGrid;
+  document.getElementById("btn-grid").classList.toggle("active", opts.showGrid);
+  renderOverlay();
+}
+
+function toggleLightbox() {
+  document.body.classList.toggle("lightbox-dim");
+  setTimeout(resizeOverlay, 260);
+}
+document.getElementById("btn-lightbox").addEventListener("click", toggleLightbox);
+document.getElementById("btn-reconnect").addEventListener("click", () => {
+  sendCmd("reconnect", {});
+  document.getElementById("lv-img").src = "/stream.mjpeg?t=" + Date.now();
+});
+
+function setSubjTab(t) {
+  subjTab = t;
+  document.getElementById("tab-photo").classList.toggle("active", t === "photo");
+  document.getElementById("tab-video").classList.toggle("active", t === "video");
+  syncButtons();
+}
+
+async function sendCmd(action, payload) {
+  try {
+    const r = await fetch("/api/cmd", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...payload })
+    });
+    const j = await r.json();
+    if (j.toast) showToast(j.toast);
+    if (action === "reconnect") {
+      setTimeout(() => { document.getElementById("lv-img").src = "/stream.mjpeg?t=" + Date.now(); }, 350);
+    }
+  } catch (e) {
+    showToast("指令发送失败");
+  }
+}
+
+function toggleAutoSample() {
+  const next = !(lastState.auto_sample);
+  sendCmd("set_auto_sample", { enabled: next });
+}
+
+function toggleAfTrace() {
+  sendCmd("toggle_af_trace", { tag: traceTag });
+}
+
+document.querySelectorAll("#trace-tag-row .tag-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    traceTag = b.dataset.tag || "general";
+    document.querySelectorAll("#trace-tag-row .tag-btn").forEach(x => {
+      x.classList.toggle("active", x === b);
+    });
+  });
+});
+
+function centerAf() {
+  const sw = (lastState.lv_meta && lastState.lv_meta.sensor_wh) ? lastState.lv_meta.sensor_wh[0] : 6048;
+  const sh = (lastState.lv_meta && lastState.lv_meta.sensor_wh) ? lastState.lv_meta.sensor_wh[1] : 4032;
+  lastClick = { nx: 0.5, ny: 0.5, ts: performance.now() };
+  sendCmd("af_move", { x: Math.round(sw / 2), y: Math.round(sh / 2), drive: false });
+}
+
+// Subject buttons
+document.querySelectorAll("#subj-grid .kit-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    sendCmd("set_subject", { video: subjTab === "video", val: parseInt(b.dataset.subj, 10) });
+  });
+});
+
+// Focus mode (AF-S / AF-C / MF)
+document.querySelectorAll("#fmode-seg .seg-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    sendCmd("set_focus_mode", { val: parseInt(b.dataset.fmode, 10) });
+  });
+});
+
+// AF area mode (0xD05D)
+document.querySelectorAll("#afarea-grid .kit-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    sendCmd("set_af_area_mode", { val: parseInt(b.dataset.afarea, 16) });
+  });
+});
+
+// Precision 1:1 Click-to-Focus directly on #lv-img bounding box
+const lvImg = document.getElementById("lv-img");
+const ovl = document.getElementById("lv-overlay");
+const ovlCtx = ovl.getContext("2d");
+
+lvImg.addEventListener("click", (ev) => {
+  const rect = lvImg.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+  const sw = (lastState.lv_meta && lastState.lv_meta.sensor_wh && lastState.lv_meta.sensor_wh[0]) ? lastState.lv_meta.sensor_wh[0] : 6048;
+  const sh = (lastState.lv_meta && lastState.lv_meta.sensor_wh && lastState.lv_meta.sensor_wh[1]) ? lastState.lv_meta.sensor_wh[1] : 4032;
+  const sx = Math.round(nx * sw);
+  const sy = Math.round(ny * sh);
+  lastClick = { nx, ny, ts: performance.now() };
+  sendCmd("af_move", { x: sx, y: sy, drive: opts.clickAf });
+  renderOverlay();
+});
+
+lvImg.addEventListener("contextmenu", (ev) => {
+  ev.preventDefault();
+  centerAf();
+  showToast("焦点已归中");
+});
+
+function resizeOverlay() {
+  const r = lvImg.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  ovl.width = Math.max(1, Math.round(r.width * dpr));
+  ovl.height = Math.max(1, Math.round(r.height * dpr));
+  ovlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  renderOverlay();
+}
+window.addEventListener("resize", resizeOverlay);
+lvImg.addEventListener("load", resizeOverlay);
+
+function renderOverlay() {
+  if (new URLSearchParams(location.search).get("demo") === "1") return;
+  const r = lvImg.getBoundingClientRect();
+  const w = r.width, h = r.height;
+  if (w < 10 || h < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (ovl.width !== Math.round(w * dpr) || ovl.height !== Math.round(h * dpr)) {
+    ovl.width = Math.round(w * dpr);
+    ovl.height = Math.round(h * dpr);
+    ovlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  ovlCtx.clearRect(0, 0, w, h);
+
+  // 1. Optional Rule-of-Thirds Grid
+  if (opts.showGrid) {
+    ovlCtx.save();
+    ovlCtx.strokeStyle = "rgba(244, 242, 237, 0.24)";
+    ovlCtx.lineWidth = 1;
+    for (let k = 1; k <= 2; k++) {
+      ovlCtx.beginPath(); ovlCtx.moveTo(w * k / 3, 0); ovlCtx.lineTo(w * k / 3, h); ovlCtx.stroke();
+      ovlCtx.beginPath(); ovlCtx.moveTo(0, h * k / 3); ovlCtx.lineTo(w, h * k / 3); ovlCtx.stroke();
+    }
+    ovlCtx.restore();
+  }
+
+  if (!opts.showAf) return;
+
+  // 2. User Click Reticle (fades gently over 3.5s so you can compare clicked pixel vs snapped AF grid)
+  if (lastClick) {
+    const age = (performance.now() - lastClick.ts) / 1000;
+    if (age < 3.5) {
+      const alpha = Math.max(0.15, 1.0 - age / 3.5);
+      const px = lastClick.nx * w, py = lastClick.ny * h;
+      ovlCtx.save();
+      ovlCtx.strokeStyle = `rgba(224, 68, 38, ${alpha.toFixed(2)})`;
+      ovlCtx.lineWidth = 1.5;
+      ovlCtx.beginPath();
+      ovlCtx.arc(px, py, 7, 0, Math.PI * 2);
+      ovlCtx.moveTo(px - 12, py); ovlCtx.lineTo(px - 4, py);
+      ovlCtx.moveTo(px + 4, py); ovlCtx.lineTo(px + 12, py);
+      ovlCtx.moveTo(px, py - 12); ovlCtx.lineTo(px, py - 4);
+      ovlCtx.moveTo(px, py + 4); ovlCtx.lineTo(px, py + 12);
+      ovlCtx.stroke();
+      ovlCtx.restore();
+    }
+  }
+
+  // 3. Real-time AF Trajectory Trail (highlights >=18px L/R eye jumps in vermilion)
+  if (opts.showTrail && Array.isArray(lastState.af_trail) && lastState.af_trail.length > 1) {
+    const tr = lastState.af_trail;
+    ovlCtx.save();
+    for (let i = 1; i < tr.length; i++) {
+      const [x0n, y0n] = tr[i - 1];
+      const [x1n, y1n, isJump] = tr[i];
+      const alpha = 0.18 + 0.72 * (i / tr.length);
+      ovlCtx.beginPath();
+      ovlCtx.moveTo(x0n * w, y0n * h);
+      ovlCtx.lineTo(x1n * w, y1n * h);
+      if (isJump) {
+        ovlCtx.strokeStyle = `rgba(224, 68, 38, ${Math.min(1, alpha + 0.15).toFixed(2)})`;
+        ovlCtx.lineWidth = 2.4;
+        ovlCtx.setLineDash([5, 3]);
+      } else {
+        ovlCtx.strokeStyle = `rgba(76, 201, 132, ${(alpha * 0.85).toFixed(2)})`;
+        ovlCtx.lineWidth = 1.6;
+        ovlCtx.setLineDash([]);
+      }
+      ovlCtx.stroke();
+    }
+    ovlCtx.setLineDash([]);
+    ovlCtx.restore();
+  }
+
+  // 4. Camera Live AF Box (crisp corner brackets)
+  const meta = lastState.lv_meta;
+  if (meta && meta.sensor_wh && meta.af_box_sensor_xywh) {
+    const [sw, sh] = meta.sensor_wh;
+    const [cx, cy, bw, bh] = meta.af_box_sensor_xywh;
+    if (sw > 0 && sh > 0 && bw > 0 && bh > 0) {
+      const x0 = (cx - bw / 2) / sw * w;
+      const y0 = (cy - bh / 2) / sh * h;
+      const rw = bw / sw * w;
+      const rh = bh / sh * h;
+      const corner = Math.max(6, Math.min(14, Math.min(rw, rh) * 0.28));
+
+      ovlCtx.save();
+      ovlCtx.fillStyle = "rgba(76, 201, 132, 0.08)";
+      ovlCtx.fillRect(x0, y0, rw, rh);
+      ovlCtx.strokeStyle = "rgba(76, 201, 132, 0.96)";
+      ovlCtx.lineWidth = 2;
+      ovlCtx.beginPath();
+      // Top-left
+      ovlCtx.moveTo(x0, y0 + corner); ovlCtx.lineTo(x0, y0); ovlCtx.lineTo(x0 + corner, y0);
+      // Top-right
+      ovlCtx.moveTo(x0 + rw - corner, y0); ovlCtx.lineTo(x0 + rw, y0); ovlCtx.lineTo(x0 + rw, y0 + corner);
+      // Bottom-right
+      ovlCtx.moveTo(x0 + rw, y0 + rh - corner); ovlCtx.lineTo(x0 + rw, y0 + rh); ovlCtx.lineTo(x0 + rw - corner, y0 + rh);
+      // Bottom-left
+      ovlCtx.moveTo(x0 + corner, y0 + rh); ovlCtx.lineTo(x0, y0 + rh); ovlCtx.lineTo(x0, y0 + rh - corner);
+      ovlCtx.stroke();
+      ovlCtx.restore();
+    }
+  }
+}
+
+// --- Live RGB + Luma Histogram (FPW style) ---
+function updateHistogram() {
+  if (!lastState.connected || !lastState.lv_active || !lvImg.naturalWidth) return;
+  try {
+    histCtxTmp.drawImage(lvImg, 0, 0, histCanvasTmp.width, histCanvasTmp.height);
+    const data = histCtxTmp.getImageData(0, 0, histCanvasTmp.width, histCanvasTmp.height).data;
+    const bins = 64;
+    const hr = new Float32Array(bins), hg = new Float32Array(bins), hb = new Float32Array(bins), hl = new Float32Array(bins);
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const l = (0.299 * r + 0.587 * g + 0.114 * b) | 0;
+      hr[r >> 2]++; hg[g >> 2]++; hb[b >> 2]++; hl[l >> 2]++;
+    }
+    let maxV = 1;
+    for (let i = 1; i < bins - 1; i++) {
+      if (hr[i] > maxV) maxV = hr[i];
+      if (hg[i] > maxV) maxV = hg[i];
+      if (hb[i] > maxV) maxV = hb[i];
+      if (hl[i] > maxV) maxV = hl[i];
+    }
+    const hc = document.getElementById("hist-canvas");
+    const ctx = hc.getContext("2d");
+    const W = hc.width, H = hc.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle quarter grid lines
+    ctx.strokeStyle = "rgba(180,180,180,0.10)";
+    ctx.lineWidth = 1;
+    for (let q = 1; q <= 3; q++) {
+      ctx.beginPath(); ctx.moveTo(W * q / 4, 0); ctx.lineTo(W * q / 4, H); ctx.stroke();
+    }
+
+    function drawChannel(arr, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let i = 0; i < bins; i++) {
+        const x = (i / (bins - 1)) * W;
+        const y = H - Math.min(1, arr[i] / maxV) * (H - 6);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke();
+    }
+    drawChannel(hr, "rgba(224, 68, 38, 0.22)", "rgba(224, 68, 38, 0.72)");
+    drawChannel(hg, "rgba(76, 201, 132, 0.20)", "rgba(76, 201, 132, 0.68)");
+    drawChannel(hb, "rgba(110, 168, 254, 0.22)", "rgba(110, 168, 254, 0.72)");
+    drawChannel(hl, "rgba(244, 242, 237, 0.16)", "rgba(244, 242, 237, 0.62)");
+  } catch (e) {}
+}
+setInterval(updateHistogram, 180);
+
+function syncButtons() {
+  const curSubj = subjTab === "video" ? lastState.video_subject : lastState.photo_subject;
+  document.querySelectorAll("#subj-grid .kit-btn").forEach(b => {
+    b.classList.toggle("active", parseInt(b.dataset.subj, 10) === curSubj);
+  });
+  document.querySelectorAll("#fmode-seg .seg-btn").forEach(b => {
+    b.classList.toggle("active", parseInt(b.dataset.fmode, 10) === lastState.focus_mode);
+  });
+  document.querySelectorAll("#afarea-grid .kit-btn").forEach(b => {
+    b.classList.toggle("active", parseInt(b.dataset.afarea, 16) === lastState.af_area_mode);
+  });
+}
+
+async function pollState() {
+  try {
+    const r = await fetch("/api/state");
+    const st = await r.json();
+    const prevLv = !!lastState.lv_active;
+    lastState = st;
+    if (!prevLv && st.lv_active) {
+      document.getElementById("lv-img").src = "/stream.mjpeg?t=" + Date.now();
+    }
+
+    const dot = document.getElementById("conn-dot");
+    const ctxt = document.getElementById("conn-text");
+    const standby = document.getElementById("standby");
+    if (st.connected) {
+      dot.className = "dot ok";
+      ctxt.textContent = st.device_name || "Z5_2";
+      standby.classList.toggle("hidden", !!st.lv_active);
+      if (!st.lv_active) {
+        document.getElementById("standby-title").textContent = "LiveView 已暂停";
+        document.getElementById("standby-desc").textContent = "点击底部胶囊栏「⏯ LV」随时恢复实时取景。";
+      }
+    } else {
+      dot.className = "dot err";
+      ctxt.textContent = "未连接 · 点击重连";
+      standby.classList.remove("hidden");
+      document.getElementById("standby-title").textContent = "等待 Nikon Z5II 唤醒或连接";
+      document.getElementById("standby-desc").textContent = st.last_error || "轻按相机半快门唤醒后点击「重新连接相机」。";
+    }
+
+    document.getElementById("tel-f").textContent = st.fnumber_str || "--";
+    document.getElementById("tel-s").textContent = st.shutter_str || "--";
+    document.getElementById("tel-iso").textContent = st.iso || "--";
+    document.getElementById("tel-bat").textContent = (st.battery != null) ? (st.battery + "%") : "--%";
+    document.getElementById("tel-fps").textContent = (st.fps != null ? st.fps.toFixed(1) : "--") + " FPS";
+
+    const ps = st.photo_subject;
+    document.getElementById("hud-subj").textContent = (ps === 6 ? "🐺 Furry" : (SUBJ_NAMES[ps] || "--"));
+    const afm = st.af_area_mode;
+    const afmName = afm != null ? (AFAREA_NAMES[afm] || ("0x" + afm.toString(16))) : "--";
+    document.getElementById("hud-afmode").textContent = "AF: " + afmName;
+    document.getElementById("hud-rec").style.display = st.recording ? "inline-flex" : "none";
+    document.getElementById("btn-rec").classList.toggle("accent", !!st.recording);
+    document.getElementById("btn-rec").textContent = st.recording ? "⏹ 停止录像" : "● 录像";
+
+    // Helpful dynamic notice for 1:1 precision vs tracking/auto-area
+    const notice = document.getElementById("af-drift-notice");
+    if (afm === 0x8010 || afm === 0x8017) {
+      notice.className = "notice good";
+      notice.textContent = "✓ 当前处于「" + afmName + "」：点击画面 1:1 零飘移，直接吸附最近物理相位对焦网格。";
+    } else {
+      notice.className = "notice";
+      notice.textContent = "提示：当前处于「" + afmName + "」，触发 AF-ON 时相机会按主体/区域策略自动追焦；如需指哪打哪定格点位，可切「单点 AF」。";
+    }
+
+    if (st.lv_meta && st.lv_meta.af_box_sensor_xywh) {
+      const [cx, cy, bw, bh] = st.lv_meta.af_box_sensor_xywh;
+      document.getElementById("hud-afxy").textContent = bw > 0 ? `AF (${cx}, ${cy}) ${bw}×${bh}` : "AF: 自动/待定";
+    }
+    const b384 = st.live_box_384;
+    const hud384 = document.getElementById("hud-af384");
+    if (b384 && b384.length === 4) {
+      hud384.style.display = "inline-flex";
+      hud384.textContent = `384: ${b384[2].toFixed(0)}×${b384[3].toFixed(0)}px`;
+    } else {
+      hud384.style.display = "none";
+    }
+
+    const tr = st.af_trace || {};
+    const tAct = !!tr.active;
+    document.getElementById("hud-trace").style.display = tAct ? "inline-flex" : "none";
+    document.getElementById("btn-trace-bar").classList.toggle("accent", tAct);
+    document.getElementById("btn-trace-bar").textContent = tAct ? "⏹ 停轨迹" : "📈 录轨迹";
+    const btnMain = document.getElementById("btn-trace-main");
+    btnMain.classList.toggle("active", tAct);
+    btnMain.textContent = tAct ? `⏹ 停止录制 (${(tr.duration_s || 0).toFixed(1)}s)` : "⏺ 开始录制 AF 轨迹 (快捷键 T)";
+    document.getElementById("trace-meta").textContent = tAct
+      ? `录制中 · ${(tr.duration_s || 0).toFixed(1)}s`
+      : (tr.last_summary ? `上次 ${tr.last_summary.total_frames}帧 · 锁${tr.last_summary.lock_rate_pct}%` : "待机 · 0 帧");
+    document.getElementById("tm-frames").textContent = String(tr.frames || 0);
+    const elJ = document.getElementById("tm-jumps");
+    elJ.textContent = String(tr.jump_events || 0);
+    elJ.className = "metric-v" + ((tr.jump_events || 0) > 0 ? " err" : " good");
+    const elD = document.getElementById("tm-drops");
+    elD.textContent = String(tr.drop_events || 0);
+    elD.className = "metric-v" + ((tr.drop_events || 0) > 0 ? " warn" : " good");
+
+    document.getElementById("sample-count").textContent = (st.sample_count || 0) + " 帧";
+    document.getElementById("sw-autoSample").classList.toggle("on", !!st.auto_sample);
+
+    syncButtons();
+    renderOverlay();
+
+    if (st.logs) {
+      const lb = document.getElementById("log-box");
+      const html = st.logs.map(l => `<div>${l.replace(/</g, "&lt;")}</div>`).join("");
+      if (lb.innerHTML !== html) {
+        lb.innerHTML = html;
+        lb.scrollTop = lb.scrollHeight;
+      }
+    }
+  } catch (e) {}
+}
+if (new URLSearchParams(location.search).get("demo") !== "1") {
+  setInterval(pollState, 90);
+  pollState();
+}
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Tab") { ev.preventDefault(); toggleLightbox(); }
+  else if (ev.code === "Space") { ev.preventDefault(); sendCmd("af_drive", {}); }
+  else if (ev.key === "Enter") { ev.preventDefault(); sendCmd("capture_card", {}); }
+  else if (ev.key === "g" || ev.key === "G") { toggleGrid(); }
+  else if (ev.key === "r" || ev.key === "R") { sendCmd("toggle_rec", {}); }
+  else if (ev.key === "t" || ev.key === "T") { toggleAfTrace(); }
+});
+
+// Tell backend to gracefully StopLiveView & exit if user closes the standalone app window
+window.addEventListener("beforeunload", () => {
+  try { navigator.sendBeacon("/api/window_closed", "1"); } catch (e) {}
+});
+
+// --- Bilingual i18n (ZH / EN) & Offline Demo Preview (?demo=1&lang=zh|en&theme=obsidian|paper|astro) ---
+const I18N_ZH_TO_EN = [
+  ["光圈", "Aperture"], ["快门", "Shutter"], ["电量", "Batt"],
+  ["暗房 Tab", "Focus Tab"], ["暗房红黑", "Obsidian"], ["棉纸奶白", "Paper"], ["星夜暗红", "Astro"],
+  ["取消 AF", "Cancel AF"], ["📷 拍照", "📷 Capture"], ["● 录像", "● Record"],
+  ["⌖ 归中", "⌖ Center"], ["▦ 网格", "▦ Grid"], ["📈 录轨迹", "📈 Trace"], ["💾 采样", "💾 Snap"],
+  ["实时光学直方图", "Live Optical Histogram"], ["主体侦测引擎", "Subject Detection Engine"],
+  ["照片", "Photo"], ["视频", "Video"],
+  ["🐺 Furry（兽装专项）", "🐺 Furry (Fursuit Eye-AF)"],
+  ["自动 Auto", "Auto"], ["人物 People", "People"], ["动物 Animal", "Animal"],
+  ["鸟类 Birds", "Birds"], ["车辆 Vehicle", "Vehicle"], ["关闭 Off", "Off"],
+  ["对焦模式与点击精度", "AF Mode & Precision"],
+  ["⛶ 自动区域（全区域）", "⛶ Auto-Area AF"], ["◎ 3D 跟踪", "◎ 3D-Tracking"],
+  ["✦ 单点 AF", "✦ Single-Point"], ["· 微点 AF", "· Pinpoint AF"],
+  ["▭ 宽区域 S", "▭ Wide-Area S"], ["▭ 宽区域 L", "▭ Wide-Area L"],
+  ["⬚ 宽区域 C1", "⬚ Wide-Area C1"], ["⬚ 宽区域 C2", "⬚ Wide-Area C2"],
+  ["◈ 动态区域 S", "◈ Dynamic-Area S"], ["◈ 动态区域 M", "◈ Dynamic-Area M"],
+  ["点击画面后自动触发 AF-ON", "Auto AF-ON on Canvas Click"],
+  ["关闭则仅精确移框，彻底避免 3D 追焦飘移", "Off = precise box move only, zero tracking drift"],
+  ["叠加 Z5II 实时 AF 框与点击准星", "Overlay Live Z5II AF Box & Crosshair"],
+  ["AF 轨迹录制仪", "AF Trace Recorder"],
+  ["左右眼跳", "L/R Jump"], ["特写大眼", "Close-Up"], ["横移边缘", "Pan Edge"], ["通用实拍", "General"],
+  ["录制帧数", "Frames"], ["眼跳变 (≥18px)", "Jumps (≥18px)"], ["丢框次数", "Drops"],
+  ["⏺ 开始录制 AF 轨迹 (快捷键 T)", "⏺ Record AF Trace (Key T)"],
+  ["📤 导出轨迹包", "📤 Export Bundle"], ["📂 轨迹目录", "📂 Traces Dir"],
+  ["画布显示实时 AF 尾迹（红线 = 跳变）", "Render Live AF Trail (Red = Jump)"],
+  ["自动输出 384×256 坐标 JSONL 与跳变标注图", "Auto-exports 384×256 JSONL & jump plots"],
+  ["输出至 studio/captures/", "Exports to studio/captures/"],
+  ["💾 单帧采样", "💾 Single Snap"], ["📂 采样目录", "📂 Captures Dir"],
+  ["PTP 指令日志", "PTP Telemetry Log"],
+  ["正在连接 Nikon Z5II…", "Connecting to Nikon Z5II…"],
+  ["重新连接相机", "Reconnect Camera"],
+  ["连接中...", "Connecting..."],
+];
+const _origZhText = new Map();
+let curLang = new URLSearchParams(location.search).get("lang") || localStorage.getItem("fpw_studio_lang") || "zh";
+
+function applyLang(lang) {
+  curLang = lang === "en" ? "en" : "zh";
+  try { localStorage.setItem("fpw_studio_lang", curLang); } catch (e) {}
+  document.documentElement.lang = curLang === "en" ? "en" : "zh-CN";
+  const btn = document.getElementById("btn-lang");
+  if (btn) btn.textContent = curLang === "en" ? "EN / 中" : "中 / EN";
+  const map = new Map(I18N_ZH_TO_EN);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const raw = node.nodeValue;
+    const t = raw.trim();
+    if (!t) continue;
+    if (!_origZhText.has(node) && map.has(t)) _origZhText.set(node, raw);
+    if (_origZhText.has(node)) {
+      const orig = _origZhText.get(node);
+      const origTrim = orig.trim();
+      node.nodeValue = curLang === "en" ? orig.replace(origTrim, map.get(origTrim)) : orig;
+    }
+  }
+  const notice = document.getElementById("af-drift-notice");
+  if (notice && curLang === "en" && notice.textContent.includes("当前处于")) {
+    notice.textContent = "Auto/Wide-Area active: Z5II tracks fursuit eyes natively with < > eye-switching; switch to Single-Point for 1:1 fixed points.";
+  }
+}
+function toggleLang() { applyLang(curLang === "en" ? "zh" : "en"); }
+
+(function initDemoOrParams() {
+  const qs = new URLSearchParams(location.search);
+  const qTheme = qs.get("theme");
+  if (qTheme && ["obsidian", "paper", "astro"].includes(qTheme)) {
+    document.documentElement.setAttribute("data-theme", qTheme);
+    document.querySelectorAll("#theme-seg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.setTheme === qTheme));
+  }
+  if (curLang === "en") applyLang("en");
+  if (qs.get("demo") === "1") {
+    const isEn = curLang === "en";
+    const badgeImg = document.querySelector(".brand-badge img");
+    if (badgeImg) badgeImg.src = "assets/fursona_badge.jpg";
+    const standby = document.getElementById("standby");
+    if (standby) standby.style.display = "none";
+    document.getElementById("conn-dot").className = "dot ok";
+    document.getElementById("conn-text").textContent = isEn ? "Z5II · Connected (Demo)" : "Z5II · 已连接 (演示)";
+    document.getElementById("tel-f").textContent = "f/2.8";
+    document.getElementById("tel-s").textContent = "1/500s";
+    document.getElementById("tel-iso").textContent = "400";
+    document.getElementById("tel-bat").textContent = "88%";
+    document.getElementById("tel-fps").textContent = "60.0 FPS";
+    document.getElementById("hud-subj").textContent = isEn ? "🐺 Furry · Stage 2C" : "🐺 Furry · Stage 2C";
+    document.getElementById("hud-afmode").textContent = isEn ? "AF Area: Auto-Area" : "AF 区域: 自动区域（全区域）";
+    document.getElementById("hud-af384").style.display = "inline-flex";
+    document.getElementById("hud-af384").textContent = "384: 30×18px · ROI 1.5×";
+    document.getElementById("hud-afxy").textContent = "AF (2470, 1801) 480×277";
+    document.getElementById("hud-trace").style.display = "inline-flex";
+    document.getElementById("hud-trace").textContent = isEn ? "● AF TRACE 99.85%" : "● AF 轨迹 99.85%";
+    document.getElementById("trace-meta").textContent = isEn ? "1,295 frames · Lock 99.85%" : "1,295 帧 · 锁框 99.85%";
+    document.getElementById("tm-frames").textContent = "1295";
+    document.getElementById("tm-jumps").textContent = "0";
+    document.getElementById("tm-jumps").className = "metric-v good";
+    document.getElementById("tm-drops").textContent = "0";
+    document.getElementById("tm-drops").className = "metric-v good";
+    document.getElementById("sample-count").textContent = isEn ? "24 frames" : "24 帧";
+    document.querySelectorAll('#subj-grid [data-subj]').forEach(b => b.classList.toggle("active", b.dataset.subj === "6"));
+    document.querySelectorAll('#fmode-seg [data-fmode]').forEach(b => b.classList.toggle("active", b.dataset.fmode === "1"));
+    document.querySelectorAll('#afarea-grid [data-afarea]').forEach(b => b.classList.toggle("active", b.dataset.afarea === "0x8011"));
+    const notice = document.getElementById("af-drift-notice");
+    notice.className = "notice good";
+    notice.textContent = isEn
+      ? "✓ Stage 2C BH-02c active: Real Z5II LiveView frame · 99.85% lock · 0 L/R jumps."
+      : "✓ Stage 2C BH-02c 满血激活：真实 Z5II 实拍帧 · 99.85% 锁眼 · 左右眼 0 跳变。";
+
+    // Display real privacy-blurred Z5II LiveView frame + exact af_trace.jsonl hardware AF box
+    const vf = document.getElementById("viewport-frame");
+    vf.style.width = "960px";
+    vf.style.height = "636px";
+    vf.style.background = "#07090D";
+    const lvImg = document.getElementById("lv-img");
+    lvImg.style.display = "block";
+    lvImg.style.width = "100%";
+    lvImg.style.height = "100%";
+    lvImg.style.objectFit = "cover";
+    lvImg.src = "assets/demo_liveview_z5ii.jpg";
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 960 636");
+    svg.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;";
+    // Exact hardware af_box_384_xywh = [156.83, 114.35, 30.48, 17.59] mapped to 960x636
+    const bx = (156.83 / 384) * 960, by = (114.35 / 256) * 636;
+    const bw = (30.48 / 384) * 960, bh = (17.59 / 256) * 636;
+    const x0 = (bx - bw / 2).toFixed(1), y0 = (by - bh / 2).toFixed(1);
+    const cy = by.toFixed(1);
+    const lx1 = (bx - bw / 2 - 20).toFixed(1), lx2 = (bx - bw / 2 - 7).toFixed(1);
+    const rx1 = (bx + bw / 2 + 20).toFixed(1), rx2 = (bx + bw / 2 + 7).toFixed(1);
+    const okLabel = isEn ? "[OK] Cancel eye selection  ·  < > Switch eye" : "[OK] 取消选择眼睛  ·  < > 左右切眼";
+    svg.innerHTML = `
+      <g stroke="rgba(255,255,255,0.10)" stroke-width="1">
+        <line x1="320" y1="0" x2="320" y2="636"/><line x1="640" y1="0" x2="640" y2="636"/>
+        <line x1="0" y1="212" x2="960" y2="212"/><line x1="0" y1="424" x2="960" y2="424"/>
+      </g>
+      <rect x="${x0}" y="${y0}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="rgba(52,211,153,0.08)" stroke="#34D399" stroke-width="3.2" rx="2"/>
+      <polygon points="${lx1},${cy} ${lx2},${(by-8).toFixed(1)} ${lx2},${(by+8).toFixed(1)}" fill="#34D399"/>
+      <polygon points="${rx1},${cy} ${rx2},${(by-8).toFixed(1)} ${rx2},${(by+8).toFixed(1)}" fill="#34D399"/>
+      <rect x="308" y="590" width="344" height="30" rx="8" fill="rgba(10,12,16,0.84)" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+      <text x="480" y="610" text-anchor="middle" fill="#F3F4F6" font-size="13" font-weight="600" font-family="Segoe UI, Microsoft YaHei, sans-serif">${okLabel}</text>
+    `;
+    vf.appendChild(svg);
+
+    // Draw realistic smooth RGB optical histogram
+    const hc = document.getElementById("hist-canvas");
+    const hctx = hc.getContext("2d");
+    hctx.clearRect(0, 0, hc.width, hc.height);
+    const drawCurve = (color, mu, sig, amp) => {
+      hctx.beginPath(); hctx.moveTo(0, hc.height);
+      for (let x = 0; x <= hc.width; x++) {
+        const t = x / hc.width;
+        const v = Math.exp(-Math.pow((t - mu) / sig, 2)) * amp + Math.exp(-Math.pow((t - (mu + 0.28)) / 0.14, 2)) * (amp * 0.42);
+        hctx.lineTo(x, hc.height - Math.min(hc.height - 4, v * hc.height));
+      }
+      hctx.lineTo(hc.width, hc.height); hctx.closePath();
+      hctx.fillStyle = color; hctx.fill();
+    };
+    drawCurve("rgba(248,113,113,0.42)", 0.28, 0.14, 0.72);
+    drawCurve("rgba(74,222,128,0.38)", 0.34, 0.16, 0.68);
+    drawCurve("rgba(96,165,250,0.42)", 0.40, 0.15, 0.75);
+
+    // Populate clean PTP telemetry log
+    const lb = document.getElementById("log-box");
+    const demoLogs = isEn ? [
+      "[22:18:01] WPD connected -> NIKON Z5_2 (C 1.20 · Zero-Driver MTP)",
+      "[22:18:01] 0x0001D005 SubjectDetection = 6 (Furry / PCNNP 754)",
+      "[22:18:02] 0x9428 LiveViewEx active · 60.0 FPS · 640×424",
+      "[22:18:04] Stage 2B Dynamic ROI 1.5× engaged · Design B Top-32",
+      "[22:18:06] Stage 2C BH-02c < > Eye-Switch ready · 0 L/R jumps",
+    ] : [
+      "[22:18:01] WPD 已连接 -> NIKON Z5_2（C 1.20 · 免驱动 MTP）",
+      "[22:18:01] 0x0001D005 主体侦测 = 6（Furry / PCNNP 754）",
+      "[22:18:02] 0x9428 LiveViewEx 实时流已激活 · 60.0 FPS · 640×424",
+      "[22:18:04] Stage 2B 原生动态 ROI 1.5× 触发 · Design B 全局 Top-32",
+      "[22:18:06] Stage 2C BH-02c 原生 < > 切眼就绪 · 左右眼 0 跳变",
+    ];
+    lb.innerHTML = demoLogs.map(l => `<div>${l.replace(/</g, "&lt;")}</div>`).join("");
+  }
+})();
+</script>
+</body>
+</html>

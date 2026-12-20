@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Automated Clean-Room & Anti-Leakage Security Audit Gate for FurryKON Release Repository.
+
+Scans every file under the repository root and exits non-zero if ANY violation is found:
+1. Forbidden file types / names (vendor dumps, .zplugin, precompiled .exe/.dll, keys, stock bins).
+2. Binary vendor magics (PCNNP, Z8M1, ZPLUGIN) inside binary assets.
+3. Personal / machine-specific leakage strings (usernames, local C:\\Users paths, OneDrive, private LAN IPs).
+4. Oversized unexpected files (> 2.5 MB).
+5. Integrity verification of clean-room weights (.npz) & curves (.json) and required attributions.
+"""
+from __future__ import annotations
+
+import hashlib
+import pathlib
+import re
+import sys
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+FORBIDDEN_EXTS = {".zplugin", ".exe", ".dll", ".key", ".pem", ".pfx", ".p12", ".pyc"}
+FORBIDDEN_NAME_PATS = [
+    re.compile(r"^P0_.*\.bin$", re.I),
+    re.compile(r"^Z_\d+.*\.bin$", re.I),
+    re.compile(r"SAPPLED.*\.bin$", re.I),
+    re.compile(r"stock.*\.bin$", re.I),
+    re.compile(r"airplane.*\.bin$", re.I),
+    re.compile(r"rank_table.*\.bin$", re.I),
+]
+FORBIDDEN_TEXT_PATS = [
+    ("windows_user_path", re.compile(r"C:\\Users\\", re.I)),
+    ("personal_username", re.compile(r"\bye602\b", re.I)),
+    ("onedrive_personal", re.compile(r"OneDrive|FPW参考|Z5II_Antigravity_RD|08_4090|06_实机AF轨迹录制", re.I)),
+    ("private_lan_ip", re.compile(r"\b192\.168\.\d+\.\d+\b")),
+    ("nikon_key_marker", re.compile(r"NIKON_FW_KEY|BEGIN PRIVATE KEY", re.I)),
+]
+TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1", ".bat", ".vbs", ".gitignore", ""}
+
+EXPECTED_CLEANROOM_SHA256 = {
+    "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",
+    "model/weights/furrykon_754_v3_3c_designB_curves.json": "7f7a0a3eb845e70627656992e00871699865fe33e29619d8008f7839a6951924",
+}
+
+MAX_FILE_BYTES = 2_500_000
+
+
+def _sha256(p: pathlib.Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def main() -> None:
+    errors: list[str] = []
+    checked_files = 0
+    total_bytes = 0
+
+    for p in sorted(REPO_ROOT.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(REPO_ROOT).as_posix()
+        if rel.startswith(".git/") or "/__pycache__/" in rel or rel.startswith("build/"):
+            continue
+        checked_files += 1
+        sz = p.stat().st_size
+        total_bytes += sz
+
+        # 1. Extension & filename checks
+        if p.suffix.lower() in FORBIDDEN_EXTS:
+            errors.append(f"[FORBIDDEN EXT] {rel}")
+        for pat in FORBIDDEN_NAME_PATS:
+            if pat.search(p.name):
+                errors.append(f"[FORBIDDEN NAME] {rel}")
+        if sz > MAX_FILE_BYTES:
+            errors.append(f"[OVERSIZED > 2.5MB] {rel} ({sz:,} B)")
+
+        raw = p.read_bytes()
+        # 2. Binary vendor magic scan on non-text files
+        if p.suffix.lower() not in TEXT_EXTS:
+            for magic in (b"PCNNP\x00\x00\x00", b"Z8M1", b"ZPLUGIN\x00"):
+                if magic in raw:
+                    errors.append(f"[VENDOR MAGIC {magic!r}] {rel}")
+        else:
+            # Skip scanning this audit script itself for its own regex strings
+            if rel != "tools/audit_cleanroom.py":
+                txt = raw.decode("utf-8", errors="replace")
+                for label, pat in FORBIDDEN_TEXT_PATS:
+                    for m in pat.finditer(txt):
+                        ln = txt.count("\n", 0, m.start()) + 1
+                        errors.append(f"[LEAK:{label}] {rel}:{ln} -> {m.group(0)!r}")
+
+    # 3. Verify clean-room asset hashes
+    for rel, exp in EXPECTED_CLEANROOM_SHA256.items():
+        fp = REPO_ROOT / rel
+        if not fp.exists():
+            errors.append(f"[MISSING ASSET] {rel}")
+        elif _sha256(fp) != exp:
+            errors.append(f"[SHA256 MISMATCH] {rel}: got {_sha256(fp)}, expected {exp}")
+
+    # 4. Verify required attributions & license files
+    for req in ("LICENSE", "EXCEPTIONS.md", "NOTICE.md", "README.md", "AGENT_MERGE_GUIDE.md"):
+        if not (REPO_ROOT / req).exists():
+            errors.append(f"[MISSING REQUIRED FILE] {req}")
+    for rel in ("README.md", "NOTICE.md", "studio/fpw_studio_ui.html", "studio/README.md"):
+        txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        if "折纸千野" not in txt:
+            errors.append(f"[MISSING ATTRIBUTION '折纸千野'] {rel}")
+
+    print(f"[AUDIT] Scanned {checked_files} files ({total_bytes / 1024 / 1024:.2f} MiB) under {REPO_ROOT}")
+    if errors:
+        print(f"[AUDIT FAILED] {len(errors)} issue(s) found:")
+        for e in errors:
+            print("  -", e)
+        sys.exit(1)
+    print("[AUDIT PASSED] 0 vendor bytes, 0 forbidden binaries, 0 personal path/IP leaks, all hashes & attributions verified!")
+
+
+if __name__ == "__main__":
+    main()

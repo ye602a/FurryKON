@@ -1,0 +1,32 @@
+# Python & OS caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+
+# Build outputs & local exports
+build/
+dist/
+exports/
+studio/captures/
+studio/recordings/
+
+# Local compiled Windows PTP bridge binaries (build locally via studio/bridge/build_bridge.ps1)
+studio/bridge/*.exe
+studio/bridge/*.dll
+
+# STRICT CLEAN-ROOM FENCE: NEVER commit Nikon firmware, dumps, keys, or assembled .zplugin files!
+*.zplugin
+*.zplugin.json
+P0_*.bin
+p0_*.bin
+Z_*.bin
+*stock*.bin
+*airplane*.bin
+*rank_table*.bin
+SAPPLED*.BIN
+SAPPLED*.bin
+*.key
+*.pem

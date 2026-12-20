@@ -1,0 +1,27 @@
+# Attribution, License Scope, and Risk Notice
+
+## 1. License Scope & Clean-Room Boundary
+
+This repository contains original tooling source code, clean-room trained FP16 weight arrays, calibrated probability curve parameters, original AArch64/BA2 firmware patch payloads verified solely via cryptographic SHA-256 pre-checks, original icon assets, desktop companion software, and sanitized technical documentation.
+
+- **Zero Vendor Firmware or Keys Included**: This repository contains **0 bytes** of Nikon firmware images, decryption keys, stock ARM64/BA2 instructions, stock model headers/microcode, unmodified stock rank-tables, or pre-assembled `.zplugin` packages. Users must supply their own lawfully obtained original camera firmware backup locally to assemble target binaries.
+- **License**: Original FurryKON materials are licensed under **CC BY-NC-SA 4.0** with the [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md). This license grants no rights over Nikon firmware or third-party proprietary software. Assembled outputs incorporating user-supplied vendor containers are strictly for personal/local use and must not be redistributed.
+
+## 2. Design System & Community Acknowledgements
+
+This project stands on the shoulders of the open Nikon EXPEED 7 research community and collaborative creators:
+
+- **FPW UIKIT** — Desktop Studio visual design system (`studio/fpw_studio_ui.html`) authored by **折纸千野** (used with permission).
+- **ZFlashCore / ZFlashKit** — Clean-room EXPEED 7 SAPP transaction flashing & SAPLUGIN v6 offline verifier (`z5ii/third_party/mksappatch.py`, redistributed unmodified under CC BY-NC-SA 4.0).
+- **WonderLantern / Fenestra & z8-qemu** — EXPEED 7 runtime architecture, `.wlm` / `Z8M1` hot-load container specification, and Commercial Photography Permission model.
+- **YCX81 / expeed7-models & fenestra-z8** — EXPEED 7 IPU model layout documentation, benchmark methodology, and Z8 hot-load tooling.
+- **XinmiaoZhao / NikonFirmwarePatch** — Clean-room firmware patching discipline, compatibility profile contracts, and verification standards.
+- **Ran-ying / Z63**, **South-Bridge / z8-single-point-subject-detection**, and **ShiSheng233 / NLoader** — EXPEED 7 AF, loader, and community research.
+
+## 3. Experimental Use & Liability Disclaimer
+
+**English**:
+The models, firmware patches, rank-table calibrations, and tools in this repository are experimental and unofficial. Building, installing, or using modified camera models or firmware patches can cause data loss, memory card corruption, autofocus malfunction, or permanent camera damage ("brick risk"). Users must independently verify backups, evaluate risks, and decide whether to install them. Do not rely on experimental builds for irreplaceable or mission-critical shoots. To the maximum extent permitted by applicable law, the authors and contributors provide this project **"AS IS"** without warranty of any kind and accept no liability for any camera damage, data loss, or other damages arising from its use.
+
+**简体中文**：
+本仓库提供的模型权重、曲线标定参数、固件补丁构建脚本与桌面工具均为非官方实验性研发成果。构建、安装或使用自定义机内模型及固件补丁可能造成数据丢失、存储卡损坏、对焦异常或相机永久损坏（变砖风险）。使用者须独立完成双读原厂备份、自行评估风险并决定是否上机，切勿将实验性版本直接用于不可重拍的关键商业任务。在适用法律允许的最大范围内，作者及贡献者按“现状（AS IS）”提供本项目，不作任何明示或默示担保，亦不对使用本项目及其产物造成的任何相机损坏、数据丢失或其他损失承担责任。

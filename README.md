@@ -1,0 +1,247 @@
+<p align="center">
+  <img src="docs/assets/furrykon_hero_banner.png" alt="FurryKON — EXPEED 7 In-Camera Fursuit Subject & Eye-AF" width="100%" />
+</p>
+
+<p align="center">
+  <a href="#zh"><strong>简体中文</strong></a> ·
+  <a href="#en"><strong>English</strong></a> ·
+  <a href="AGENT_MERGE_GUIDE.md"><strong>🤖 AI Agent Auto-Merge Guide</strong></a> ·
+  <a href="docs/03_z5ii_backup_build_flash_guide.md"><strong>🛡️ Safety & Flash Guide</strong></a> ·
+  <a href="ROADMAP.md"><strong>🗺️ Roadmap</strong></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
+  <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_Fenestra_Hot--Load-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11" />
+  <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
+  <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
+  <img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0_%2B_Commercial_Photo-6B5B45?style=flat-square&labelColor=17171A" alt="License" />
+</p>
+
+> **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放验签。  
+> **Commercial Photography Friendly**：基于 `CC BY-NC-SA 4.0` 附带 [商业摄影豁免 (`EXCEPTIONS.md`)](EXCEPTIONS.md)——摄影师可**免费用于商拍与接单**，严禁倒卖固件包或收费代刷。
+
+---
+
+<a id="zh"></a>
+
+## 简体中文
+
+### 这是什么？为什么做它？
+
+在漫展或外景拍摄兽装（Fursuit）时，原厂相机的「人物 / 动物」AI 对焦面对日系二次元大眼、毛绒刘海遮眼、写实兽或卡通狼/狐/猫/龙，往往不是脱焦就是误吸兽耳、鼻尖或背景路人。
+
+**FurryKON** 是一套**直接运行在尼康 EXPEED 7 机内硬件上的全栈兽装眼部对焦系统**（支持 **Nikon Z5II C 1.20** 与 **Nikon Z8 C 3.11**）：
+- 复用容量最大的原厂 `PCNNP 754`（飞机）槽位（`1,540,736 B`，Z5II 与 Z8 逐字节一致），**完整保留原厂人物、动物、鸟类、车辆对焦 0 回归**；
+- **`+0.0 ms` 额外推理延迟**：完全在 EXPEED 7 IPU 协处理器原位运行；
+- 打通 **硬件动态 ROI 变焦 × 129 点原厂 Gamma LUT × IPU BA2 全局 Top-32 × ARM64 防跳追踪器 × 取景器原生 `< >` 左右切眼** 五层软硬件协同闭环！
+
+---
+
+### 1. 真实 EXPEED 7 QEMU 固件实机界面截屏（中 / 英双语 · 原生 `1024×682` LCD 输出）
+
+以下界面全部由 **EXPEED 7 QEMU（`z8-qemu`，运行真实尼康固件、`z8_unk=0, z9_unk=0, panics=0`）** 实时渲染导出，展示最终定稿的 **1px 细描边 V1 狼头图标**、`Furry`（日语 `ケモノ`）主菜单与 `i` 菜单第 2 位排序，以及实时取景顶部 OSD 狼头徽标（完整保留原厂人/动物/鸟/车辆）：
+
+#### 简体中文真实固件界面
+<table>
+  <tr>
+    <td width="33.3%"><img src="docs/assets/qemu/04_zh_subject_menu.png" alt="中文：AF/MF拍摄对象侦测选项第2位 Furry" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu/05_zh_photo_menu_selected.png" alt="中文：照片拍摄菜单选中狼头图标" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu/03_en_liveview_or_imenu.png" alt="实时取景顶部 1px 描边狼头 OSD 徽标" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>① 拍摄对象侦测选项</b><br>第 2 位 <code>Furry</code> + V1 狼头</sub></td>
+    <td align="center"><sub><b>② 照片拍摄菜单</b><br>右侧同步显示狼头图标</sub></td>
+    <td align="center"><sub><b>③ 实时取景 HUD</b><br>顶部 1px 描边狼头 OSD 徽标</sub></td>
+  </tr>
+</table>
+
+#### English Real Firmware UI (QEMU Hardware-Accurate LCD Output)
+<table>
+  <tr>
+    <td width="33.3%"><img src="docs/assets/qemu/01_en_subject_menu.png" alt="English: AF/MF subject detection options #2 Furry" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu/02_en_photo_menu_selected.png" alt="English: PHOTO SHOOTING MENU wolf icon selected" width="100%" /></td>
+    <td width="33.3%"><img src="docs/assets/qemu/03_en_liveview_or_imenu.png" alt="LiveView top wolf OSD badge" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>① Subject Detection Options</b><br>#2 Slot <code>Furry</code> + Wolf Icon</sub></td>
+    <td align="center"><sub><b>② Photo Shooting Menu</b><br>Active Wolf Icon Indicator</sub></td>
+    <td align="center"><sub><b>③ LiveView HUD</b><br>Top 1px-Outline Wolf OSD Badge</sub></td>
+  </tr>
+</table>
+
+---
+
+### 2. 真实 Nikon Z5II (C 1.20) 实机动态追焦实录 & 全焦段全景
+
+以下动图与实拍均直接采集自真实 **Nikon Z5II（C 1.20）** USB-C 实时取景流与硬件遥测 `af_trace.jsonl` 精确绿框坐标（背景经 FPW 轮廓精准抠图羽化做光学焦外虚化保护室内隐私，**兽装主体与机内对焦框 100% 真实无修饰**）：
+
+#### 主推实机演示：50–70mm 中焦平滑横移追焦（全程 0 丢框稳咬兽眼）
+<p align="center">
+  <img src="docs/assets/real_af_demo_A_mid_pan.gif" alt="Real Nikon Z5II 50-70mm Mid-Range Smooth Pan AF Tracking" width="76%" />
+</p>
+
+#### 更多真实场景动态演示：中焦变焦推进（`21 → 49 px`） & 全画幅大跨度移镜（`386 px`）
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/real_af_demo_B_mid_zoom.gif" alt="Real Z5II Mid-Range Zoom and Eye Lock" width="100%" /></td>
+    <td width="50%"><img src="docs/assets/real_af_demo_C_wide_sweep.gif" alt="Real Z5II Full-Frame Mid-Focal Sweep" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>中焦变焦推进锁眼</b>（眼框 <code>21 px → 49 px</code> 无缝咬死）</sub></td>
+    <td align="center"><sub><b>全画幅大跨度平移</b>（<code>386 px</code> 跨度 0 丢框稳锁）</sub></td>
+  </tr>
+</table>
+
+#### 四大焦段实机全景（近景巨眼外圈 · 中景 99.85% · 24mm 广角 `9×7 px` 动态 ROI 芝麻眼 · 正脸双眼 Stage 2C `< >` 切眼）
+<p align="center">
+  <img src="docs/assets/real_af_showcase_grid.png" alt="Real Nikon Z5II Full-Range Hardware AF Captures" width="100%" />
+</p>
+
+---
+
+### 3. 五层软硬件协同架构（突破“只换权重”的物理天花板）
+
+逆向实锤单纯替换 `754` 权重会撞上四道硬件/固件硬墙（129 点暗部抬升 Gamma LUT 域差、IPU BA2 32 候选先到先得硬截断、Host Class 12 最小 `8 px` 门槛、单座舱槽导致 `195 次/分` 左右眼乒乓跳变）。通过五层精准协同，问题逐一清零：
+
+<p align="center">
+  <img src="docs/assets/expeed7_5layer_architecture.png" alt="EXPEED 7 5-Layer Full-Stack Co-Design Architecture" width="100%" />
+</p>
+
+> 完整底层机制与全模式零回归证明请见专题长文：[docs/02_z5ii_expeed7_firmware_architecture.md](docs/02_z5ii_expeed7_firmware_architecture.md)。
+
+---
+
+### 4. 14,752 帧真实 Z5II 实机战绩 & 训练演进
+
+全部数据来自真实 **Nikon Z5II (C 1.20)** 机内实拍轨迹录制（6 组共 `14,752` 帧）及真实 129 点非线性 AF Gamma LUT 域下的锁定盲测集：
+
+<p align="center">
+  <img src="docs/assets/benchmark_evolution_dashboard.png" alt="14,752-Frame Real Camera & 129-Point LUT Benchmark Dashboard" width="100%" />
+</p>
+
+<details>
+<summary>📈 点击展开 V3.3 Group C 训练收敛曲线与 10 大工程踩坑复盘</summary>
+<br />
+<p align="center">
+  <img src="docs/benchmarks/v3_3c_training_curves.png" alt="FurryKON V3.3 Group C Training Curves" width="88%" />
+</p>
+详细跨版本消融（V1 → V2 → V3.2 → V3.3A/C → 严格拦截 V3.4 → Design B 零重训低 Gate）及 10 大硬核踩坑复盘请阅读：[docs/01_model_training_retrospective.md](docs/01_model_training_retrospective.md)。
+</details>
+
+---
+
+### 5. FurryKON × FPW Studio 桌面工作站（Tier 0 · 零刷机风险 · 免换驱动）
+
+附带独立 Windows 原生 WebView2 桌面工作站（`studio/`）：通过开源 C# WPD/MTP 桥接直连 USB-C（**无需 Zadig / WinUSB 换驱动**），内置实时光学直方图、主体与 AF 区域精准控制、点击 1:1 对焦、`中 / EN` 实时双语切换，以及用于定量评测的 **AF 实机轨迹与左右眼跳变录制仪**。
+
+> **界面设计系统署名**：Studio 界面采用 **FPW UIKIT**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），UI 设计系统作者：**折纸千野**（获授权使用）。
+
+#### 中文界面 · 暗房红黑主题（Obsidian Dark · ZH）
+<p align="center">
+  <img src="docs/assets/studio_zh_obsidian.png" alt="FurryKON FPW Studio Chinese Obsidian Dark" width="100%" />
+</p>
+
+#### English UI · Obsidian Dark & Optical Paper Light（英文深色 / 浅色双主题实拍）
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/studio_en_obsidian.png" alt="Studio English Obsidian Dark" width="100%" /></td>
+    <td width="50%"><img src="docs/assets/studio_en_paper.png" alt="Studio English Optical Paper Light" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>English · Obsidian Dark</b> (<code>?lang=en&amp;theme=obsidian</code>)</sub></td>
+    <td align="center"><sub><b>English · Optical Paper Light</b> (<code>?lang=en&amp;theme=paper</code>)</sub></td>
+  </tr>
+</table>
+
+> 离线体验 UI 无需连接相机：直接用浏览器打开 `studio/fpw_studio_ui.html?demo=1`（或 `?demo=1&lang=en&theme=paper`）。实机连接指南见 [studio/README.md](studio/README.md)。
+
+---
+
+### 6. 快速上手（Tier 0 & Tier 1 洁净整合工具）
+
+仅需 **Python 3.10+ & NumPy**（`pip install -r requirements.txt`），**无需 PyTorch**，**Z5II 全程 0 解密密钥**。
+
+#### 🤖 懒人推荐：交给你的 AI Agent 全自动核验与本地构包
+如果你使用 **Antigravity / Claude Code / OpenAI Codex / Cursor**，把本仓库交给你的 Agent 并附一句话：
+> 请阅读本仓库的 `AGENT_MERGE_GUIDE.md`，先帮我核验我本地双读备份的 Z5II C 1.20 `P0_read1.bin`（或 Z8 `pcnnp_754_airplane.bin`），使用 `furrykon_cli.py` 完成本地洁净组装与全部 SHA-256 / 离线回放校验，然后列出刷写/热加载步骤（未经我确认绝不写入相机）。
+
+#### 方式 A（Tier 0 · 零写 ROM）：Nikon Z8 C 3.11 Fenestra SD 卡热加载
+```bash
+pip install -r requirements.txt
+python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
+# 产出 build/z8/PCNNP754_FURSUIT_V3_3C.BIN，按 Fenestra 放入 SD 卡热加载，拔卡/断电即恢复原厂
+```
+
+#### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与验签
+```bash
+pip install -r requirements.txt
+
+# 1. 校验你通过 SAPP / ZFlashCore 双读备份的 128 MiB 明文 P0 镜像（自动忽略各机独有的尾部校准区）
+python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
+
+# 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2C BH-02c + 图标菜单 + SAPLUGIN v6 离线回放校验
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
+```
+| `--profile` 配置档 | 包含特性 | 适用场景 |
+| :--- | :--- | :--- |
+| **`z5ii-full`** *(推荐)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2C `BH-02c` 原生 `< >` 切眼** + 狼头图标 & 第 2 位菜单 | **当前实机黄金满血版**（默认图标产出 EG SHA-256 严格锁死 `01c26570...ce12`） |
+| `z5ii-full-g20_30` | 同上，启用极限远景小眼曲线表（`0.20/0.30/0.80`） | 极远距离广角小兽眼极限压榨 |
+| `z5ii-model-only` | 仅替换 `PCNNP 754` + 原厂 BA2 兼容表（`0.30/0.50/0.80`），0 代码/0 UI 改动 | 最小化尝鲜 |
+
+> 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整 SAPP 备份、事务刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
+
+---
+
+### 7. 仓库目录与精选文档
+
+```text
+FurryKON/
+├── furrykon_cli.py                              # Tier 0 & Tier 1 一键洁净验证与本地组装 CLI
+├── AGENT_MERGE_GUIDE.md                         # AI Agent 标准化自动核验与合包协议
+├── model/                                       # 100% Clean-Room FP16 权重 (.npz)、曲线 (.json) 与无 PyTorch 组装器
+├── z5ii/                                        # 0 原厂字节补丁构包器、4 规格定制狼头图标与上游 mksappatch
+├── studio/                                      # 免换驱动 Windows 原生工作站 (FPW UIKIT · 作者：折纸千野)
+├── tools/audit_cleanroom.py                     # 自动化净室防泄露安全门禁扫描器
+└── docs/
+    ├── 01_model_training_retrospective.md       # 精品长文 #1：模型训练演进、129 点 LUT 消融与 10 大踩坑复盘
+    ├── 02_z5ii_expeed7_firmware_architecture.md # 精品长文 #2：EXPEED 7 五层协同逆向与 Stage 2A/2B/2C 工程全景
+    └── 03_z5ii_backup_build_flash_guide.md      # 精品长文 #3：Z5II C 1.20 零密钥备份、安全构包、刷写与一键回滚手册
+```
+
+---
+
+<a id="en"></a>
+
+## English
+
+**FurryKON** is a full-stack, zero-latency (`+0.0 ms`) in-camera **Fursuit Body → Head → Eye** subject-detection and native dual-eye-switching system for **Nikon Z5II (C 1.20)** and **Nikon Z8 (C 3.11)** EXPEED 7 cameras.
+
+### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
+- **Zero Regression to Stock AF**: Reuses the largest stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
+- **5-Layer Hardware/Firmware Co-Design (`z5ii-full`)**:
+  1. **V3.3 Group C + `valopt_g25_35`**: FP16-RTZ-FTZ weights trained against Nikon's real 129-point nonlinear AF Gamma LUT + partial-head edge crops.
+  2. **Stage 2B-1 (IPU BA2 Design B)**: Upgrades the Job-754-only 512 KiB BA2 decoder from first-come 32-slot truncation to **Global Rank Top-32**.
+  3. **Stage 2B-2 (Native Dynamic ROI)**: Activates hardware `1.5× / 1.8×` Dynamic ROI zooming — locking **`7×7~9×7 px`** distant eyes continuously.
+  4. **Stage 2A**: Mode-6-isolated `extent=2` (keeping shared `750` Vehicle at stock `8`) + `A+` spatial L/R eye continuity lock.
+  5. **Stage 2C (`BH-02c`)**: Zero-UI-edit native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
+- **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
+- **Driver-Free Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and AF telemetry trajectory recorder powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
+
+### Quick Start (Zero PyTorch · Zero Vendor Bytes in Git)
+```bash
+pip install -r requirements.txt
+
+# Tier 0 (Zero ROM Write) — Nikon Z8 C 3.11 Fenestra SD Hot-Load
+python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
+
+# Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full Golden .zplugin Build
+python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
+```
+AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for deterministic, hash-verified local assembly.
+
+### License, Credits & Disclaimer
+- **License**: **CC BY-NC-SA 4.0** with [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md) — free for personal and paid commercial photography; commercial resale or paid flashing services are strictly prohibited.
+- **UI Kit Credit**: Studio interface uses **FPW UIKIT** authored by **折纸千野** (used with permission).
+- **Acknowledgements & Disclaimer**: See [NOTICE.md](NOTICE.md). Experimental firmware modification carries hardware/brick risk; users assume full responsibility.
