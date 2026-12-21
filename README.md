@@ -20,7 +20,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.0.4 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.0.5 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **Commercial Photography Friendly**：基于 `CC BY-NC-SA 4.0` 附带 [商业摄影豁免 (`EXCEPTIONS.md`)](EXCEPTIONS.md)——摄影师可**免费用于商拍与接单**，严禁倒卖固件包或收费代刷。
@@ -135,9 +135,9 @@
 
 ---
 
-### 5. FurryKON × FPW Studio 桌面工作站（Tier 0 · 零刷机风险 · 免换驱动）
+### 5. FurryKON × FPW Studio 桌面工作站（Tier 0 · 零刷机风险 · 免换驱动 · 支持全系尼康 Z）
 
-附带独立 Windows 原生 WebView2 桌面工作站（`studio/`）：通过开源 C# WPD/MTP 桥接直连 USB-C（**无需 Zadig / WinUSB 换驱动**），内置实时光学直方图、主体与 AF 区域精准控制、点击 1:1 对焦、`中 / EN` 实时双语切换，以及用于定量评测的 **AF 实机轨迹与左右眼跳变录制仪**。
+附带独立 Windows 原生 WebView2 桌面工作站（`studio/`）：通过开源 C# WPD/MTP 桥接直连 USB-C（**无需 Zadig / WinUSB 换驱动**），开放支持所有尼康 WPD 相机（`VID_04B0`，如 Z5II / Z8 / Z9 / Zf / Z6III / Z50II / ZR 等，多机直连时支持 `--device <机型或PID>` 指定目标机身），自动读取相机真实传感器分辨率与主体/AF 枚举，内置实时光学直方图、点击 1:1 对焦、`中 / EN` 实时双语切换及 **AF 实机轨迹与左右眼跳变录制仪**。
 
 > **界面设计系统署名**：Studio 界面采用 **FPW UIKIT**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），UI 设计系统作者：**折纸千野**（获授权使用）。
 
@@ -171,13 +171,14 @@
 如果你使用 **Antigravity / Claude Code / OpenAI Codex / Cursor**，把本仓库交给你的 Agent 并附一句话：
 > 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **已核实的 SD 槽** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验，最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
 
-#### 方式 A（Tier 0）· Z8M1 离线组装
+#### 方式 A（Tier 0 · 跨机型 EXPEED 7 模型组装）：`build-model`（兼容别名 `build-z8`）
 
-Z8 C 3.11 仅验证 Z8M1 容器离线组装。实机加载需要独立验证的兼容运行时与文件发现规则。[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
+自训 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。注：Z8 `C 3.11` 当前仅验证 Z8M1 容器离线组装，实机加载需要独立验证的兼容运行时（[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机）。
 ```bash
 pip install -r requirements.txt
-python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
-# 输出 build/z8/PCNNP754_FURSUIT_V3_3C.BIN
+python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/model
+# （其他 EXPEED 7 机型如仅容器头不同可附加 --allow-compatible-header；保留 build-z8 兼容别名）
+# 输出 pcnnp_754_fursuit_v3_3c.bin 与 PCNNP754_FURSUIT_V3_3C.BIN
 ```
 
 #### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与完整性校验

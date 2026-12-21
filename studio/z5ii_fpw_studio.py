@@ -382,9 +382,10 @@ class AfTraceRecorder:
 
 
 class StudioCameraManager:
-    """Single-owner background thread for Nikon Z5II WPD PTP session + MJPEG frame buffer."""
+    """Single-owner background thread for Nikon WPD PTP session (Z5II / Z8 / Z9 / Zf / Z6III / etc.) + MJPEG frame buffer."""
 
-    def __init__(self) -> None:
+    def __init__(self, device_filter: str | None = None) -> None:
+        self.device_filter = device_filter
         self.lock = threading.Lock()
         self.frame_cond = threading.Condition(self.lock)
         self.cmd_q: queue.Queue = queue.Queue()
@@ -392,6 +393,7 @@ class StudioCameraManager:
 
         self.connected = False
         self.device_name = ""
+        self.usb_pid = ""
         self.last_error = ""
         self.lv_active = False
         self.recording = False
@@ -511,6 +513,7 @@ class StudioCameraManager:
             st = {
                 "connected": self.connected,
                 "device_name": self.device_name,
+                "usb_pid": self.usb_pid,
                 "last_error": self.last_error,
                 "lv_active": self.lv_active,
                 "recording": self.recording,
@@ -573,13 +576,16 @@ class StudioCameraManager:
 
     def _connect_and_start_lv(self) -> Z5iiPtpClient | None:
         try:
-            self.log("正在连接 Nikon Z5II (Windows WPD)...")
-            cam = Z5iiPtpClient()
+            flt_msg = f" (--device {self.device_filter})" if self.device_filter else ""
+            self.log(f"正在连接 Nikon 相机 (Windows WPD){flt_msg}...")
+            cam = Z5iiPtpClient(device_filter=self.device_filter)
             with self.lock:
                 self.connected = True
-                self.device_name = cam.hello.get("friendly_name", "Z5_2")
+                self.device_name = cam.hello.get("friendly_name") or "Nikon Camera"
+                self.usb_pid = cam.hello.get("usb_pid", "")
                 self.last_error = ""
-            self.log(f"已连接 {self.device_name}")
+            pid_tag = f" (04B0:{self.usb_pid})" if self.usb_pid else ""
+            self.log(f"已连接 {self.device_name}{pid_tag}")
             self._poll_telemetry(cam)
             rc = 0
             for attempt in range(3):
@@ -939,12 +945,18 @@ def find_edge() -> str | None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--demo", action="store_true", help="Offline preview without a camera session")
+    ap.add_argument("--device", type=str, default=None, help="Select a specific Nikon camera by model name or USB PID (required only when multiple Nikon cameras are connected)")
+    ap.add_argument("--list-devices", action="store_true", help="List connected Nikon WPD cameras (VID_04B0) and exit")
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--no-browser", action="store_true", help="Run server only without launching desktop app window")
     ap.add_argument("--browser", action="store_true", help="Force legacy external browser window instead of native pywebview")
     args = ap.parse_args()
 
-    mgr = None if args.demo else StudioCameraManager()
+    if args.list_devices:
+        print(json.dumps(Z5iiPtpClient.list_devices(), indent=2, ensure_ascii=False))
+        return
+
+    mgr = None if args.demo else StudioCameraManager(device_filter=args.device)
     srv_box: list[ThreadingHTTPServer] = []
 
     def stop_all() -> None:
@@ -970,7 +982,7 @@ def main() -> None:
         srv_thread.start()
         try:
             webview_mod.create_window(
-                "FurryKON × FPW Studio — Nikon Z5II",
+                "FurryKON × FPW Studio — Nikon Z",
                 url,
                 width=1360,
                 height=840,

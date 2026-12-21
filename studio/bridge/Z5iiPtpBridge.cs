@@ -67,33 +67,43 @@ namespace Z5iiPtpBridge
         public static Api._tagpropertykey PROP_VENDOR_EXT_DESC            = Key(CAT_MTP_EXT, 1014);
     }
 
+    class NikonDeviceInfo
+    {
+        public string DeviceId;
+        public string FriendlyName;
+        public string UsbPid;
+    }
+
     class PtpSession : IDisposable
     {
         private readonly Api.IPortableDevice _dev;
         public string DeviceId { get; private set; }
         public string FriendlyName { get; private set; }
+        public string UsbPid { get; private set; }
 
-        public PtpSession()
+        public static List<NikonDeviceInfo> EnumerateNikonDevices()
         {
             var mgr = (IWpdManagerEx)new Api.PortableDeviceManagerClass();
             uint count = 0;
             mgr.GetDevices(null, ref count);
-            if (count == 0) throw new Exception("No WPD devices found.");
+            var list = new List<NikonDeviceInfo>();
+            if (count == 0) return list;
             var ids = new string[count];
             mgr.GetDevices(ids, ref count);
 
-            string pickedId = null;
-            string pickedName = null;
+            var vidRe = new System.Text.RegularExpressions.Regex(
+                @"(?:^|[\\#&])vid_04b0(?=[\\#&]|$)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            var pidRe = new System.Text.RegularExpressions.Regex(
+                @"(?:^|[\\#&])pid_([0-9a-f]{4})(?=[\\#&]|$)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
             for (int i = 0; i < count; i++)
             {
                 string id = ids[i];
-                if (String.IsNullOrEmpty(id) ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(id,
-                        @"(?:^|[\\#&])vid_04b0&pid_0456(?=[\\#&]|$)",
-                        System.Text.RegularExpressions.RegexOptions.IgnoreCase |
-                        System.Text.RegularExpressions.RegexOptions.CultureInvariant)) continue;
-                if (pickedId != null)
-                    throw new Exception("Multiple Nikon Z5II devices found. Connect exactly one camera.");
+                if (String.IsNullOrEmpty(id) || !vidRe.IsMatch(id)) continue;
                 uint nlen = 0;
                 mgr.GetDeviceFriendlyName(id, null, ref nlen);
                 string fname = "";
@@ -103,20 +113,61 @@ namespace Z5iiPtpBridge
                     mgr.GetDeviceFriendlyName(id, buf, ref nlen);
                     fname = new string(buf).TrimEnd('\0');
                 }
-                pickedId = id;
-                pickedName = fname;
+                var m = pidRe.Match(id);
+                string pid = m.Success ? m.Groups[1].Value.ToUpperInvariant() : "";
+                list.Add(new NikonDeviceInfo { DeviceId = id, FriendlyName = fname, UsbPid = pid });
             }
-            if (pickedId == null) throw new Exception("No Nikon Z5II WPD device found among " + count + " WPD device(s).");
+            return list;
+        }
 
-            DeviceId = pickedId;
-            FriendlyName = pickedName;
+        public PtpSession(string deviceFilter)
+        {
+            var nikons = EnumerateNikonDevices();
+            if (nikons.Count == 0)
+                throw new Exception("No Nikon WPD camera (VID_04B0) found. Connect a Nikon camera via USB-C.");
+
+            var matched = new List<NikonDeviceInfo>();
+            if (String.IsNullOrEmpty(deviceFilter))
+            {
+                matched.AddRange(nikons);
+            }
+            else
+            {
+                string needle = deviceFilter.Trim();
+                foreach (var d in nikons)
+                {
+                    if ((d.FriendlyName != null && d.FriendlyName.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                        (d.UsbPid != null && d.UsbPid.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                        (d.DeviceId != null && d.DeviceId.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        matched.Add(d);
+                    }
+                }
+            }
+
+            if (matched.Count == 0)
+            {
+                var names = new List<string>();
+                foreach (var d in nikons) names.Add(d.FriendlyName + " (PID=" + d.UsbPid + ")");
+                throw new Exception("No Nikon camera matched --device \"" + deviceFilter + "\". Connected: " + string.Join(", ", names.ToArray()));
+            }
+            if (matched.Count > 1)
+            {
+                var names = new List<string>();
+                foreach (var d in matched) names.Add(d.FriendlyName + " (PID=" + d.UsbPid + ")");
+                throw new Exception("Multiple Nikon cameras found (" + string.Join(", ", names.ToArray()) + "). Disconnect extras or pass --device <model_or_pid>.");
+            }
+
+            DeviceId = matched[0].DeviceId;
+            FriendlyName = matched[0].FriendlyName;
+            UsbPid = matched[0].UsbPid;
 
             var clientInfo = NewValues();
             var kName = WpdKeys.CLIENT_NAME;
             var kMaj = WpdKeys.CLIENT_MAJOR_VERSION;
             var kMin = WpdKeys.CLIENT_MINOR_VERSION;
             var kRev = WpdKeys.CLIENT_REVISION;
-            clientInfo.SetStringValue(ref kName, "Z5iiPtpBridge");
+            clientInfo.SetStringValue(ref kName, "FurryKONPtpBridge");
             clientInfo.SetUnsignedIntegerValue(ref kMaj, 1);
             clientInfo.SetUnsignedIntegerValue(ref kMin, 0);
             clientInfo.SetUnsignedIntegerValue(ref kRev, 0);
@@ -478,8 +529,8 @@ namespace Z5iiPtpBridge
             {
                 string desc = "";
                 try { desc = sess.GetVendorExtensionDescription(); } catch (Exception ex) { desc = "ERR:" + ex.Message; }
-                return string.Format("{{\"ok\":true,\"bridge_protocol\":2,\"device_id\":\"{0}\",\"friendly_name\":\"{1}\",\"vendor_ext\":\"{2}\"}}",
-                    JsonEscape(sess.DeviceId), JsonEscape(sess.FriendlyName), JsonEscape(desc));
+                return string.Format("{{\"ok\":true,\"bridge_protocol\":3,\"usb_vid\":\"04B0\",\"usb_pid\":\"{0}\",\"device_id\":\"{1}\",\"friendly_name\":\"{2}\",\"vendor_ext\":\"{3}\"}}",
+                    JsonEscape(sess.UsbPid ?? ""), JsonEscape(sess.DeviceId), JsonEscape(sess.FriendlyName), JsonEscape(desc));
             }
             if (cmd == "opcodes")
             {
@@ -531,21 +582,53 @@ namespace Z5iiPtpBridge
             throw new ArgumentException("Unknown command: " + cmd);
         }
 
+        static string FormatDevicesJson(List<NikonDeviceInfo> devices)
+        {
+            var sb = new StringBuilder("[");
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (i > 0) sb.Append(",");
+                sb.AppendFormat("{{\"usb_vid\":\"04B0\",\"usb_pid\":\"{0}\",\"friendly_name\":\"{1}\",\"device_id\":\"{2}\"}}",
+                    JsonEscape(devices[i].UsbPid ?? ""),
+                    JsonEscape(devices[i].FriendlyName ?? ""),
+                    JsonEscape(devices[i].DeviceId ?? ""));
+            }
+            sb.Append("]");
+            return sb.ToString();
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
             Console.InputEncoding = new UTF8Encoding(false);
             Console.OutputEncoding = new UTF8Encoding(false);
-            if (args.Length == 0)
+            string deviceFilter = null;
+            var cmdArgs = new List<string>();
+            for (int i = 0; i < args.Length; i++)
             {
-                Console.WriteLine("Usage: Z5iiPtpBridge.exe <info|opcodes|nodata|read|write|serve> [args...]");
+                if (args[i] == "--device" && i + 1 < args.Length)
+                    deviceFilter = args[++i];
+                else if (args[i] == "--device-b64" && i + 1 < args.Length)
+                    deviceFilter = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[++i]));
+                else
+                    cmdArgs.Add(args[i]);
+            }
+            if (cmdArgs.Count == 0)
+            {
+                Console.WriteLine("Usage: Z5iiPtpBridge.exe [--device <model_or_pid>] <list|info|opcodes|nodata|read|write|serve> [args...]");
                 return 2;
             }
             try
             {
-                using (var sess = new PtpSession())
+                if (cmdArgs[0].Equals("list", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (args[0].Equals("serve", StringComparison.OrdinalIgnoreCase))
+                    var devs = PtpSession.EnumerateNikonDevices();
+                    Console.WriteLine("{\"ok\":true,\"bridge_protocol\":3,\"count\":" + devs.Count + ",\"devices\":" + FormatDevicesJson(devs) + "}");
+                    return 0;
+                }
+                using (var sess = new PtpSession(deviceFilter))
+                {
+                    if (cmdArgs[0].Equals("serve", StringComparison.OrdinalIgnoreCase))
                     {
                         Console.WriteLine(RunCommand(sess, new[] { "info" }));
                         Console.Out.Flush();
@@ -568,7 +651,7 @@ namespace Z5iiPtpBridge
                         }
                         return 0;
                     }
-                    Console.WriteLine(RunCommand(sess, args));
+                    Console.WriteLine(RunCommand(sess, cmdArgs.ToArray()));
                     return 0;
                 }
             }

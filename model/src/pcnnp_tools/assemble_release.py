@@ -31,6 +31,8 @@ from .container import Z8M1Metadata, pack_container, parse_container
 from .parser import parse_payload, repack_weights, unpack_weights
 
 STOCK_754_SHA256 = "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44"
+# Immutable instruction-graph skeleton digest (mutable weight spans zeroed out; 5,681 cmds / 1,540,550 B)
+STOCK_754_IMMUTABLE_SKELETON_SHA256 = "fb4d6dce51cfb96b31ed2649854af1908157a8f76a8ff5466bbca7c88541e8c2"
 STOCK_RANK_754_Z5II_C120_SHA256 = "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32"
 Z5II_C120_P0_SIZE = 134_217_728
 Z5II_C120_EG_BASE = 0x160000
@@ -289,14 +291,31 @@ def assemble(args, batch: OutputBatch):
         raise ValueError("Provide --z5ii-p0-dump <P0_read1.bin>, --z5ii-eg <stock_eg.bin>, or --stock-model <pcnnp_754_airplane.bin>")
 
     stock_sha = _sha256_bytes(stock_bytes)
-    if stock_sha != STOCK_754_SHA256:
+    exact_template_match = (stock_sha == STOCK_754_SHA256)
+    allow_compat = bool(getattr(args, "allow_compatible_header", False))
+    if not exact_template_match and not allow_compat:
         raise ValueError(
             f"Stock pcnnp_754_airplane.bin SHA-256 mismatch!\n"
             f"  got     : {stock_sha}\n"
-            f"  expected: {STOCK_754_SHA256}"
+            f"  expected: {STOCK_754_SHA256}\n"
+            f"  hint    : If assembling for another EXPEED 7 body whose PCNNP 754 container header differs\n"
+            f"            but shares the identical 5,681-command instruction skeleton, retry with --allow-compatible-header."
         )
     c_stock = parse_container(stock_bytes)
     parsed_stock = parse_payload(c_stock.payload)
+
+    if not exact_template_match:
+        masked = bytearray(c_stock.payload)
+        for span in parsed_stock.mutable_spans:
+            masked[span.start : span.end] = bytes(span.end - span.start)
+        skel_sha = _sha256_bytes(bytes(masked))
+        if skel_sha != STOCK_754_IMMUTABLE_SKELETON_SHA256:
+            raise ValueError(
+                "REFUSED: Incompatible PCNNP 754 instruction skeleton! "
+                f"got={skel_sha}, expected={STOCK_754_IMMUTABLE_SKELETON_SHA256}. "
+                "V3.3C weights can only be repacked onto an identical 5,681-command PCNNP 754 graph."
+            )
+        print(f"[COMPAT] Matched identical 5,681-command PCNNP 754 skeleton ({skel_sha[:16]}...) with alternate container header.")
 
     with np.load(args.weights, allow_pickle=False) as data:
         meta = json.loads(str(data["__meta_json__"].item()))
@@ -317,10 +336,13 @@ def assemble(args, batch: OutputBatch):
         new_payload,
         Z8M1Metadata(slot=Z8M1_SLOT_754, stock_header_size=c_stock.metadata.header_size, tag=Z8M1_TAG_754),
     )
-    if _sha256_bytes(pcnnp_bytes) != meta["expected_pcnnp_sha256"]:
-        raise ValueError("assembled PCNNP SHA-256 mismatch")
-    if _sha256_bytes(z8m1_bytes) != meta["expected_z8m1_sha256"]:
-        raise ValueError("assembled Z8M1 SHA-256 mismatch")
+    pcnnp_sha = _sha256_bytes(pcnnp_bytes)
+    z8m1_sha = _sha256_bytes(z8m1_bytes)
+    if exact_template_match:
+        if pcnnp_sha != meta["expected_pcnnp_sha256"]:
+            raise ValueError("assembled PCNNP SHA-256 mismatch")
+        if z8m1_sha != meta["expected_z8m1_sha256"]:
+            raise ValueError("assembled Z8M1 SHA-256 mismatch")
 
     p_pcnnp = out_dir / basename(meta["expected_pcnnp_filename"])
     p_z8m1 = out_dir / basename(meta["expected_z8m1_filename"])
@@ -329,18 +351,19 @@ def assemble(args, batch: OutputBatch):
     report["assembled"]["model_pcnnp"] = {
         "path": str(p_pcnnp),
         "bytes": len(pcnnp_bytes),
-        "sha256": meta["expected_pcnnp_sha256"],
+        "sha256": pcnnp_sha,
+        "exact_z5ii_z8_template_match": exact_template_match,
         "z5ii_p0_offset": "0x025F0000",
         "z5ii_nor_units": "607..630",
     }
     report["assembled"]["model_z8m1"] = {
         "path": str(p_z8m1),
         "bytes": len(z8m1_bytes),
-        "sha256": meta["expected_z8m1_sha256"],
+        "sha256": z8m1_sha,
         "z8_fenestra_slot": 4,
     }
-    print(f"[ASSEMBLE OK] {p_pcnnp.name} ({len(pcnnp_bytes):,} B) sha256={meta['expected_pcnnp_sha256']}")
-    print(f"[ASSEMBLE OK] {p_z8m1.name} ({len(z8m1_bytes):,} B) sha256={meta['expected_z8m1_sha256']}")
+    print(f"[ASSEMBLE OK] {p_pcnnp.name} ({len(pcnnp_bytes):,} B) sha256={pcnnp_sha}")
+    print(f"[ASSEMBLE OK] {p_z8m1.name} ({len(z8m1_bytes):,} B) sha256={z8m1_sha}")
 
     if args.curves and stock_rank_bytes is not None:
         sr_sha = _sha256_bytes(stock_rank_bytes)
@@ -394,6 +417,7 @@ def main(argv: list[str] | None = None) -> None:
     p_as.add_argument("--weights", type=Path, required=True)
     p_as.add_argument("--stock-rank-table", type=Path, help="Standalone 48,068 B Z5II C 1.20 stock rank-table (only with --stock-model and --curves)")
     p_as.add_argument("--curves", type=Path)
+    p_as.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 models whose container header differs if the 5,681-command immutable skeleton matches 100%")
     p_as.add_argument("--out-dir", type=Path, required=True)
 
     args = parser.parse_args(argv)

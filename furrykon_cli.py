@@ -39,10 +39,11 @@ from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
 GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
 
-def _model_args(out_dir, *, stock=None, p0=None, eg=None):
+def _model_args(out_dir, *, stock=None, p0=None, eg=None, allow_compatible_header=False):
     return argparse.Namespace(stock_model=stock, z5ii_p0_dump=p0, z5ii_eg=eg,
                               weights=WEIGHTS_NPZ, curves=None if stock else CURVES_JSON,
-                              stock_rank_table=None, out_dir=out_dir)
+                              stock_rank_table=None, allow_compatible_header=allow_compatible_header,
+                              out_dir=out_dir)
 
 
 def _triage_verify(
@@ -218,12 +219,21 @@ def cmd_extract_eg(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
-def cmd_build_z8(args: argparse.Namespace) -> None:
+def cmd_build_model(args: argparse.Namespace) -> None:
     from pcnnp_tools.assemble_release import cmd_assemble
 
     out_dir = args.out_dir.resolve()
-    cmd_assemble(_model_args(out_dir, stock=args.stock_model.resolve()))
-    print(f"[OK] Z8M1 offline assembly complete in {out_dir}. Compatible runtime required.")
+    cmd_assemble(
+        _model_args(
+            out_dir,
+            stock=args.stock_model.resolve(),
+            allow_compatible_header=bool(getattr(args, "allow_compatible_header", False)),
+        )
+    )
+    print(f"[OK] Cross-camera PCNNP 754 / Z8M1 offline assembly complete in {out_dir}. Compatible runtime required for target body.")
+
+
+cmd_build_z8 = cmd_build_model
 
 
 def cmd_build_z5ii(args: argparse.Namespace) -> None:
@@ -296,10 +306,15 @@ def main() -> None:
     p_ext.add_argument("--out", type=pathlib.Path, required=True, help="Output stock EG file path (e.g., backups/stock_eg_c120.bin)")
     p_ext.set_defaults(func=cmd_extract_eg)
 
-    p_z8 = sub.add_parser("build-z8", help="Tier 0: Build Z8 C 3.11 Z8M1 offline binary (zero ROM writes)")
-    p_z8.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
-    p_z8.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/z8"), help="Output directory")
-    p_z8.set_defaults(func=cmd_build_z8)
+    p_mod = sub.add_parser(
+        "build-model",
+        aliases=["build-z8"],
+        help="Tier 0 (Cross-Camera EXPEED 7): Assemble PCNNP 754 & Z8M1 offline binaries from any compatible stock 754 template (zero ROM writes)",
+    )
+    p_mod.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
+    p_mod.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 bodies whose 176 B header differs if the 5,681-command immutable skeleton matches 100%")
+    p_mod.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/model"), help="Output directory")
+    p_mod.set_defaults(func=cmd_build_model)
 
     p_z5 = sub.add_parser("build-z5ii", help="Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin assembly & verification")
     z5_src = p_z5.add_mutually_exclusive_group(required=True)

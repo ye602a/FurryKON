@@ -33,9 +33,30 @@ SUBJECT_NAME_TO_ID.update({"airplanes": 6, "plane": 6, "fursuit": 6, "fursuitaf"
 
 
 class Z5iiPtpClient:
-    def __init__(self, bridge_exe: pathlib.Path = BRIDGE_EXE) -> None:
+    @staticmethod
+    def list_devices(bridge_exe: pathlib.Path = BRIDGE_EXE) -> list[dict]:
+        res = subprocess.run(
+            [str(bridge_exe), "list"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if not res.stdout.strip():
+            raise RuntimeError(f"Bridge list failed: {res.stderr.strip()}")
+        data = json.loads(res.stdout.splitlines()[0])
+        if not data.get("ok"):
+            raise RuntimeError(f"Bridge list failed: {data}")
+        return list(data.get("devices", []))
+
+    def __init__(self, bridge_exe: pathlib.Path = BRIDGE_EXE, device_filter: str | None = None) -> None:
+        argv = [str(bridge_exe)]
+        if device_filter:
+            enc = base64.b64encode(device_filter.encode("utf-8")).decode("ascii")
+            argv.extend(["--device-b64", enc])
+        argv.append("serve")
         self.proc = subprocess.Popen(
-            [str(bridge_exe), "serve"],
+            argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -52,12 +73,12 @@ class Z5iiPtpClient:
         if not self.hello.get("ok"):
             raise RuntimeError(f"Bridge open failed: {self.hello}")
 
-        if self.hello.get("bridge_protocol") != 2:
+        if self.hello.get("bridge_protocol") != 3:
             self.close()
             raise RuntimeError("Outdated PTP bridge. Rebuild with studio/bridge/build_bridge.ps1.")
-        if "vid_04b0&pid_0456" not in self.hello.get("device_id", "").lower():
+        if "vid_04b0" not in self.hello.get("device_id", "").lower():
             self.close()
-            raise RuntimeError("Bridge device does not match Nikon Z5II (04B0:0456)")
+            raise RuntimeError("Bridge device is not a Nikon camera (VID_04B0)")
 
     def _cmd(self, line: str) -> dict:
         if self.proc.stdin is None or self.proc.stdout is None:

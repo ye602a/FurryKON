@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.0.4** 面向 Z5II C 1.20 离线构包和 Z8 C 3.11 模型容器组装。所有写入均须单独确认。
+> **v1.0.5** 面向 Z5II C 1.20 离线构包、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -15,7 +15,7 @@
 | **Nikon Z5II** | **低于 `C 1.20`**（如 `1.00 / 1.01 / 1.10`） | 先官方升级 → 再走 **路径 A / B** | 引导用户去尼康官网下载**精确版本号 `C 1.20`** 的官方固件包（注意：若未来官网默认挂出 `C 1.30+`，**切勿误升超过 `1.20`**），按官方 SD 卡方式升级至 `C 1.20` 后继续。 |
 | **Nikon Z5II** | **C 1.20** | 路径 A 优先 | 只接受完整 EG SHA-256 匹配的原厂输入。区域名称与固件版本号本身不足以判定兼容性。 |
 | **Nikon Z5II** | **高于 `C 1.20`**（未来 `C 1.30+`） | **⛔ 立即止损** | 严禁强刷本仓库 `C 1.20` 补丁，也不要盲目强行降级。等待社区针对新版本重对齐地址偏移（架构原理见 `docs/02_z5ii_expeed7_firmware_architecture.md`）。 |
-| **Nikon Z8** | **C 3.11** | 离线组装（第四节） | 输出 Z8M1 容器，运行时另行验证。 |
+| **Nikon Z8 / 其他 EXPEED 7 机型** | `C 3.11` / 同骨架 `754` | 通用模型离线组装（第四节） | 用 `build-model`（兼容别名 `build-z8`）输出 `PCNNP 754` 与 `Z8M1` 容器（仅容器头不同的同骨架机型可加 `--allow-compatible-header`）；运行时另行验证。 |
 
 ---
 
@@ -216,14 +216,15 @@ python furrykon_cli.py build-z5ii \
 
 ---
 
-## 四、Nikon Z8 C 3.11 离线组装
+## 四、Nikon Z8 `C 3.11` 及其他 EXPEED 7 机型通用模型离线组装
 
-Z8 C 3.11 仅验证 Z8M1 容器离线组装。实机加载需要独立验证的兼容运行时与文件发现规则。[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。请提供与 754 模板哈希匹配的原厂模型。
+自训 `V3.3C` 权重为纯 FP16 数值参数，无单机型硬件绑定。Z8 `C 3.11` 原厂 `754` 与 Z5II `C 1.20` 逐字节一致；若其他 EXPEED 7 机型（如 Zf / Z6III / Z9 / Z50II / ZR）仅 176 B 容器头不同但拥有完全一致的 `5,681` 条不可变指令图骨架（SHA-256 `fb4d6dce...e8c2`），可附加 `--allow-compatible-header` 安全装配。实机加载需要独立验证的兼容运行时与文件发现规则（[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机）。
 
 ```bash
-python furrykon_cli.py build-z8 \
+python furrykon_cli.py build-model \
   --stock-model "<你的原厂_pcnnp_754_airplane.bin>" \
-  --out-dir build/z8
+  --out-dir build/model
+# （保留 build-z8 兼容别名；其他同骨架 EXPEED 7 机型可附加 --allow-compatible-header）
 ```
 预期产物：`build/z8/PCNNP754_FURSUIT_V3_3C.BIN`（`1,540,614 B`，SHA-256 `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd`）。
 
@@ -252,7 +253,7 @@ python furrykon_cli.py build-z8 \
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.0.4_V3.3C_Stage2C_BH02c_Golden",
+  "release": "v1.0.5_V3.3C_Stage2C_BH02c_Golden",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},
   "anchors_px": [[11, 11], [35, 35], [90, 90], [175, 175]],
