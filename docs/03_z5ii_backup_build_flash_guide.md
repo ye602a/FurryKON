@@ -1,8 +1,8 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **⚠️ 强烈提醒**：本手册 **仅适用于 Nikon Z5II 固件版本 `C 1.20`（`Ver.01.20.i0`）**。  
+> **⚠️ 强烈提醒**：本手册 **仅适用于 Nikon Z5II 固件版本 `C 1.20`（`Ver.01.20.i0`）**（**国行 / 日版 / 美版 / 港版等全球版本均通用**，各机独有的区域与校准尾区位于 Units `1432..2047`，全程 0 改动）。  
 > 在继续前请务必确认：
-> 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网按官方流程升级至 `C 1.20`；若未来高于 `1.20`（如 `1.30+`），**请立即停止，切勿强刷或强行降级**。
+> 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡**：电池电量 **> 70%**，准备一张可格式化的 SD 卡（**必须使用 MBR 分区表 + FAT32**，且插入机身上刻字标记为 **`[1]`** 的 SD 卡槽），并完全理解修改固件存在变砖风险。
 
 ---
@@ -22,7 +22,7 @@
 | 上游开源项目 | 地址 | 用途 |
 | :--- | :--- | :--- |
 | **ZFlashKit**（图形界面） | [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) · [anyz.cam](https://anyz.cam) | macOS 12+ / Windows 11 图形化工具：一键制作 MBR+FAT32 启动卡、图解按键进入 SAPP、图形化一键安装/回滚 `.zplugin` |
-| **ZFlashCore**（卡内启动程序） | [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) | 正式发行版（`v0.2.1+`, `dev_extract=0`）用于日常安装/回滚；**若需零密钥导出 128 MiB `P0_read1.bin` 全盘备份**，需在 Linux / WSL2（Ubuntu 24.04 + `aarch64-linux-gnu-gcc` + `python3-capstone`）用 `python3 scripts/build.py --model z5ii --dev-extract` 编译开发提取版（`dev_extract=1`） |
+| **ZFlashCore**（卡内启动程序） | [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) | 正式发行版（`v0.2.1+`, `dev_extract=0`）用于日常安装/回滚；**若需零密钥导出 128 MiB `P0_read1.bin` 全盘备份**，需在 Linux / WSL2 / **Docker `ubuntu:24.04`**（安装 `gcc-aarch64-linux-gnu`、`python3`、`python3-capstone`）用 `python3 scripts/build.py --model z5ii --dev-extract` 编译开发提取版（`dev_extract=1`，同时支持拉取备份与后续直接 `check`/`install`，无需来回换卡） |
 | **ZFlashCli**（跨平台命令行） | [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli) | Windows / macOS / Linux 通用 Go 客户端（`go build -o ZFlashCli .`）；完整命令契约见上游 `docs/GUIDE-PRODUCTION.md` 与 `docs/GUIDE-DEV.md` |
 | **cardtool**（跨平台制卡工具） | [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool) | Windows / macOS / Linux 自动将 SD 卡转为 **MBR 分区表**（保留已有文件）并规范写入 `SAPPLED.BIN`（`go build ./cmd/cardtool`） |
 
@@ -38,8 +38,9 @@ pip install -r requirements.txt
 4. **进入 SAPP 模式**：
    - 将 SAPP 卡插入机身 **`[1]`** 槽，关闭相机；
    - 按 `ZFlashKit` 的 Z5II 实机按键图解（同时按住 **监视器模式键 + `AF-ON` + 快门键**），将电源开关拨至 `ON`；
-   - 成功进入 SAPP 后：**机身屏幕全黑、背部存储卡读写灯规律闪烁**；此时用 USB-C 线连接电脑。
-   - *退出提示*：处于 SAPP 闪烁等待时拨动电源开关可能无响应，属正常现象；所有操作结束后，拔下 USB-C 线、**取出电池静置 3 秒再装回**，并取出槽 `[1]` 的 SAPP 卡（或重命名卡内 `SAPPLED.BIN`）即可正常开机。
+   - 成功进入 SAPP 后：**机身屏幕全黑、背部存储卡读写灯规律闪烁**（例如闪 3 下停一下）；此时用 USB-C 线连接电脑。
+   - *进不去排错*：若按组合键后**直接亮屏进了正常拍照界面**，99% 是 ① SD 卡未插在机身刻字 `[1]` 槽或 `[2]` 槽未拔空；② 卡为 GPT 分区表而非 MBR+FAT32；③ 根目录残留多个 `SAPPLED*.BIN`；④ 三个按键未在拨 `ON` 前按死。
+   - *退出提示*：处于 SAPP 闪烁等待时拨动电源开关到 `OFF` **无响应属完全正常现象（不是变砖）**；所有电脑端命令返回结束后，拔下 USB-C 线、**抠出电池静置 3 秒再装回**，并取出槽 `[1]` 的 SAPP 卡（或重命名卡内 `SAPPLED.BIN`）即可正常开机。
 
 ### 3. 确认正确串口（Windows 严禁误选 COM1！）
 - **Windows (PowerShell)**：严格筛选 `VID_1209&PID_0001`（免驱 USB CDC-ACM 串口）：
@@ -79,11 +80,11 @@ python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups
 > ```
 
 ### 路径 B（备选 · 使用本地已解出的原厂 C 1.20 `EG` 配合正式版 `ZFlashKit`）
-如果你已通过合规工具在本地从官方 `Z_5II_0120` 解出明文原厂 `EG`（`79,915,381 B`，或带 2 字节 CRC 尾的 `79,915,383 B`），可直接传入 `--eg` 校验并构建，随后直接用官网正式版 `ZFlashKit` 图形界面安装，无需自行编译 `--dev-extract`：
+本仓库不包含也不提供任何尼康官方固件或解密密钥。如果你没有编译 `dev_extract=1` 的环境、希望直接用官网正式版 `ZFlashKit` 安装，可由你（或你的 AI Agent）在本地自行合规完成：从尼康官网下载官方 `Z5II C 1.20` 固件包，并参考公开开源的尼康固件研究社区工具（如 [WonderLantern/nikon-fw-key-tool](https://github.com/WonderLantern/nikon-fw-key-tool) 等社区项目文档）在本地解出明文原厂 `EG`（`79,915,381 B`，或带 2 字节 CRC 尾的 `79,915,383 B`），随后直接传入 `--eg` 校验并构建：
 ```bash
 python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 ```
-*(仍强烈建议有条件时按路径 A 留存一份本机 128 MiB `P0_read1.bin` 冷备份。)*
+*(若社区工具暂不支持该版本或希望拥有完整本机救砖全盘备份，请始终优先使用全程零密钥的**路径 A**。)*
 
 ### 校验失败快速分诊
 | `verify-dump` 输出 | 最常见原因 | 处理方式 |
@@ -147,7 +148,9 @@ ZFlashCli --tty <PORT> history
 
 #### 2A. 全新原厂机首次安装（`history` 显示 `state=empty`）
 ```bash
-# 先只读干跑校验（不写任何 Flash），再正式事务安装，最后复查 history
+# 1) 只读干跑校验（--upload --in 会先将本地 .zplugin 传给机身端并预检，不写任何 Flash）
+# 2) 正式事务安装（install 直接引用上一步刚上传好的远端文件名；执行前可用 ZFlashCli install --help 核对当前版本语法）
+# 3) 复查 history 确认激活（路径 A 可直接沿用同一张 dev_extract=1 启动卡，无需换卡）
 ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 ZFlashCli --tty <PORT> history
