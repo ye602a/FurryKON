@@ -215,7 +215,7 @@ Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续�
 | :--- | :---: | :--- |
 | **1. `Auto` 自动模式通吃（真人 + 动物 + 兽装同框）** | ⭐⭐⭐⭐⭐ 实用最高 | 先评估 `Auto` 主体调度器轻量接入 `754`，中长期攻克 CEVA NeuPro（`NP2K` `QDATA_ANI`/`QDATA_VEH` 与空闲 1.5 MiB 槽位）离线解包与 INT16 对齐，实现 `IPU + NeuPro` 零帧率损耗双核并发。 |
 | **2. 自研 PCNNP 编译器 + FPN `48×32` 高密兽眼头** | ⭐⭐⭐⭐☆ 上限最高 | 激活 IPU 原生 `8xxx` 上采样与 Concat 原语，将网格密度从 `24×16` 提升至 `48×32`（4× 锚框密度），专项攻克广角 `1.0×` 冷启动远景小兽头/小眼。 |
-| **3. 广角新模型（V3.5/V4）与社区生态拓展** | ⭐⭐⭐⭐ 持续推进 | 结合真机广角轨迹持续优化冷启动召回、探索 `XM6_CV` 遮挡续锁，欢迎社区贡献自定义图标包与更多 EXPEED 7 固件版本洁净室适配。 |
+| **3. 兽装全品类迭代（V3.5/V4）与独立权重扩展包生态** | ⭐⭐⭐⭐ 持续推进 | 主线聚焦兽装（广角冷启动优化、日系/欧美/K系兽头融合消融、`XM6_CV` 遮挡续锁）；非兽装垂类（如二次元人形头壳 / kiger 专用模型）不混入主线，而是以「纯权重轻量独立项目」发布并直接复用 FurryKON 洁净室装配与 `FurryKON × FPW Studio` 工具链。 |
 
 ---
 
@@ -272,7 +272,7 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 Upcoming research tracks are listed in the [roadmap](ROADMAP.md).
 1. **Unified `Auto` Subject Detection (People + Animal + Fursuit)**: Lightweight `Auto` scheduler hook + CEVA NeuPro (`NP2K`) dual-NPU zero-latency concurrency.
 2. **Custom PCNNP Compiler + FPN `48×32` Eye Head**: 4× anchor grid density (`24×16 → 48×32`) using native IPU `8xxx` upsampling/concat primitives for wide-angle `1.0×` tiny-eye cold-start.
-3. **Wider-Angle Training (V3.5/V4) & Community Ecosystem**: Occlusion tracking exploration (`XM6_CV`), custom icon packs, and per-firmware clean-room port profiles.
+3. **Fursuit Core Iteration (V3.5/V4) & Satellite Model-Pack Ecosystem**: Mainline stays focused on fursuits (wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, `XM6_CV` occlusion tracking); non-fursuit verticals (such as a dedicated kiger/animegao model) ship as lightweight weights-only companion repos reusing FurryKON's clean-room CLI & `FurryKON × FPW Studio` without code duplication.
 
 ### License, Credits & Disclaimer
 - **License**: **CC BY-NC-SA 4.0** with [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md) — free for personal and paid commercial photography; commercial resale or paid flashing services are strictly prohibited.

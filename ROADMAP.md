@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **当前实机黄金基线**：Nikon Z5II (`C 1.20`) `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2C `BH-02c` 原生 `< >` 切眼）。v1.0.4 对 Z8 C 3.11 仅验证 Z8M1 离线组装，实机加载需要另行验证的兼容运行时。
+> **当前实机黄金基线**：Nikon Z5II (`C 1.20`) `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2C `BH-02c` 原生 `< >` 切眼）。`v1.0.5` 已开放跨机型 `build-model` 离线组装与多机型 WPD Studio 直连；Z8 C 3.11 等其他机身实机加载仍需另行验证的兼容运行时。
 
 ---
 
@@ -21,9 +21,9 @@
    - **Step 2（双 NPU 零损耗并发）**：编写 CEVA NeuPro（`NP2K` `QDATA_ANI` / `QDATA_VEH` 及空闲 1.5 MiB 第 3 槽）离线解包与 INT16 前向对齐脚本，探索 `IPU + NeuPro` 真正零帧率折损的并发 `Auto` 模式。
 2. **「自研 PCNNP 编译器 + FPN `48×32` 高密度兽眼头」** — *架构上限最高*
    - 利用 IPU 原生 `8xxx` 可学习 2× 上采样与 U-Net Concat 原语（见原厂 `1104`/`710`），将特征网格密度从 `24×16` 翻倍至 `48×32`（4× 锚框密度），并利用 NOR 富余空间突破 1.54 MB 约束，专项攻克**广角 `1.0×` 冷启动小头/小眼**的最后一块短板。
-3. **「模型持续迭代与社区生态拓展」**
-   - 结合真实广角实拍轨迹数据探索下一代广角冷启动模型（V3.5 / V4）与 `valopt_g20_30` 组合优化；
-   - 探索机身潜伏功能（如 `XM6_CV` 极端遮挡短时追踪续锁等）；
+3. **「模型持续迭代、兽装全品类拓展与独立权重扩展包生态」**
+   - **FurryKON 兽装主线**：结合真实广角实拍轨迹数据探索下一代广角冷启动模型（V3.5 / V4）与 `valopt_g20_30` 组合优化；通过 A/B 消融实验评估在零退步前提下将 **K系兽头（Kig 兽装）** 融入主线（日系 + 欧美 + K系）；探索机身潜伏功能（如 `XM6_CV` 极端遮挡短时追踪续锁等）。
+   - **独立权重扩展包（Satellite Model Pack）架构**：将本仓库底层工具链（`furrykon_cli.py` + `FurryKON × FPW Studio`）逐步演进为可复用的 EXPEED 7 自定义对焦底座；非兽装垂直主体（例如**二次元人形头壳 / kiger 专用模型**）**不混入 FurryKON 兽装主线**，而是以「纯权重轻量独立项目」形式单独训练与发布，零代码重复、直接复用本仓库 CLI 完成本地洁净装配与验签。
    - 开放社区自定义图标包与多版本/多机型洁净室移植 Profile（均需独立完成每版本硬件验证与哈希核对）。
 
 ---
@@ -45,6 +45,7 @@
    - Step 2: Offline unpacking and INT16 forward alignment for CEVA NeuPro (`NP2K` `QDATA_ANI` / `QDATA_VEH` and unused 1.5 MiB slot 3) to enable true zero-latency dual-NPU (`IPU + NeuPro`) concurrent `Auto` detection.
 2. **Custom PCNNP Compiler + FPN `48×32` High-Density Eye Head** — *Highest Architectural Ceiling*
    - Leverage IPU's native `8xxx` learnable 2× upsampling and U-Net Concat primitives (observed in stock `1104`/`710`) to double spatial grid resolution (`24×16 → 48×32`, 4× anchor density), specifically targeting wide-angle `1.0×` cold-start recall on tiny fursuit heads.
-3. **Extended Model & Community Ecosystem Exploration**
-   - Evaluate wider-angle landscape cold-start training data (V3.5/V4) alongside `valopt_g20_30` and short-term occlusion tracking (`XM6_CV`).
+3. **Fursuit Core Iteration & Satellite Weight-Pack Ecosystem**
+   - **FurryKON Fursuit Core**: Evaluate wider-angle landscape cold-start training data (V3.5/V4) alongside `valopt_g20_30`, run A/B ablations for absorbing **Kig-style fursuit heads** alongside Kemono & Western heads with zero regression, and explore short-term occlusion tracking (`XM6_CV`).
+   - **Satellite Model-Pack Architecture**: Evolve FurryKON's clean-room CLI (`furrykon_cli.py`) and `FurryKON × FPW Studio` into a reusable EXPEED 7 custom-AF base. Non-fursuit verticals (e.g. a dedicated **animegao kigurumi / kiger** model) stay strictly separated from FurryKON's fursuit mainline and are trained/published as lightweight **weights-only companion repositories** that reuse this repo's assembler and verification toolchain without code duplication.
    - Community-contributed icon packs and multi-firmware port profiles (requires per-firmware clean-room verification).
