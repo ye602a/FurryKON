@@ -4,11 +4,13 @@
 Clean-Room Contract:
 - Contains ZERO bytes of Nikon stock firmware, stock ARM64/BA2 instructions, decryption keys,
   or vendor model headers. All pre-patch safety checks use cryptographic SHA-256 digests.
-- Reads the user's own plaintext 128 MiB SPI NOR backup (`P0_read1.bin`), verifies exact
-  Z5II C 1.20 BootLoader CRC-32 (`0x96372DAB`) and stock EG SHA-256, applies the selected
-  FurryKON model, rank-table, UI, and Stage 2A/2B/2C patches, enforces strict unit-range
-  safety fences (Units 22..1431 only; BootLoader 0..21 & calibration tail 1432..2047 untouched),
-  and runs full SAPLUGIN v6 offline replay verification via `mksappatch.build_verified`.
+- Reads the user's own plaintext 128 MiB SPI NOR backup (`P0_read1.bin`) or standalone stock EG,
+  enforces hard cryptographic SHA-256 verification on the entire 79,915,381 B stock Z5II C 1.20 EG
+  plus all 8 stock anchor units, performs layered inspection of BootLoader Units 0..21 (excluding
+  per-body DRAM training save Unit 14..15 from cross-camera equality), applies the selected FurryKON
+  model, rank-table, UI, and Stage 2A/2B/2C patches, enforces strict unit-range safety fences
+  (Units 22..1431 only; BootLoader 0..21 & calibration tail 1432..2047 untouched) using explicit
+  runtime exceptions (immune to `python -O`), and runs full SAPLUGIN v6 offline replay verification.
 """
 from __future__ import annotations
 
@@ -36,7 +38,19 @@ NOR_EG_BASE = 0x160000
 NOR_UNIT = 0x10000  # 64 KiB erase unit (GigaDevice c8:68:1b)
 EG_LEN = 79_915_381
 EG_STOCK_SHA256 = "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c"
-BOOT_CRC32 = 0x96372DAB
+# BootLoader layout (Units 0..21 = 0x000000..0x160000):
+#   Units 0..13  (0x000000..0x0E0000): R00/R01 BootLoader code (Unit 1 = 0x00, Units 11..13 = 0xFF)
+#   Units 14..15 (0x0E0000..0x100000): Per-body DRAM training save / boot parameters (`SAVEe..ENDM` in Unit 14)
+#   Units 16..21 (0x100000..0x160000): Reserved erased (all 0xFF on reference hardware)
+# NOTE: Full 0x0..0x160000 CRC-32 varies per camera because Unit 14 stores per-body DRAM training data.
+BOOT_CODE_END = 0x0E0000
+BOOT_PARAM_U14_OFF = 0x0E0000
+BOOT_PARAM_U15_OFF = 0x0F0000
+BOOT_RESERVED_OFF = 0x100000
+BOOT_CODE_KNOWN_CRC32S: frozenset[int] = frozenset({0x67D95559})
+BOOT_CODE_KNOWN_SHA256S: frozenset[str] = frozenset({
+    "547cd90db295a6f680f2cf70e02bf7bf64eab299a3d6af92e8adaae0a5cc1b10",
+})
 FW_C120 = (1 << 16) | 20  # 0x00010014
 EG_MIN_DATA_OFF = 0x1800000
 
@@ -418,13 +432,84 @@ def _sha256(data: bytes | bytearray) -> str:
     return hashlib.sha256(bytes(data)).hexdigest()
 
 
+def _require(cond: bool, msg: str) -> None:
+    """Explicit safety gate that CANNOT be stripped by `python -O`."""
+    if not cond:
+        raise RuntimeError(msg)
+
+
 def _unit_sha256(buf: bytes | bytearray, phys_unit: int) -> str:
     off = phys_unit * NOR_UNIT - NOR_EG_BASE
     return _sha256(buf[off : off + NOR_UNIT])
 
 
+def inspect_p0_bootloader(p0: bytes) -> dict:
+    """Layered B+ inspection of Z5II BootLoader region Units 0..21 (0x000000..0x160000).
+
+    Separates:
+      1. Invariant BootLoader code Units 0..13 (0x0..0xE0000) vs known reference digest;
+      2. Per-body DRAM training save Unit 14 (`SAVE...ENDM`) & Unit 15;
+      3. Reserved erased Units 16..21 (0x100000..0x160000);
+      4. Full 0x0..0x160000 CRC-32 as a PER-CAMERA before/after baseline (never a cross-camera constant).
+    """
+    _require(len(p0) == 134_217_728, f"REFUSED: expected 128 MiB (134,217,728 B) P0 dump, got {len(p0):,} B")
+    boot_full = p0[:NOR_EG_BASE]
+    boot_code = p0[:BOOT_CODE_END]
+    u14 = p0[BOOT_PARAM_U14_OFF : BOOT_PARAM_U14_OFF + NOR_UNIT]
+    u15 = p0[BOOT_PARAM_U15_OFF : BOOT_PARAM_U15_OFF + NOR_UNIT]
+    u16_21 = p0[BOOT_RESERVED_OFF:NOR_EG_BASE]
+
+    full_crc = zlib.crc32(boot_full) & 0xFFFFFFFF
+    code_crc = zlib.crc32(boot_code) & 0xFFFFFFFF
+    code_sha = _sha256(boot_code)
+    u14_crc = zlib.crc32(u14) & 0xFFFFFFFF
+
+    code_known = (code_sha in BOOT_CODE_KNOWN_SHA256S) and (code_crc in BOOT_CODE_KNOWN_CRC32S)
+
+    # Validate Unit 14 DRAM training save framing: `SAVE` magic + valid LE length at +0x08 + `ENDM` + 0xFF tail
+    u14_len = struct.unpack_from("<I", u14, 8)[0]
+    u14_framing_ok = (
+        u14[:4] == b"SAVE"
+        and 16 <= u14_len <= NOR_UNIT
+        and u14[u14_len - 4 : u14_len] == b"ENDM"
+        and all(b == 0xFF for b in u14[u14_len:])
+    )
+    u15_erased = all(b == 0xFF for b in u15)
+    u16_21_erased = all(b == 0xFF for b in u16_21)
+
+    warnings: list[str] = []
+    if not code_known:
+        warnings.append(
+            f"Unknown BootLoader code Units 0..13 (CRC-32={code_crc:08x}, SHA-256={code_sha[:16]}...): "
+            "may be a different factory hardware revision; verify before flashing."
+        )
+    if not u14_framing_ok:
+        warnings.append(
+            f"Unexpected Unit 14 boot-parameters framing (CRC-32={u14_crc:08x}, head={u14[:4]!r}, len={u14_len}): "
+            "pause and review before flashing."
+        )
+    if not u15_erased:
+        warnings.append("Unit 15 (secondary boot-parameter slot) is non-empty; pause and review before flashing.")
+    if not u16_21_erased:
+        warnings.append("Reserved BootLoader Units 16..21 are not all 0xFF; pause and review before flashing.")
+
+    return {
+        "bootloader_full_crc32": f"{full_crc:08x}",
+        "bootloader_code_crc32": f"{code_crc:08x}",
+        "bootloader_code_sha256": code_sha,
+        "bootloader_code_known": code_known,
+        "boot_u14_crc32": f"{u14_crc:08x}",
+        "boot_u14_payload_bytes": u14_len if u14_framing_ok else None,
+        "boot_params_layout_ok": u14_framing_ok,
+        "boot_u15_erased": u15_erased,
+        "boot_reserved_erased": u16_21_erased,
+        "bootloader_layout_verified": len(warnings) == 0,
+        "boot_warnings": warnings,
+    }
+
+
 def parse_png_meta(raw: bytes) -> tuple[int, int, int, int, int]:
-    assert raw[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG magic"
+    _require(raw[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG magic")
     w, h = struct.unpack_from(">2I", raw, 16)
     bd, ct = raw[24], raw[25]
     pos = 8
@@ -434,37 +519,42 @@ def parse_png_meta(raw: bytes) -> tuple[int, int, int, int, int]:
         ctype = raw[pos + 4 : pos + 8]
         if ctype == b"IDAT":
             cmf = raw[pos + 8]
-            assert (cmf & 0x0F) == 8, f"non-deflate CMF {cmf:#x}"
+            _require((cmf & 0x0F) == 8, f"non-deflate CMF {cmf:#x}")
             wbits = (cmf >> 4) + 8
             break
         pos += 12 + ln
-    assert wbits is not None, "no IDAT chunk"
+    _require(wbits is not None, "no IDAT chunk")
     return w, h, bd, ct, wbits
 
 
 def _verify_stock_eg_bytes(eg: bytes) -> bytes:
-    assert len(eg) == EG_LEN, f"REFUSED: expected {EG_LEN:,} B stock EG, got {len(eg):,} B"
+    _require(len(eg) == EG_LEN, f"REFUSED: expected {EG_LEN:,} B stock EG, got {len(eg):,} B")
     sha = _sha256(eg)
-    assert sha == EG_STOCK_SHA256, (
+    _require(
+        sha == EG_STOCK_SHA256,
         f"REFUSED: Stock EG SHA-256 mismatch ({sha} != {EG_STOCK_SHA256}). "
-        "Ensure your camera is running stock Nikon Z5II C 1.20 (with any prior .zplugin reverted) before dumping."
+        "Ensure your camera is running stock Nikon Z5II C 1.20 (with any prior .zplugin reverted) before dumping.",
     )
     for u, exp in STOCK_UNIT_SHA256.items():
         got = _unit_sha256(eg, u)
-        assert got == exp, f"REFUSED: Stock Unit {u} SHA-256 mismatch ({got} != {exp})"
+        _require(got == exp, f"REFUSED: Stock Unit {u} SHA-256 mismatch ({got} != {exp})")
     return eg
 
 
-def load_stock_eg(p0_path: pathlib.Path) -> bytes:
-    """Verify user-supplied 128 MiB Z5II C 1.20 NOR backup (camera-agnostic; ignores calibration tail)."""
+def load_stock_eg_with_report(p0_path: pathlib.Path) -> tuple[bytes, dict]:
+    """Verify 128 MiB Z5II C 1.20 NOR backup via B+ layered gates (hard EG SHA-256 + BootLoader inspection)."""
     p0 = p0_path.read_bytes()
-    assert len(p0) == 134_217_728, f"REFUSED: expected 128 MiB (134,217,728 B) P0 dump, got {len(p0):,} B"
-    boot_crc = zlib.crc32(p0[:NOR_EG_BASE]) & 0xFFFFFFFF
-    assert boot_crc == BOOT_CRC32, (
-        f"REFUSED: BootLoader CRC-32 mismatch ({boot_crc:#010x} != {BOOT_CRC32:#010x}). "
-        "This tool ONLY supports Nikon Z5II firmware C 1.20!"
-    )
-    return _verify_stock_eg_bytes(p0[NOR_EG_BASE : NOR_EG_BASE + EG_LEN])
+    boot_info = inspect_p0_bootloader(p0)
+    eg = _verify_stock_eg_bytes(p0[NOR_EG_BASE : NOR_EG_BASE + EG_LEN])
+    for w in boot_info["boot_warnings"]:
+        print(f"[WARN] {w}", file=sys.stderr)
+    return eg, boot_info
+
+
+def load_stock_eg(p0_path: pathlib.Path) -> bytes:
+    """Verify user-supplied 128 MiB Z5II C 1.20 NOR backup (camera-agnostic; ignores U14 DRAM save & calibration tail)."""
+    eg, _ = load_stock_eg_with_report(p0_path)
+    return eg
 
 
 def load_stock_eg_file(eg_path: pathlib.Path) -> bytes:
@@ -472,8 +562,9 @@ def load_stock_eg_file(eg_path: pathlib.Path) -> bytes:
     raw = eg_path.read_bytes()
     if len(raw) == EG_LEN + 2:
         raw = raw[:EG_LEN]
-    assert len(raw) == EG_LEN, (
-        f"REFUSED: expected {EG_LEN:,} B (or {EG_LEN + 2:,} B with 2 B CRC trailer) stock EG, got {len(raw):,} B"
+    _require(
+        len(raw) == EG_LEN,
+        f"REFUSED: expected {EG_LEN:,} B (or {EG_LEN + 2:,} B with 2 B CRC trailer) stock EG, got {len(raw):,} B",
     )
     return _verify_stock_eg_bytes(raw)
 
@@ -485,14 +576,14 @@ def apply_strings(buf: bytearray, langs: tuple[int, ...]) -> list[dict]:
         b_off = struct.unpack_from("<Q", buf, STR_BLOB_DIR + 8 * lg)[0] - BASE_VA
         sr, er = struct.unpack_from("<2I", buf, t_off + STR_ID_AIRPLANES * 4)
         cur = buf[b_off + sr : b_off + er].decode("utf-16le")
-        assert cur == STR_EXPECT[lg], f"lang {lg} expected {STR_EXPECT[lg]!r}, got {cur!r}"
+        _require(cur == STR_EXPECT[lg], f"lang {lg} expected {STR_EXPECT[lg]!r}, got {cur!r}")
         new_b = STR_REPLACE[lg].encode("utf-16le")
         delta = len(new_b) - (er - sr)
         if delta == 0:
             buf[b_off + sr : b_off + er] = new_b
             records.append({"lang": lg, "old": cur, "new": STR_REPLACE[lg], "mode": "inplace"})
         elif delta > 0:
-            assert delta == 2 * len(STR_SLACK_SIDS)
+            _require(delta == 2 * len(STR_SLACK_SIDS), f"lang {lg} string shrink delta mismatch")
             last_sid = max(STR_SLACK_SIDS)
             n_win = last_sid - STR_ID_AIRPLANES + 1
             old_offs = list(struct.unpack_from(f"<{n_win + 1}I", buf, t_off + STR_ID_AIRPLANES * 4))
@@ -505,18 +596,18 @@ def apply_strings(buf: bytearray, langs: tuple[int, ...]) -> list[dict]:
                 if sid == STR_ID_AIRPLANES:
                     out_s = STR_REPLACE[lg]
                 elif sid in STR_SLACK_SIDS:
-                    assert ";  " in orig_s
+                    _require(";  " in orig_s, f"lang {lg} sid {sid} missing slack spaces")
                     out_s = orig_s.replace(";  ", "; ", 1)
                 else:
                     out_s = orig_s
                 rebuilt.extend(out_s.encode("utf-16le"))
                 new_offs.append(win_start + len(rebuilt))
-            assert new_offs[-1] == win_end
+            _require(new_offs[-1] == win_end, f"lang {lg} string window end mismatch")
             buf[b_off + win_start : b_off + win_end] = rebuilt
             struct.pack_into(f"<{n_win + 1}I", buf, t_off + STR_ID_AIRPLANES * 4, *new_offs)
             records.append({"lang": lg, "old": cur, "new": STR_REPLACE[lg], "mode": "slack_shrink"})
         else:
-            assert -delta == 2 * len(STR_EXPAND_SIDS)
+            _require(-delta == 2 * len(STR_EXPAND_SIDS), f"lang {lg} string expand delta mismatch")
             last_sid = max(STR_EXPAND_SIDS)
             n_win = last_sid - STR_ID_AIRPLANES + 1
             old_offs = list(struct.unpack_from(f"<{n_win + 1}I", buf, t_off + STR_ID_AIRPLANES * 4))
@@ -529,13 +620,13 @@ def apply_strings(buf: bytearray, langs: tuple[int, ...]) -> list[dict]:
                 if sid == STR_ID_AIRPLANES:
                     out_s = STR_REPLACE[lg]
                 elif sid in STR_EXPAND_SIDS:
-                    assert ";  " in orig_s
+                    _require(";  " in orig_s, f"lang {lg} sid {sid} missing expand slack spaces")
                     out_s = orig_s.replace(";  ", ";   ", 1)
                 else:
                     out_s = orig_s
                 rebuilt.extend(out_s.encode("utf-16le"))
                 new_offs.append(win_start + len(rebuilt))
-            assert new_offs[-1] == win_end
+            _require(new_offs[-1] == win_end, f"lang {lg} string window end mismatch")
             buf[b_off + win_start : b_off + win_end] = rebuilt
             struct.pack_into(f"<{n_win + 1}I", buf, t_off + STR_ID_AIRPLANES * 4, *new_offs)
             records.append({"lang": lg, "old": cur, "new": STR_REPLACE[lg], "mode": "slack_expand"})
@@ -547,18 +638,18 @@ def apply_icons(buf: bytearray, icons_dir: pathlib.Path) -> list[dict]:
     for iid, label, fname, ew, eh, enb, max_wb in ICON_SPECS:
         rec_off = ICON_TAB + 24 * iid
         fl, old_nb, z0, z1, old_va = struct.unpack_from("<IIIIQ", buf, rec_off)
-        assert (fl, old_nb, z0, z1) == (0x100, enb, 0, 0), f"icon {iid:#x} header mismatch"
+        _require((fl, old_nb, z0, z1) == (0x100, enb, 0, 0), f"icon {iid:#x} header mismatch")
         png_off = old_va - BASE_VA
         sw, sh, sbd, sct, swb = parse_png_meta(bytes(buf[png_off : png_off + old_nb]))
-        assert (sw, sh, sbd, sct) == (ew, eh, 8, 0), f"stock icon {iid:#x} PNG mismatch"
+        _require((sw, sh, sbd, sct) == (ew, eh, 8, 0), f"stock icon {iid:#x} PNG mismatch")
 
         icon_path = icons_dir / fname
-        assert icon_path.exists(), f"Missing icon file: {icon_path}"
+        _require(icon_path.exists(), f"Missing icon file: {icon_path}")
         paw = icon_path.read_bytes()
         pw, ph, pbd, pct, pwb = parse_png_meta(paw)
-        assert (pw, ph, pbd, pct) == (ew, eh, 8, 0), f"{fname} must be {ew}x{eh} 8-bit grayscale PNG"
-        assert pwb <= max_wb and pwb <= swb, f"{fname} zlib wbits={pwb} > allowed {min(max_wb, swb)}"
-        assert len(paw) <= old_nb, f"{fname} ({len(paw)} B) exceeds stock slot ({old_nb} B)"
+        _require((pw, ph, pbd, pct) == (ew, eh, 8, 0), f"{fname} must be {ew}x{eh} 8-bit grayscale PNG")
+        _require(pwb <= max_wb and pwb <= swb, f"{fname} zlib wbits={pwb} > allowed {min(max_wb, swb)}")
+        _require(len(paw) <= old_nb, f"{fname} ({len(paw)} B) exceeds stock slot ({old_nb} B)")
 
         buf[png_off : png_off + old_nb] = paw + bytes(old_nb - len(paw))
         struct.pack_into("<IIIIQ", buf, rec_off, fl, len(paw), z0, z1, old_va)
@@ -572,7 +663,7 @@ def apply_menu_reorder(buf: bytearray) -> list[dict]:
         old_rows = [bytes(buf[row_off + i * 44 : row_off + (i + 1) * 44]) for i in range(7)]
         old_evs = list(struct.unpack_from("<7Q", buf, ev_off))
         r5_sid, _, _, _, _, r5_icon, r5_item = struct.unpack_from("<7I", old_rows[5], 0)
-        assert (r5_sid, r5_icon, r5_item) == (STR_ID_AIRPLANES, 0x1693, expect_item5)
+        _require((r5_sid, r5_icon, r5_item) == (STR_ID_AIRPLANES, 0x1693, expect_item5), f"menu {lbl} row5 mismatch")
         for new_i, old_i in enumerate(NEW_ORDER_7):
             buf[row_off + new_i * 44 : row_off + (new_i + 1) * 44] = old_rows[old_i]
             struct.pack_into("<Q", buf, ev_off + new_i * 8, old_evs[old_i])
@@ -584,11 +675,11 @@ def apply_imenu_reorder(buf: bytearray) -> list[dict]:
     records = []
     for lbl, map_off, ic_off, sid_off in IMENU_STRIP_TABLES:
         cur_pairs = [struct.unpack_from("<2I", buf, map_off + i * 8) for i in range(7)]
-        assert cur_pairs == IMENU_ENUM_SLOT_STOCK
+        _require(cur_pairs == IMENU_ENUM_SLOT_STOCK, f"imenu {lbl} enum/slot mismatch")
         cur_icons = struct.unpack_from("<7H", buf, ic_off)
-        assert cur_icons == IMENU_STRIP_ICONS_STOCK
+        _require(cur_icons == IMENU_STRIP_ICONS_STOCK, f"imenu {lbl} icons mismatch")
         cur_sids = struct.unpack_from("<7I", buf, sid_off)
-        assert cur_sids == IMENU_STRIP_SIDS_STOCK
+        _require(cur_sids == IMENU_STRIP_SIDS_STOCK, f"imenu {lbl} sids mismatch")
         for i, (ev, sl) in enumerate(IMENU_ENUM_SLOT_NEW):
             struct.pack_into("<2I", buf, map_off + i * 8, ev, sl)
         struct.pack_into("<7H", buf, ic_off, *(cur_icons[i] for i in NEW_ORDER_7))
@@ -599,9 +690,9 @@ def apply_imenu_reorder(buf: bytearray) -> list[dict]:
         cur_icons = []
         for i in range(7):
             c_idx, kind, icon_id = struct.unpack_from("<3I", buf, base_off + i * 24)
-            assert c_idx == start_idx + i and kind == 1
+            _require(c_idx == start_idx + i and kind == 1, f"imenu_grid {lbl} entry {i} mismatch")
             cur_icons.append(icon_id)
-        assert tuple(cur_icons) == IMENU_GRID_ICONS_STOCK
+        _require(tuple(cur_icons) == IMENU_GRID_ICONS_STOCK, f"imenu_grid {lbl} icons mismatch")
         for i, old_i in enumerate(NEW_ORDER_7):
             struct.pack_into("<I", buf, base_off + i * 24 + 8, cur_icons[old_i])
         records.append({"imenu_grid": lbl})
@@ -613,16 +704,16 @@ def load_pcnnp754_model(model_path: pathlib.Path, stock_blob: bytes) -> tuple[by
     fmt = "raw_pcnnp"
     if raw[:4] == b"Z8M1":
         fmt = "z8m1"
-        assert len(raw) == 64 + PCNNP754_PAYLOAD_LEN
+        _require(len(raw) == 64 + PCNNP754_PAYLOAD_LEN, "Z8M1 size mismatch")
         hdr, payload = raw[:64], raw[64:]
-        assert (zlib.crc32(hdr[:0x3C]) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x3C)[0]
-        assert (zlib.crc32(payload) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x14)[0]
-        assert struct.unpack_from("<I", hdr, 0x08)[0] == 4
+        _require((zlib.crc32(hdr[:0x3C]) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x3C)[0], "Z8M1 header CRC mismatch")
+        _require((zlib.crc32(payload) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x14)[0], "Z8M1 payload CRC mismatch")
+        _require(struct.unpack_from("<I", hdr, 0x08)[0] == 4, "Z8M1 slot != 4")
         full = stock_blob[:PCNNP754_HDR_LEN] + payload + stock_blob[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :]
     else:
-        assert len(raw) == PCNNP754_LEN
-        assert raw[:8] == b"PCNNP\x00\x00\x00"
-        assert raw[:PCNNP754_HDR_LEN] == stock_blob[:PCNNP754_HDR_LEN]
+        _require(len(raw) == PCNNP754_LEN, f"PCNNP754 size mismatch: {len(raw)}")
+        _require(raw[:8] == b"PCNNP\x00\x00\x00", "PCNNP magic mismatch")
+        _require(raw[:PCNNP754_HDR_LEN] == stock_blob[:PCNNP754_HDR_LEN], "PCNNP header mismatch")
         full = raw
 
     from pcnnp_tools.parser import parse_payload  # type: ignore
@@ -634,8 +725,11 @@ def load_pcnnp754_model(model_path: pathlib.Path, stock_blob: bytes) -> tuple[by
     for span in parsed.mutable_spans:
         mutable_mask[span.start : span.end] = b"\x01" * (span.end - span.start)
     immutable_diffs = sum(1 for i in range(len(stock_pay)) if not mutable_mask[i] and stock_pay[i] != new_pay[i])
-    assert immutable_diffs == 0, f"REFUSED: {immutable_diffs} immutable command bytes differed!"
-    assert full[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :] == stock_blob[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :]
+    _require(immutable_diffs == 0, f"REFUSED: {immutable_diffs} immutable command bytes differed!")
+    _require(
+        full[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :] == stock_blob[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :],
+        "REFUSED: PCNNP754 trailer mismatch!",
+    )
     return full, {
         "input_format": fmt,
         "model_sha256": _sha256(full),
@@ -648,24 +742,24 @@ def apply_rank_table_and_gates(buf: bytearray, stock_eg: bytes, rank_table_path:
     if rank_table_path is None and gates_spec is None:
         return None
     stock_rt = stock_eg[RANK754_EG_OFF : RANK754_EG_OFF + RANK754_LEN]
-    assert _sha256(stock_rt) == RANK754_STOCK_SHA256
+    _require(_sha256(stock_rt) == RANK754_STOCK_SHA256, "REFUSED: stock rank-table SHA-256 mismatch")
     rt = bytearray(stock_rt)
     info: dict = {}
     if rank_table_path is not None:
         new_rt = rank_table_path.read_bytes()
-        assert len(new_rt) == RANK754_LEN
-        assert new_rt[:24] == stock_rt[:24] and new_rt[48048:] == stock_rt[48048:]
+        _require(len(new_rt) == RANK754_LEN, f"REFUSED: rank-table size {len(new_rt)} != {RANK754_LEN}")
+        _require(new_rt[:24] == stock_rt[:24] and new_rt[48048:] == stock_rt[48048:], "REFUSED: rank-table header/tail mismatch")
         for k in range(12):
             c = struct.unpack_from("<1000f", new_rt, 24 + k * 4000)
-            assert all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in c)
-            assert all(c[i] <= c[i + 1] for i in range(999))
+            _require(all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in c), f"REFUSED: non-finite/out-of-range curve {k}")
+            _require(all(c[i] <= c[i + 1] for i in range(999)), f"REFUSED: non-monotonic curve {k}")
         rt[:] = new_rt
     if gates_spec is not None:
         parts = [float(x.strip()) for x in gates_spec.split(",")]
-        assert len(parts) == 3 and all(math.isfinite(v) and 0.0 < v <= 1.0 for v in parts)
+        _require(len(parts) == 3 and all(math.isfinite(v) and 0.0 < v <= 1.0 for v in parts), "REFUSED: invalid gates_spec")
         struct.pack_into("<3f", rt, 48024, *parts)
     obj_g, scr_g, sup_g = struct.unpack_from("<3f", rt, 48024)
-    assert all(math.isfinite(v) and 0.0 < v <= 1.0 for v in (obj_g, scr_g, sup_g))
+    _require(all(math.isfinite(v) and 0.0 < v <= 1.0 for v in (obj_g, scr_g, sup_g)), "REFUSED: invalid final gates")
     buf[RANK754_EG_OFF : RANK754_EG_OFF + RANK754_LEN] = rt
     info["rank_table_sha256"] = _sha256(rt)
     info["final_gates"] = [round(obj_g, 6), round(scr_g, 6), round(sup_g, 6)]
@@ -673,13 +767,13 @@ def apply_rank_table_and_gates(buf: bytearray, stock_eg: bytes, rank_table_path:
 
 
 def apply_stage2a_patch1(buf: bytearray) -> tuple[dict, set[int]]:
-    assert struct.unpack_from("<I", buf, HOST_EYE_EXTENT_EG_OFF)[0] == 8
+    _require(struct.unpack_from("<I", buf, HOST_EYE_EXTENT_EG_OFF)[0] == 8, "Stage 2A Patch 1: host eye extent != 8")
     tail_va, tail_sha = STAGE2A_PATCH1_TAIL_GUARD
-    assert _sha256(buf[tail_va - BASE_VA : tail_va - BASE_VA + 4])[:16] == tail_sha
+    _require(_sha256(buf[tail_va - BASE_VA : tail_va - BASE_VA + 4])[:16] == tail_sha, "Stage 2A Patch 1 tail guard mismatch")
     allowed: set[int] = set()
     for va, pre_sha, new_w in STAGE2A_PATCH1_WORDS:
         off = va - BASE_VA
-        assert _sha256(buf[off : off + 4])[:16] == pre_sha, f"Stage 2A Patch 1 pre-hash mismatch at {hex(va)}"
+        _require(_sha256(buf[off : off + 4])[:16] == pre_sha, f"Stage 2A Patch 1 pre-hash mismatch at {hex(va)}")
         struct.pack_into("<I", buf, off, new_w)
         allowed.update(range(off, off + 4))
     return {"name": "stage2a_patch1_mode6_only_extent2", "units": [252]}, allowed
@@ -688,11 +782,11 @@ def apply_stage2a_patch1(buf: bytearray) -> tuple[dict, set[int]]:
 def apply_stage2a_patch2(buf: bytearray) -> tuple[dict, set[int]]:
     hook_va, hook_pre_sha, hook_new = STAGE2A_PATCH2_HOOK
     hook_off = hook_va - BASE_VA
-    assert _sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha
+    _require(_sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha, "Stage 2A Patch 2 hook pre-hash mismatch")
     tramp = struct.pack(f"<{len(STAGE2A_PATCH2_WORDS)}I", *STAGE2A_PATCH2_WORDS)
-    assert len(tramp) == 732 and _sha256(tramp) == STAGE2A_PATCH2_TRAMPOLINE_SHA256
+    _require(len(tramp) == 732 and _sha256(tramp) == STAGE2A_PATCH2_TRAMPOLINE_SHA256, "Stage 2A Patch 2 trampoline hash mismatch")
     cave_off = STAGE2A_PATCH2_CAVE_VA - BASE_VA
-    assert not any(buf[cave_off : cave_off + len(tramp)])
+    _require(not any(buf[cave_off : cave_off + len(tramp)]), "Stage 2A Patch 2 code cave non-zero")
     struct.pack_into("<I", buf, hook_off, hook_new)
     buf[cave_off : cave_off + len(tramp)] = tramp
     allowed = set(range(hook_off, hook_off + 4)) | set(range(cave_off, cave_off + len(tramp)))
@@ -700,30 +794,30 @@ def apply_stage2a_patch2(buf: bytearray) -> tuple[dict, set[int]]:
 
 
 def apply_stage2b1_ba2_top32(buf: bytearray) -> dict:
-    assert _unit_sha256(buf, 500) == STOCK_UNIT_SHA256[500]
+    _require(_unit_sha256(buf, 500) == STOCK_UNIT_SHA256[500], "Stage 2B-1 Unit 500 pre-hash mismatch")
     for p0_off, nbytes, pre_sha, new_hex in STAGE2B1_BA2_TOP32_SLICES:
         eg_off = p0_off - NOR_EG_BASE
         new_b = bytes.fromhex(new_hex)
-        assert len(new_b) == nbytes
-        assert _sha256(buf[eg_off : eg_off + nbytes]) == pre_sha, f"BA2 pre-hash mismatch at P0 {hex(p0_off)}"
+        _require(len(new_b) == nbytes, f"BA2 slice len mismatch at {hex(p0_off)}")
+        _require(_sha256(buf[eg_off : eg_off + nbytes]) == pre_sha, f"BA2 pre-hash mismatch at P0 {hex(p0_off)}")
         buf[eg_off : eg_off + nbytes] = new_b
     u500_off = 0x01F40000 - NOR_EG_BASE
     u500 = bytes(buf[u500_off : u500_off + NOR_UNIT])
     u500_sha = _sha256(u500)
     dec_sha = _sha256(u500[0x3576:0x3FC4])
-    assert u500_sha == STAGE2B1_TOP32_UNIT500_EXPECTED_SHA256
-    assert dec_sha == STAGE2B1_TOP32_DECODER_EXPECTED_SHA256
+    _require(u500_sha == STAGE2B1_TOP32_UNIT500_EXPECTED_SHA256, "Stage 2B-1 Unit 500 post-hash mismatch")
+    _require(dec_sha == STAGE2B1_TOP32_DECODER_EXPECTED_SHA256, "Stage 2B-1 decoder post-hash mismatch")
     return {"name": "stage2b1_ipu_ba2_754_design_b_global_top32", "unit500_sha256": u500_sha, "units": [500]}
 
 
 def apply_stage2b2_roi(buf: bytearray) -> tuple[dict, set[int]]:
     hook_va, hook_pre_sha, hook_new = STAGE2B2_ROI_HOOK
     hook_off = hook_va - BASE_VA
-    assert _sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha
+    _require(_sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha, "Stage 2B-2 ROI hook pre-hash mismatch")
     cave = struct.pack(f"<{len(STAGE2B2_ROI_WORDS)}I", *STAGE2B2_ROI_WORDS)
-    assert len(cave) == 580 and _sha256(cave) == STAGE2B2_ROI_CAVE_SHA256
+    _require(len(cave) == 580 and _sha256(cave) == STAGE2B2_ROI_CAVE_SHA256, "Stage 2B-2 ROI cave hash mismatch")
     cave_off = STAGE2B2_ROI_CAVE_VA - BASE_VA
-    assert not any(buf[cave_off : cave_off + len(cave)])
+    _require(not any(buf[cave_off : cave_off + len(cave)]), "Stage 2B-2 ROI code cave non-zero")
     struct.pack_into("<I", buf, hook_off, hook_new)
     buf[cave_off : cave_off + len(cave)] = cave
     allowed = set(range(hook_off, hook_off + 4)) | set(range(cave_off, cave_off + len(cave)))
@@ -732,21 +826,21 @@ def apply_stage2b2_roi(buf: bytearray) -> tuple[dict, set[int]]:
 
 def apply_stage2c_bh02c(buf: bytearray) -> tuple[dict, set[int]]:
     for u, exp in STAGE2C_BH02C_UNIT_PRE_SHA256.items():
-        assert _unit_sha256(buf, u) == exp, f"BH-02c pre-hash mismatch on Unit {u}"
-    assert _sha256(buf[0x40EFBD44 - BASE_VA : 0x40EFBD44 - BASE_VA + 4])[:16] == UI_40EFBD44_STOCK_SHA16
-    assert struct.unpack_from("<I", buf, HOST_EYE_EXTENT_EG_OFF)[0] == 8
+        _require(_unit_sha256(buf, u) == exp, f"BH-02c pre-hash mismatch on Unit {u}")
+    _require(_sha256(buf[0x40EFBD44 - BASE_VA : 0x40EFBD44 - BASE_VA + 4])[:16] == UI_40EFBD44_STOCK_SHA16, "BH-02c UI guard mismatch")
+    _require(struct.unpack_from("<I", buf, HOST_EYE_EXTENT_EG_OFF)[0] == 8, "BH-02c host eye extent != 8")
 
     va = STAGE2C_BH02C_CAVE_VA
     cave = struct.pack(f"<{len(STAGE2C_BH02C_WORDS)}I", *STAGE2C_BH02C_WORDS)
-    assert len(cave) == 6028 and len(STAGE2C_BH02C_WORDS) == 1507 and _sha256(cave) == STAGE2C_BH02C_CAVE_SHA256
-    assert not any(buf[va - BASE_VA : va - BASE_VA + 0x5000])
+    _require(len(cave) == 6028 and len(STAGE2C_BH02C_WORDS) == 1507 and _sha256(cave) == STAGE2C_BH02C_CAVE_SHA256, "BH-02c cave hash mismatch")
+    _require(not any(buf[va - BASE_VA : va - BASE_VA + 0x5000]), "BH-02c code cave non-zero")
 
     writes: list[tuple[int, bytes]] = [(va, cave)]
     for fmt, entries in (("<Q", [STAGE2C_BH02C_BSS_PATCH]), ("<I", STAGE2C_BH02C_HOOKS)):
         sz = struct.calcsize(fmt)
         for addr, pre_sha, new_v in entries:
             off = addr - BASE_VA
-            assert _sha256(buf[off : off + sz])[:16] == pre_sha, f"BH-02c pre-hash mismatch at {hex(addr)}"
+            _require(_sha256(buf[off : off + sz])[:16] == pre_sha, f"BH-02c pre-hash mismatch at {hex(addr)}")
             writes.append((addr, struct.pack(fmt, new_v)))
 
     candidate = bytearray(buf)
@@ -755,15 +849,15 @@ def apply_stage2c_bh02c(buf: bytearray) -> tuple[dict, set[int]]:
     for addr, blob in writes:
         off = addr - BASE_VA
         span = set(range(off, off + len(blob)))
-        assert allowed.isdisjoint(span)
+        _require(allowed.isdisjoint(span), f"BH-02c overlapping write at {hex(addr)}")
         allowed.update(span)
         candidate[off : off + len(blob)] = blob
         changed.update(i for i in span if buf[i] != candidate[i])
 
     units = sorted({22 + (i >> 16) for i in changed})
-    assert units == [22, 28, 269]
+    _require(units == [22, 28, 269], f"BH-02c unexpected touched units: {units}")
     for u, exp in STAGE2C_BH02C_UNIT_POST_SHA256.items():
-        assert _unit_sha256(candidate, u) == exp, f"BH-02c post-hash mismatch on Unit {u}"
+        _require(_unit_sha256(candidate, u) == exp, f"BH-02c post-hash mismatch on Unit {u}")
 
     buf[:] = candidate
     return {
@@ -781,7 +875,7 @@ def audit_and_pack(
     audit_meta: dict,
     allowed_code_offsets: set[int] | None = None,
 ) -> dict:
-    assert len(stock_eg) == len(patched_eg) == EG_LEN
+    _require(len(stock_eg) == len(patched_eg) == EG_LEN, "SAFETY VIOLATION: EG length mismatch during pack")
     allowed_code = allowed_code_offsets or set()
     changed_units: set[int] = set()
     changed_bytes = 0
@@ -789,14 +883,14 @@ def audit_and_pack(
     for i in range(EG_LEN):
         if stock_eg[i] != patched_eg[i]:
             if i < EG_MIN_DATA_OFF:
-                assert i in allowed_code, f"SAFETY VIOLATION: unauthorized code edit at EG+{hex(i)}"
+                _require(i in allowed_code, f"SAFETY VIOLATION: unauthorized code edit at EG+{hex(i)}")
                 changed_code_bytes += 1
             changed_bytes += 1
             changed_units.add(i // NOR_UNIT)
 
     phys_units = sorted(22 + u for u in changed_units)
     for pu in phys_units:
-        assert 22 <= pu < 1432, f"SAFETY VIOLATION: NOR unit {pu} outside safe EG window 22..1431!"
+        _require(22 <= pu < 1432, f"SAFETY VIOLATION: NOR unit {pu} outside safe EG window 22..1431!")
 
     out_zplugin.parent.mkdir(parents=True, exist_ok=True)
     vs = mksappatch.build_verified(
@@ -810,7 +904,7 @@ def audit_and_pack(
         vendor="Nikon",
     )
     blob = out_zplugin.read_bytes()
-    assert sorted(vs.units) == phys_units
+    _require(sorted(vs.units) == phys_units, f"SAFETY VIOLATION: replay units {sorted(vs.units)} != {phys_units}")
     summary = {
         "plugin": str(out_zplugin),
         "plugin_bytes": len(blob),
@@ -849,9 +943,15 @@ def build_zplugin(
         raise ValueError("Provide exactly one of p0_path or eg_path")
     if stage2c_bh02c and not (stage2a and stage2b_roi):
         raise ValueError("stage2c_bh02c requires stage2a and stage2b_roi")
-    stock_eg = load_stock_eg(p0_path) if p0_path is not None else load_stock_eg_file(eg_path)
+    boot_info: dict | None = None
+    if p0_path is not None:
+        stock_eg, boot_info = load_stock_eg_with_report(p0_path)
+    else:
+        stock_eg = load_stock_eg_file(eg_path)
     buf = bytearray(stock_eg)
     meta: dict = {"mode": mode}
+    if boot_info is not None:
+        meta["bootloader_inspection"] = boot_info
     allowed_code: set[int] = set()
 
     if mode in ("ui", "full"):
@@ -864,7 +964,7 @@ def build_zplugin(
         if model_path is None:
             raise ValueError(f"mode={mode} requires model_path")
         stock_754 = stock_eg[PCNNP754_EG_OFF : PCNNP754_EG_OFF + PCNNP754_LEN]
-        assert _sha256(stock_754) == PCNNP754_STOCK_SHA256
+        _require(_sha256(stock_754) == PCNNP754_STOCK_SHA256, "REFUSED: stock PCNNP 754 SHA-256 mismatch")
         new_754, minfo = load_pcnnp754_model(model_path, stock_754)
         buf[PCNNP754_EG_OFF : PCNNP754_EG_OFF + PCNNP754_LEN] = new_754
         meta["model_754"] = minfo

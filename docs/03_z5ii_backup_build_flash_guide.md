@@ -1,6 +1,6 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **⚠️ 强烈提醒**：本手册 **仅适用于 Nikon Z5II 固件版本 `C 1.20`（`Ver.01.20.i0`）**（**国行 / 日版 / 美版 / 港版等全球版本均通用**，各机独有的区域与校准尾区位于 Units `1432..2047`，全程 0 改动）。  
+> **⚠️ 强烈提醒**：本手册 **仅适用于 Nikon Z5II 固件版本 `C 1.20`（`Ver.01.20.i0`）**（**国行 / 日版 / 美版 / 港版等全球版本均通用**；每台机身独有的 **Unit 14 DRAM 训练参数块** 与尾部 **Units `1432..2047` 校准区** 全程 0 改动）。  
 > 在继续前请务必确认：
 > 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡**：电池电量 **> 70%**，准备一张可格式化的 SD 卡（**必须使用 MBR 分区表 + FAT32**，且插入机身上刻字标记为 **`[1]`** 的 SD 卡槽），并完全理解修改固件存在变砖风险。
@@ -10,7 +10,7 @@
 ## 一、安全机制原理（为什么可以安心回退？）
 
 1. **全程 0 解密密钥（路径 A）**：通过上游开源 `AnyZcam` 工具链（SAPP 服务启动模式）直接从自己相机读取明文 128 MiB SPI NOR 备份，不涉及任何尼康专有加密密钥。
-2. **绝不触碰引导区与校准区**：所有改动被构建脚本的硬门禁死锁在 `EG` 主固件区（NOR Units `22..1431`），**BootLoader（Units `0..21`）与每台机身独有的传感器/镜头校准尾区（Units `1432..2047`）保持 0 字节改动**。
+2. **绝不触碰引导区、启动参数与校准区**：所有改动被构建脚本的显式硬门禁（不依赖 `assert`，不受 `python -O` 影响）死锁在 `EG` 主固件区（实际写入范围严格落于 NOR Units `22..1241`，远在安全窗 `22..1431` 内），**BootLoader & 逐机 DRAM 训练保存区（Units `0..21`）与传感器/镜头校准尾区（Units `1432..2047`）保持 0 字节改动**。
 3. **NAND 事务级一键回滚（`SAPHIST2`）**：`ZFlashCore` 在写入 `.zplugin` 之前，会自动把即将被改写的每一个原厂 64 KiB NOR 单元备份到机身私密 NAND 历史区，且每块擦写前均经 `SCRATCH` 断电保护。后续随时可用一条 `revert` 命令原子还原至 100% 原厂固件。
 
 ---
@@ -68,11 +68,11 @@ ZFlashCli --tty COM3 nor-pull 0 0x08000000 --out backups/P0_read1.bin
 ZFlashCli --tty COM3 nor-pull 0 0x08000000 --out backups/P0_read2.bin
 ```
 
-使用本仓库 CLI 校验双读一致性与全机不变指纹（会自动忽略每台机身独有的尾部校准区 Units `1432..2047`）：
+使用本仓库 CLI 校验双读一致性与 `C 1.20` 硬门禁（B+ 分层检查：硬验 79,915,381 B 完整原厂 `EG` 与 8 个锚点单元 SHA-256，自动隔离每台机身独有的 **Unit 14 DRAM 训练参数块** 与尾部校准区 Units `1432..2047`，并打印你这台机身专属的 `bootloader_full_crc32` 基线）：
 ```bash
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 ```
-看到全部 `true` 且返回码为 `0` 后，请立即将 `P0_read1.bin` 设为只读并多处冷备份！
+确认返回码为 `0`、`ready_for_auto_flash: true` 且 `boot_warnings: []` 后，请立即将 `P0_read1.bin` 设为只读并多处冷备份，同时记下输出的 **`bootloader_full_crc32`** 供刷后同机对比！
 
 > **同时顺手切出一份纯原厂 EG 应急恢复档**（仅 `79,915,381 B`，供极端情况下 `ZFlashCli flash eg` 安全救回，绝不包含你的引导区与校准区）：
 > ```bash
@@ -89,9 +89,11 @@ python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 ### 校验失败快速分诊
 | `verify-dump` 输出 | 最常见原因 | 处理方式 |
 | :--- | :--- | :--- |
+| `dual_read_same_file_rejected: true` | `--p0` 与 `--p0-second` 指向了同一个文件 | 必须通过 USB 拉取两份独立文件后再校验 |
 | `dual_read_identical: false` | USB 线材/接口抖动导致传输丢包 | 换线/换口重新双读，绝不继续构建 |
-| `bootloader_ok: false` | 机身不是 Z5II `C 1.20` | 立即停止；低于 `1.20` 请先官升 `C 1.20`，高于 `1.20` 暂不支持 |
-| `bootloader_ok: true` 但 `stock_eg_ok: false` | 机身之前已刷过其他 `.zplugin` 尚未还原 | 先执行 `ZFlashCli --tty <PORT> history` 与 `revert` 还原原厂，再重新拉取 |
+| `stock_eg_ok: false` 且 `bootloader_code_known: true` | 机身之前已刷过其他 `.zplugin` 尚未还原 | 先执行 `ZFlashCli --tty <PORT> history` 与 `revert` 还原原厂，再重新拉取 |
+| `stock_eg_ok: false` 且 `bootloader_code_known: false` | 机身不是纯净原厂 Z5II `C 1.20` | 立即停止；低于 `1.20` 请先官升精确 `C 1.20`，高于 `1.20` 暂不支持 |
+| `stock_eg_ok: true` 但 `boot_warnings` 非空 | 遇到未见过的出厂 BootLoader 批次或非标准参数区布局 | 允许离线构建，但请**先暂停自动刷机**并附只读诊断信息反馈社区复核 |
 
 ---
 
@@ -167,7 +169,7 @@ ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 
 #### 3. 刷后必看核验项
 1. 全部 45 块 NOR 单元均回报 `status=ok`，结尾无报错且 `history` 显示插件已激活；
-2. *(仅在使用 `dev_extract=1` 构建时可用；正式版 `ZFlashCore` 已刻意禁用 `nor-hash`)*：可执行 `ZFlashCli --tty <PORT> nor-hash 0x0 0x160000`，确认严格等于 **`96372dab`**（证明 BootLoader 零改动）。
+2. *(仅在使用 `dev_extract=1` 构建时可用；正式版 `ZFlashCore` 已刻意禁用 `nor-hash`)*：执行 `ZFlashCli --tty <PORT> nor-hash 0x0 0x160000`，确认**严格等于本机刷前 `verify-dump` 输出的 `bootloader_full_crc32`**（同机自比证明 BootLoader 与 Unit 14 DRAM 参数区 0 改动；另可抽查 `nor-hash 0x0 0xE0000`，参考机代码区为 `67d95559`）。
 
 确认无误后：拔掉 USB-C 线 → **取出电池静置 3 秒再装回** → 取出槽 `[1]` 的 SAPP 卡（或删除/重命名 `SAPPLED.BIN`）→ 正常开机！
 

@@ -13,7 +13,7 @@
 | 场景 | 固件版本 | 推荐路径 | 一句话执行策略 |
 | :--- | :--- | :--- | :--- |
 | **Nikon Z5II** | **低于 `C 1.20`**（如 `1.00 / 1.01 / 1.10`） | 先官方升级 → 再走 **路径 A / B** | 引导用户去尼康官网下载**精确版本号 `C 1.20`** 的官方固件包（注意：若未来官网默认挂出 `C 1.30+`，**切勿误升超过 `1.20`**），按官方 SD 卡方式升级至 `C 1.20` 后继续。 |
-| **Nikon Z5II** | **严格等于 `C 1.20`（`Ver.01.20.i0`）** | **路径 A（推荐 · 0 密钥）** 或 **路径 B（免编译）** | **全球各版本 Z5II 通用**（机身序列号、区域与传感器校准数据均位于尾部 Units `1432..2047`，`verify-dump` 自动忽略尾区，引导区与 `EG` 全球一致）。 |
+| **Nikon Z5II** | **严格等于 `C 1.20`（`Ver.01.20.i0`）** | **路径 A（推荐 · 0 密钥）** 或 **路径 B（免编译）** | **全球各版本 Z5II 通用**（`EG` 主固件全球一致；每台机身独有的 **Unit 14 DRAM 训练保存块** 与尾部 **Units `1432..2047` 校准区** 均由 `verify-dump` 按 B+ 分层门禁妥善隔离，全程 0 改动）。 |
 | **Nikon Z5II** | **高于 `C 1.20`**（未来 `C 1.30+`） | **⛔ 立即止损** | 严禁强刷本仓库 `C 1.20` 补丁，也不要盲目强行降级。等待社区针对新版本重对齐地址偏移（架构原理见 `docs/02_z5ii_expeed7_firmware_architecture.md`）。 |
 | **Nikon Z8** | **`C 3.11`** | **Tier 0 热加载（第 5 节）** | 零写机身 ROM，仅组装 `PCNNP754_FURSUIT_V3_3C.BIN` 放 SD 卡由 Fenestra 热加载，拔卡重启即恢复原厂。 |
 
@@ -28,7 +28,7 @@
 | 上游仓库 | 用途 | Agent 本地获取方式 |
 | :--- | :--- | :--- |
 | **[AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit)**（[anyz.cam](https://anyz.cam)） | macOS 12+ / Windows 11 图形化客户端：一键制卡、图解进 SAPP、图形化一键安装/回滚 `.zplugin` | 直接让用户从官网下载安装包（走**路径 B** 时最省心） |
-| **[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)** | 放入 SD 卡根目录的 SAPP 服务启动程序（`SAPPLED.BIN`） | **正式版（`v0.2.1+`, `dev_extract=0`）**：含 `hello/info/history/check/install/revert/flash eg`，但**刻意禁用了 `nor-pull` 与 `nor-hash`**。<br>**开发提取版（`dev_extract=1`）**：走**路径 A** 时本地编译，**同时包含只读全盘备份（`nor-pull`/`nor-hash`）与完整安装/回滚能力**。 |
+| **[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)** | 放入 SD 卡根目录的 SAPP 服务启动程序（`SAPPLED.BIN`） | **正式版（`v0.2.1+`, `dev_extract=0`）**：含 `hello/info/history/check/install/revert/flash eg`，但**刻意禁用了 `nor-pull` 与 `nor-hash`**。<br>**开发提取版（`dev_extract=1`）**：走**路径 A** 时本地编译，**同时包含只读全盘备份（`nor-pull`/`nor-hash`）与完整安装/回滚能力**。<br>*(注：上游 `ZFlashCore` 目录即使列为 Z5II `C 1.10`，其 `check`/`install` 仅约束 `NIKON/Z5II`、长度上限 `<= 80,050,549 B` 与 128,286 条原像校验，`flash eg` 亦兼容；但**严禁依赖机端代替主机侧版本识别**，必须始终以本仓库 `verify-dump` 的完整 `C 1.20` `EG` SHA-256 为硬门禁！)* |
 | **[AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli)** | 跨平台（Win/macOS/Linux）Go 命令行客户端 | `git clone` 后 `go build -o ZFlashCli .`（先读上游 `docs/GUIDE-PRODUCTION.md` 与 `docs/GUIDE-DEV.md` 核对最新子命令参数） |
 | **[AnyZcam/cardtool](https://github.com/AnyZcam/cardtool)** | 跨平台 MBR+FAT32 制卡工具 | `git clone` 后 `go build ./cmd/cardtool`，避免手动格式化成 GPT 导致无法进 SAPP |
 
@@ -115,12 +115,18 @@ python furrykon_cli.py verify-dump \
   --eg backups/stock_eg_c120.bin
 ```
 
-**放行硬门槛**：必须退出码 `0`，且 `stock_eg_ok: true`、`stock_754_ok: true`、`stock_rank_table_ok: true`（路径 A 还必须 `bootloader_ok: true`、`dual_read_identical: true`）。
+**放行硬门槛（B+ 分层门禁）**：
+- **硬门槛（退出码必须为 `0`）**：`offline_build_allowed: true`（即 `stock_eg_ok`、`stock_754_ok`、`stock_rank_table_ok`、`stock_anchor_units_ok` 全部为 `true`，且路径 A 两次独立备份逐字节一致、`dual_read_same_file_rejected: false`）。
+- **引导区分层观察（路径 A 专属）**：
+  - `bootloader_full_crc32`（`0x0..0x160000`）：**每台 Z5II 独有！** 因 `Unit 14`（`0xE0000..0xEFFFF`）存有逐机 DRAM 训练保存块（`SAVE..ENDM`），不同机身的该值必然不同，请记下此值作为**本机刷前/刷后 `nor-hash 0x0 0x160000` 零改动对比基线**。
+  - `bootloader_code_crc32`（`Units 0..13`, `0x0..0xE0000`）：已知参考机为 `67d95559`（`bootloader_code_known: true`），且 `boot_params_layout_ok: true`、`boot_u15_erased: true`、`boot_reserved_erased: true`。
+  - 若 `ready_for_auto_flash: false` 且 `boot_warnings` 非空（例如未见过的硬件批次 `Units 0..13` 或异常参数布局）：**虽然原厂 `EG` 已匹配并允许离线构包，但 Agent 必须暂停自动刷写并提示用户先人工/社区复核**！
 
 **校验失败自动分诊**：
+- `dual_read_same_file_rejected: true` → `--p0` 与 `--p0-second` 指向了同一个文件，必须重新拉取两份独立备份；
 - `dual_read_identical: false` → USB 线/口传输抖动，换线重拉，绝不凑合继续；
-- `bootloader_ok: false` → 相机**不是** Z5II `C 1.20`，**立即停止**；
-- `bootloader_ok: true` 但 `stock_eg_ok: false` → 机身内已刷过其他 `.zplugin` 尚未还原，先运行 `ZFlashCli --tty <PORT> history` 与 `revert` 还原原厂，再重新拉取纯净 `P0_read1.bin`。
+- `stock_eg_ok: false` 且 `bootloader_code_known: true` → 机身内极可能已刷过其他 `.zplugin` 尚未还原，先运行 `ZFlashCli --tty <PORT> history` 与 `revert` 还原原厂，再重新拉取纯净 `P0_read1.bin`；
+- `stock_eg_ok: false` 且 `bootloader_code_known: false` → 输入不是纯净原厂 Z5II `C 1.20`，**立即停止**。
 
 **顺手切出原厂应急 `EG`（路径 A 强烈建议，1 秒完成）**：
 ```bash
@@ -181,8 +187,10 @@ python furrykon_cli.py build-z5ii \
    ```
 3. **刷后引导区 0 改动抽查（仅 `dev_extract=1` 可用；正式版刻意禁用 `nor-hash`）**：
    ```bash
+   # 1) 同机整段零改动自检：必须严格等于本机刷前 `verify-dump` 输出的 `bootloader_full_crc32`！
    ZFlashCli --tty <PORT> nor-hash 0x0 0x160000
-   # 必须严格输出 96372dab
+   # 2) （可选）不含逐机 DRAM 参数区 (u14..15) 的代码区核对：参考机为 67d95559
+   ZFlashCli --tty <PORT> nor-hash 0x0 0xE0000
    ```
 4. **随时一键还原 & 极端断电救援**：
    - **日常还原原厂**：进 SAPP 后执行 `ZFlashCli --tty <PORT> revert`（自动从机身 NAND `SAPHIST2` 原子还原原厂 45 块单元）；
@@ -238,7 +246,7 @@ python furrykon_cli.py build-z8 \
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.0.2_V3.3C_Stage2C_BH02c_Golden",
+  "release": "v1.0.3_V3.3C_Stage2C_BH02c_Golden",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},
   "anchors_px": [[11, 11], [35, 35], [90, 90], [175, 175]],
@@ -255,7 +263,9 @@ python furrykon_cli.py build-z8 \
     "eg_size_bytes": 79915381,
     "physical_sapp_sd_slot_label": "1",
     "sd_partition_requirement": "MBR_entry_0_FAT32_no_GPT",
-    "bootloader_crc32": "96372dab",
+    "bootloader_code_u0_13_crc32_ref": "67d95559",
+    "bootloader_code_u0_13_sha256_ref": "547cd90db295a6f680f2cf70e02bf7bf64eab299a3d6af92e8adaae0a5cc1b10",
+    "bootloader_full_u0_21_crc32_note": "Per-camera baseline (Unit 14 contains per-body DRAM training SAVE..ENDM); compare before vs after on the SAME body",
     "stock_eg_sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
     "stock_754_sha256": "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44",
     "stock_rank_table_sha256": "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32",
