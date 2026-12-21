@@ -10,7 +10,8 @@ import os
 import pathlib
 import queue
 import shutil
-import socket
+import secrets
+from urllib.parse import parse_qs, urlsplit
 import struct
 import subprocess
 import sys
@@ -792,7 +793,9 @@ class StudioCameraManager:
 
 
 def make_handler(mgr: StudioCameraManager, shutdown_cb):
-    html_bytes = HTML_PATH.read_bytes()
+    token = secrets.token_urlsafe(32)
+    template = HTML_PATH.read_bytes()
+    demo_image = (SCRIPTS_DIR / "assets" / "demo_liveview_z5ii.jpg").read_bytes()
     badge_bytes = BADGE_PATH.read_bytes() if BADGE_PATH.exists() else b""
 
     class Handler(BaseHTTPRequestHandler):
@@ -808,21 +811,42 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _local_request(self):
+            authority = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get_all("Host") != [authority]:
+                return False
+            origin = "http://" + authority
+            for value in self.headers.get_all("Origin", []):
+                if value != origin:
+                    return False
+            for value in self.headers.get_all("Referer", []):
+                if value != origin and not value.startswith(origin + "/"):
+                    return False
+            return True
+
         def do_GET(self) -> None:
+            if not self._local_request():
+                return self.send_error(403)
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
+                demo = mgr is None or "1" in parse_qs(urlsplit(self.path).query).get("demo", [])
+                html_bytes = template.replace(b"__FPW_TOKEN__", b"" if demo else token.encode("ascii"))
                 self.send_response(200)
+                self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(html_bytes)))
                 self.end_headers()
                 self.wfile.write(html_bytes)
-            elif path == "/assets/fursona_badge.jpg":
+            elif path in ("/assets/fursona_badge.jpg", "/assets/demo_liveview_z5ii.jpg"):
+                image_bytes = badge_bytes if path.endswith("badge.jpg") else demo_image
                 self.send_response(200)
                 self.send_header("Content-Type", "image/jpeg")
-                self.send_header("Content-Length", str(len(badge_bytes)))
+                self.send_header("Content-Length", str(len(image_bytes)))
                 self.end_headers()
-                self.wfile.write(badge_bytes)
+                self.wfile.write(image_bytes)
+            elif mgr is None:
+                self.send_error(403)
             elif path == "/api/state":
                 self._json(mgr.get_state())
             elif path == "/stream.mjpeg":
@@ -835,7 +859,7 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
                     while not mgr.stop_evt.is_set():
                         with mgr.frame_cond:
                             mgr.frame_cond.wait_for(
-                                lambda: mgr.frame_seq != last_seq or mgr.stop_evt.is_set(),
+                                lambda: (mgr.last_jpg and mgr.frame_seq != last_seq) or mgr.stop_evt.is_set(),
                                 timeout=1.0,
                             )
                             if mgr.stop_evt.is_set():
@@ -860,25 +884,45 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
 
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0]
-            n = int(self.headers.get("Content-Length", "0") or "0")
-            body = self.rfile.read(n) if n > 0 else b""
-            if path == "/api/cmd":
-                req = json.loads(body.decode("utf-8") or "{}")
-                act = req.pop("action", "")
-                self._json(mgr.enqueue(act, req))
-            elif path == "/api/window_closed":
+            if path not in ("/api/cmd", "/api/window_closed"):
+                return self.send_error(404)
+            tokens = self.headers.get_all("X-FPW-Token", [])
+            if (mgr is None or not self._local_request() or len(tokens) != 1
+                    or not secrets.compare_digest(tokens[0].encode(), token.encode())):
+                return self.send_error(403)
+            lengths = self.headers.get_all("Content-Length", [])
+            if ("Transfer-Encoding" in self.headers or len(lengths) != 1
+                    or not lengths[0].isascii() or not lengths[0].isdecimal()):
+                return self.send_error(400)
+            if len(lengths[0]) > 5 or int(lengths[0]) > 8192:
+                return self.send_error(413)
+            if self.headers.get_content_type() != "application/json":
+                return self.send_error(415)
+            try:
+                size = int(lengths[0])
+                body = self.rfile.read(size)
+                if len(body) != size:
+                    return self.send_error(400)
+                req = json.loads(body.decode("utf-8"))
+            except (ValueError, RecursionError):
+                return self.send_error(400)
+            if not isinstance(req, dict):
+                return self.send_error(400)
+            if path == "/api/window_closed":
                 self._json({"ok": True})
                 threading.Timer(0.25, shutdown_cb).start()
-            else:
-                self.send_error(404)
+                return
+            act = req.pop("action", None)
+            if not isinstance(act, str) or act not in {
+                "reconnect", "save_snapshot", "set_auto_sample", "toggle_af_trace",
+                "export_af_trace", "open_af_recordings", "open_captures", "set_subject",
+                "set_af_area_mode", "set_focus_mode", "af_move", "af_drive", "cancel_af",
+                "capture_card", "toggle_rec", "toggle_lv",
+            }:
+                return self.send_error(400)
+            self._json(mgr.enqueue(act, req))
 
     return Handler
-
-
-def find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def find_edge() -> str | None:
@@ -894,22 +938,22 @@ def find_edge() -> str | None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--demo", action="store_true", help="Offline preview without a camera session")
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--no-browser", action="store_true", help="Run server only without launching desktop app window")
     ap.add_argument("--browser", action="store_true", help="Force legacy external browser window instead of native pywebview")
     args = ap.parse_args()
 
-    port = args.port or find_free_port()
-    mgr = StudioCameraManager()
+    mgr = None if args.demo else StudioCameraManager()
     srv_box: list[ThreadingHTTPServer] = []
 
     def stop_all() -> None:
         if srv_box:
             threading.Thread(target=srv_box[0].shutdown, daemon=True).start()
 
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(mgr, stop_all))
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(mgr, stop_all))
     srv_box.append(srv)
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://127.0.0.1:{srv.server_port}/" + ("?demo=1" if args.demo else "")
     print(f"FurryKON x FPW Studio running at {url}", flush=True)
 
     # Prefer true native Windows WebView2 window via pywebview (single-process, zero browser-shell races)
@@ -938,7 +982,8 @@ def main() -> None:
             pass
         finally:
             stop_all()
-            mgr.shutdown()
+            if mgr is not None:
+                mgr.shutdown()
             srv.server_close()
         return
 
@@ -967,7 +1012,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        mgr.shutdown()
+        if mgr is not None:
+            mgr.shutdown()
         srv.server_close()
 
 

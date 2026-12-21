@@ -1,5 +1,7 @@
 # Attribution, License Scope, and Risk Notice
 
+v1.0.4 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+
 ## 1. License Scope & Clean-Room Boundary
 
 This repository contains original tooling source code, clean-room trained FP16 weight arrays, calibrated probability curve parameters, original AArch64/BA2 firmware patch payloads verified solely via cryptographic SHA-256 pre-checks, original icon assets, desktop companion software, and sanitized technical documentation.
@@ -12,9 +14,9 @@ This repository contains original tooling source code, clean-room trained FP16 w
 This project stands on the shoulders of the open Nikon EXPEED 7 research community and collaborative creators:
 
 - **FPW UIKIT** — Desktop Studio visual design system (`studio/fpw_studio_ui.html`) authored by **折纸千野** (used with permission).
-- **AnyZcam (`ZFlashCore` / `ZFlashKit` / `ZFlashCli` / `cardtool`)** — Clean-room EXPEED 7 SAPP transaction flashing & SAPLUGIN v6 offline verifier ([AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool); `z5ii/third_party/mksappatch.py` redistributed unmodified under CC BY-NC-SA 4.0).
-- **WonderLantern (`Fenestra` / `z8-qemu` / `nikon-fw-key-tool`)** — EXPEED 7 runtime architecture, `.wlm` / `Z8M1` hot-load container specification, and Commercial Photography Permission model ([WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra), [WonderLantern/z8-qemu](https://github.com/WonderLantern/z8-qemu), [WonderLantern/nikon-fw-key-tool](https://github.com/WonderLantern/nikon-fw-key-tool)).
-- **YCX81 (`expeed7-models` / `fenestra-z8`)** — EXPEED 7 IPU model layout documentation, benchmark methodology, and Z8 hot-load tooling ([YCX81/expeed7-models](https://github.com/YCX81/expeed7-models), [YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)).
+- **AnyZcam (`ZFlashCore` / `ZFlashKit` / `ZFlashCli` / `cardtool`)** — Clean-room EXPEED 7 SAPP transaction flashing & SAPLUGIN v6 offline verifier ([AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool); `z5ii/third_party/mksappatch.py` adapted from a4e9eb9 with two Z5II C 1.20 changes to `FW_VERSIONS` and NOR EG `EXTENTS`, redistributed under CC BY-NC-SA 4.0).
+- **WonderLantern (`Fenestra` / `z8-qemu` / `nikon-fw-key-tool`)** — EXPEED 7 runtime architecture, `.wlm` module format, and Commercial Photography Permission model ([WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra), [WonderLantern/z8-qemu](https://github.com/WonderLantern/z8-qemu), [WonderLantern/nikon-fw-key-tool](https://github.com/WonderLantern/nikon-fw-key-tool)). The named firmware tool excludes Z5II.
+- **YCX81 (`expeed7-models` / `fenestra-z8`)** — EXPEED 7 IPU model layout documentation, benchmark methodology, and Z8 emulation work ([YCX81/expeed7-models](https://github.com/YCX81/expeed7-models), [YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)). This release verifies offline Z8M1 assembly only. The public Z8 port is emulation-only.
 - **XinmiaoZhao (`NikonFirmwarePatch`)** — Clean-room firmware patching discipline, compatibility profile contracts, and verification standards ([XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)).
 - **Ran-ying / Z63**, **South-Bridge / z8-single-point-subject-detection**, and **ShiSheng233 / NLoader** — EXPEED 7 AF, loader, and community research.
 

@@ -3,6 +3,7 @@
   Build Z5iiPtpBridge.exe locally from open-source Z5iiPtpBridge.cs on Windows 10/11
   with ZERO Windows SDK or Visual Studio required (uses built-in .NET Framework 4 + System32 WPD typelibs).
 #>
+param([switch]$IfNeeded)
 $ErrorActionPreference = 'Stop'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cs = Join-Path $dir 'Z5iiPtpBridge.cs'
@@ -10,7 +11,13 @@ $apiDll = Join-Path $dir 'Interop.PortableDeviceApiLib.dll'
 $typesDll = Join-Path $dir 'Interop.PortableDeviceTypesLib.dll'
 $outExe = Join-Path $dir 'Z5iiPtpBridge.exe'
 
-$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if ($IfNeeded -and (Test-Path -LiteralPath $outExe) -and
+        (Test-Path -LiteralPath $apiDll) -and (Test-Path -LiteralPath $typesDll) -and
+        (Get-Item -LiteralPath $cs).LastWriteTimeUtc -le (Get-Item -LiteralPath $outExe).LastWriteTimeUtc) {
+    return
+}
+
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) {
     throw "Built-in .NET Framework 4 compiler not found at $csc"
 }
@@ -47,8 +54,8 @@ public static class TlbGen {
 
 Push-Location $dir
 try {
-    [TlbGen]::Convert('C:\Windows\System32\PortableDeviceTypes.dll', $typesDll, 'Interop.PortableDeviceTypesLib')
-    [TlbGen]::Convert('C:\Windows\System32\PortableDeviceApi.dll', $apiDll, 'Interop.PortableDeviceApiLib')
+    [TlbGen]::Convert((Join-Path $env:WINDIR 'System32\PortableDeviceTypes.dll'), $typesDll, 'Interop.PortableDeviceTypesLib')
+    [TlbGen]::Convert((Join-Path $env:WINDIR 'System32\PortableDeviceApi.dll'), $apiDll, 'Interop.PortableDeviceApiLib')
     Write-Host '[2/2] Compiling Z5iiPtpBridge.exe...'
     & $csc /nologo /optimize+ /platform:x64 /target:exe `
         "/r:$apiDll" "/r:$typesDll" `

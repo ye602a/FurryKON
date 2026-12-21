@@ -12,13 +12,17 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
-  <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_Fenestra_Hot--Load-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11" />
+  <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_Z8M1_Offline-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11" />
   <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
   <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
   <img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0_%2B_Commercial_Photo-6B5B45?style=flat-square&labelColor=17171A" alt="License" />
 </p>
 
-> **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放验签。  
+> **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
+
+> v1.0.4 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+>
+> 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **Commercial Photography Friendly**：基于 `CC BY-NC-SA 4.0` 附带 [商业摄影豁免 (`EXCEPTIONS.md`)](EXCEPTIONS.md)——摄影师可**免费用于商拍与接单**，严禁倒卖固件包或收费代刷。
 
 ---
@@ -31,14 +35,14 @@
 
 在漫展或外景拍摄兽装（Fursuit）时，原厂相机的「人物 / 动物」AI 对焦面对日系二次元大眼、毛绒刘海遮眼、写实兽或卡通狼/狐/猫/龙，往往不是脱焦就是误吸兽耳、鼻尖或背景路人。
 
-**FurryKON** 是一套**直接运行在尼康 EXPEED 7 机内硬件上的全栈兽装眼部对焦系统**（支持 **Nikon Z5II C 1.20** 与 **Nikon Z8 C 3.11**）：
-- 复用容量最大的原厂 `PCNNP 754`（飞机）槽位（`1,540,736 B`，Z5II 与 Z8 逐字节一致），**完整保留原厂人物、动物、鸟类、车辆对焦 0 回归**；
+**FurryKON** 为 Nikon Z5II C 1.20 提供机内兽装对焦和双眼切换。支持范围以原厂 EG 完整哈希匹配为准。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。
+- 复用原厂 `PCNNP 754`（飞机）槽位（`1,540,736 B`，Z5II 与 Z8 逐字节一致），**完整保留原厂人物、动物、鸟类、车辆对焦 0 回归**；
 - **`+0.0 ms` 额外推理延迟**：完全在 EXPEED 7 IPU 协处理器原位运行；
 - 打通 **硬件动态 ROI 变焦 × 129 点原厂 Gamma LUT × IPU BA2 全局 Top-32 × ARM64 防跳追踪器 × 取景器原生 `< >` 左右切眼** 五层软硬件协同闭环！
 
 ---
 
-### 1. 真实 EXPEED 7 QEMU 固件实机界面截屏（中 / 英双语 · 原生 `1024×682` LCD 输出）
+### 1. EXPEED 7 QEMU 固件模拟界面截屏（中 / 英双语 · 原生 `1024×682` LCD 输出）
 
 以下界面全部由 **EXPEED 7 QEMU（`z8-qemu`，运行真实尼康固件、`z8_unk=0, z9_unk=0, panics=0`）** 实时渲染导出，展示最终定稿的 **1px 细描边 V1 狼头图标**、`Furry`（日语 `ケモノ`）主菜单与 `i` 菜单第 2 位排序，以及实时取景顶部 OSD 狼头徽标（完整保留原厂人/动物/鸟/车辆）：
 
@@ -154,7 +158,7 @@
   </tr>
 </table>
 
-> 离线体验 UI 无需连接相机：直接用浏览器打开 `studio/fpw_studio_ui.html?demo=1`（或 `?demo=1&lang=en&theme=paper`）。实机连接指南见 [studio/README.md](studio/README.md)。
+> 离线体验 UI 可运行 `python studio/z5ii_fpw_studio.py --demo`，也可直接用浏览器打开 `studio/fpw_studio_ui.html?demo=1`（或 `?demo=1&lang=en&theme=paper`）。实机连接指南见 [studio/README.md](studio/README.md)。
 
 ---
 
@@ -165,27 +169,29 @@
 
 #### 🤖 懒人推荐：交给你的 AI Agent 从 0 到 1 引导落地
 如果你使用 **Antigravity / Claude Code / OpenAI Codex / Cursor**，把本仓库交给你的 Agent 并附一句话：
-> 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **SD 槽 `[1]`** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验，最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
+> 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **已核实的 SD 槽** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验，最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
 
-#### 方式 A（Tier 0 · 零写 ROM）：Nikon Z8 C 3.11 Fenestra SD 卡热加载
+#### 方式 A（Tier 0）· Z8M1 离线组装
+
+Z8 C 3.11 仅验证 Z8M1 容器离线组装。实机加载需要独立验证的兼容运行时与文件发现规则。[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
 ```bash
 pip install -r requirements.txt
 python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
-# 产出 build/z8/PCNNP754_FURSUIT_V3_3C.BIN，按 Fenestra 放入 SD 卡热加载，拔卡/断电即恢复原厂
+# 输出 build/z8/PCNNP754_FURSUIT_V3_3C.BIN
 ```
 
-#### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与验签
+#### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与完整性校验
 ```bash
 pip install -r requirements.txt
 
 # 1. 校验你通过 AnyZcam ZFlashCore (dev_extract) + ZFlashCli nor-pull 双读备份的 128 MiB 明文 P0 镜像
-#    （自动忽略各机独有的尾部校准区；若已有本地解出的原厂 C 1.20 EG，也可用 --eg backups/stock_eg_c120.bin）
+# 同机双读比较全部字节。单独使用 --eg 仅允许离线构包。
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 
 # 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2C BH-02c + 图标菜单 + SAPLUGIN v6 离线回放校验
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 
-# （可选）从 P0_read1.bin 切出经 SHA-256 验签的原厂 EG，供极端情况下 `ZFlashCli flash eg` 安全应急恢复
+# 可选：切出原厂 EG 并核对 SHA-256。默认 flash eg 成功后会清除 NAND 回滚历史。
 python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_eg_c120.bin
 ```
 | `--profile` 配置档 | 包含特性 | 适用场景 |
@@ -194,13 +200,15 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 | `z5ii-full-g20_30` | 同上，启用极限远景小眼曲线表（`0.20/0.30/0.80`） | 极远距离广角小兽眼极限压榨 |
 | `z5ii-model-only` | 仅替换 `PCNNP 754` + 原厂 BA2 兼容表（`0.30/0.50/0.80`），0 代码/0 UI 改动 | 最小化尝鲜 |
 
-> 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整上游制卡（MBR+FAT32、机身 **SD 槽 `[1]`**）、双读备份、首次安装 vs 升级刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
+> 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整上游制卡（MBR+FAT32、机身 **已核实的 SD 槽**）、双读备份、首次安装 vs 升级刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
+
+> USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
 
 ---
 
 ### 7. 计划线路图（Roadmap）
 
-当前 **Z5II `C 1.20`（Stage 2A/2B/2C `BH-02c`）与 Z8 `C 3.11` 热加载** 已全部实机封版落地，下一阶段将重点攻克三大方向（完整进展见 [ROADMAP.md](ROADMAP.md)）：
+Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续计划见 [ROADMAP.md](ROADMAP.md)。
 
 | 阶段 / 方向 | 优先级 | 核心目标与技术路径 |
 | :--- | :---: | :--- |
@@ -232,24 +240,24 @@ FurryKON/
 
 ## English
 
-**FurryKON** is a full-stack, zero-latency (`+0.0 ms`) in-camera **Fursuit Body → Head → Eye** subject-detection and native dual-eye-switching system for **Nikon Z5II (C 1.20)** and **Nikon Z8 (C 3.11)** EXPEED 7 cameras.
+**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. Z8 C 3.11 support covers offline Z8M1 assembly only. A compatible runtime requires independent validation.
 
 ### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
-- **Zero Regression to Stock AF**: Reuses the largest stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
+- **Zero Regression to Stock AF**: Reuses the stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
 - **5-Layer Hardware/Firmware Co-Design (`z5ii-full`)**:
   1. **V3.3 Group C + `valopt_g25_35`**: FP16-RTZ-FTZ weights trained against Nikon's real 129-point nonlinear AF Gamma LUT + partial-head edge crops.
   2. **Stage 2B-1 (IPU BA2 Design B)**: Upgrades the Job-754-only 512 KiB BA2 decoder from first-come 32-slot truncation to **Global Rank Top-32**.
   3. **Stage 2B-2 (Native Dynamic ROI)**: Activates hardware `1.5× / 1.8×` Dynamic ROI zooming — locking **`7×7~9×7 px`** distant eyes continuously.
   4. **Stage 2A**: Mode-6-isolated `extent=2` (keeping shared `750` Vehicle at stock `8`) + `A+` spatial L/R eye continuity lock.
-  5. **Stage 2C (`BH-02c`)**: Zero-UI-edit native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
+  5. **Stage 2C (`BH-02c`)**: Native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
 - **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
-- **Driver-Free Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and AF telemetry trajectory recorder powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
+- **Windows WPD Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and AF telemetry trajectory recorder powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
 
 ### Quick Start (Zero PyTorch · Cross-Platform CLI · Zero Vendor Bytes in Git)
 ```bash
 pip install -r requirements.txt
 
-# Tier 0 (Zero ROM Write) — Nikon Z8 C 3.11 Fenestra SD Hot-Load
+# Tier 0 — Nikon Z8 C 3.11 offline Z8M1 assembly
 python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
 
 # Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full Golden .zplugin Build
@@ -257,10 +265,10 @@ python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 ```
-Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool) (note: real Z5II hardware boots SAPP from physical **SD Slot `[1]`**). AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
+Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 ### Roadmap (Next Research Tracks)
-With **Nikon Z5II `C 1.20` (Stage 2A/2B/2C `BH-02c`)** and **Z8 `C 3.11` hot-load** live-verified, upcoming tracks focus on ([full Roadmap](ROADMAP.md)):
+Upcoming research tracks are listed in the [roadmap](ROADMAP.md).
 1. **Unified `Auto` Subject Detection (People + Animal + Fursuit)**: Lightweight `Auto` scheduler hook + CEVA NeuPro (`NP2K`) dual-NPU zero-latency concurrency.
 2. **Custom PCNNP Compiler + FPN `48×32` Eye Head**: 4× anchor grid density (`24×16 → 48×32`) using native IPU `8xxx` upsampling/concat primitives for wide-angle `1.0×` tiny-eye cold-start.
 3. **Wider-Angle Training (V3.5/V4) & Community Ecosystem**: Occlusion tracking exploration (`XM6_CV`), custom icon packs, and per-firmware clean-room port profiles.

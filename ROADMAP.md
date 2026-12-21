@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **当前实机黄金基线**：Nikon Z5II (`C 1.20`) `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2C `BH-02c` 原生 `< >` 切眼） & Nikon Z8 (`C 3.11`) Fenestra 热加载。
+> **当前实机黄金基线**：Nikon Z5II (`C 1.20`) `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2C `BH-02c` 原生 `< >` 切眼）。v1.0.4 对 Z8 C 3.11 仅验证 Z8M1 离线组装，实机加载需要另行验证的兼容运行时。
 
 ---
 
@@ -24,7 +24,7 @@
 3. **「模型持续迭代与社区生态拓展」**
    - 结合真实广角实拍轨迹数据探索下一代广角冷启动模型（V3.5 / V4）与 `valopt_g20_30` 组合优化；
    - 探索机身潜伏功能（如 `XM6_CV` 极端遮挡短时追踪续锁等）；
-   - 开放社区自定义图标包与多版本/多机型洁净室移植 Profile（均需独立完成每版本硬件与哈希验签）。
+   - 开放社区自定义图标包与多版本/多机型洁净室移植 Profile（均需独立完成每版本硬件验证与哈希核对）。
 
 ---
 

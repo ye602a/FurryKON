@@ -26,6 +26,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     __package__ = "src.pcnnp_tools"
 
+from .outputs import OutputBatch, basename
 from .container import Z8M1Metadata, pack_container, parse_container
 from .parser import parse_payload, repack_weights, unpack_weights
 
@@ -60,18 +61,15 @@ def _sha256_bytes(data: bytes) -> str:
 
 def _check_fp16_clean(weights: dict[str, np.ndarray]) -> None:
     """Reject NaN, Inf, or FP16 subnormal values (EXPEED 7 RTZ/FTZ contract)."""
-    bad = 0
     for key, arr in weights.items():
-        bits = np.asarray(arr, dtype="<f2").view(np.uint16)
+        bits = np.asarray(arr, dtype="<f2").view("<u2")
         exp = (bits >> 10) & 0x1F
         mant = bits & 0x3FF
         is_nonfinite = exp == 0x1F
         is_subnormal = (exp == 0) & (mant != 0)
         n_bad = int(np.count_nonzero(is_nonfinite | is_subnormal))
         if n_bad:
-            bad += n_bad
             raise ValueError(f"{key}: found {n_bad} nonfinite or subnormal FP16 entries")
-    assert bad == 0
 
 
 def _check_immutable_unchanged(stock_payload: bytes, new_payload: bytes, parsed) -> None:
@@ -128,7 +126,7 @@ def assemble_rank_table_bytes(stock_rank_bytes: bytes, spec: dict) -> bytes:
     if len(gates) != 3 or not all(0 < g <= 1 for g in gates):
         raise ValueError(f"invalid gates: {gates}")
     raw = bytearray(stock_rank_bytes)
-    raw[24:RANK_GATES_OFF] = new_tables.tobytes()
+    raw[24:RANK_GATES_OFF] = new_tables.astype("<f4", copy=False).tobytes()
     struct.pack_into("<3f", raw, RANK_GATES_OFF, *gates)
     out = bytes(raw)
     exp = spec.get("expected_sha256")
@@ -138,6 +136,19 @@ def assemble_rank_table_bytes(stock_rank_bytes: bytes, spec: dict) -> bytes:
 
 
 def cmd_extract(args: argparse.Namespace) -> None:
+    basename(args.pcnnp_name)
+    basename(args.z8m1_name)
+    if args.out_weights.suffix != ".npz":
+        raise ValueError("--out-weights requires a .npz filename")
+    ranks = [Path(x.split("=", 1)[1]) for x in (args.rank_tables or [])]
+    if any((args.stock_rank_table, ranks, args.out_curves)) and not all((args.stock_rank_table, ranks, args.out_curves)):
+        raise ValueError("Provide --stock-rank-table, --rank-tables and --out-curves together")
+    with OutputBatch([args.stock_model, args.trained_model, args.stock_rank_table, *ranks]) as batch:
+        _extract(args, batch)
+        batch.publish()
+
+
+def _extract(args, batch):
     stock_bytes = args.stock_model.read_bytes()
     if _sha256_bytes(stock_bytes) != STOCK_754_SHA256:
         raise ValueError(f"stock model SHA-256 mismatch: {_sha256_bytes(stock_bytes)}")
@@ -173,13 +184,13 @@ def cmd_extract(args: argparse.Namespace) -> None:
         "expected_pcnnp_filename": args.pcnnp_name,
         "expected_z8m1_filename": args.z8m1_name,
     }
-    args.out_weights.parent.mkdir(parents=True, exist_ok=True)
+    weights_file = batch.stage(args.out_weights)
     np.savez_compressed(
-        args.out_weights,
+        weights_file,
         __meta_json__=np.array(json.dumps(meta, sort_keys=True)),
         **weights,
     )
-    print(f"[EXTRACT OK] {args.out_weights} ({args.out_weights.stat().st_size:,} B, {len(weights)//2} groups)")
+    print(f"[EXTRACT OK] {args.out_weights} ({weights_file.stat().st_size:,} B, {len(weights)//2} groups)")
     print(f"  expected PCNNP sha256: {meta['expected_pcnnp_sha256']}")
     print(f"  expected Z8M1  sha256: {meta['expected_z8m1_sha256']}")
 
@@ -215,7 +226,8 @@ def cmd_extract(args: argparse.Namespace) -> None:
             }
             # Self-verify exact byte-for-byte reproduction from clean knots!
             rebuilt_rb = assemble_rank_table_bytes(stock_rank_bytes, spec)
-            assert rebuilt_rb == rb, f"rank-table knot roundtrip mismatch on {rp.name}"
+            if rebuilt_rb != rb:
+                raise ValueError(f"rank-table knot roundtrip mismatch on {rp.name}")
             profiles.append(spec)
             print(f"  [CURVE OK] {role}: {rp.name} (gates={gates}, changed={len(warped)}, sha256={spec['expected_sha256'][:16]}...)")
 
@@ -225,14 +237,29 @@ def cmd_extract(args: argparse.Namespace) -> None:
             "stock_rank_table_sha256": STOCK_RANK_754_Z5II_C120_SHA256,
             "profiles": profiles,
         }
-        args.out_curves.parent.mkdir(parents=True, exist_ok=True)
-        args.out_curves.write_text(json.dumps(curves_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"[CURVES OK] {args.out_curves} ({args.out_curves.stat().st_size:,} B, {len(profiles)} profiles)")
+        curves_file = batch.stage(args.out_curves)
+        curves_file.write_text(json.dumps(curves_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        print(f"[CURVES OK] {args.out_curves} ({curves_file.stat().st_size:,} B, {len(profiles)} profiles)")
 
 
 def cmd_assemble(args: argparse.Namespace) -> None:
+    with OutputBatch(assembly_inputs(args)) as batch:
+        assemble(args, batch)
+        batch.publish()
+
+
+def assembly_inputs(args):
+    return [args.stock_model, args.z5ii_p0_dump, args.z5ii_eg, args.stock_rank_table, args.weights, args.curves]
+
+
+def assemble(args, batch: OutputBatch):
+    if sum(source is not None for source in (args.stock_model, args.z5ii_p0_dump, args.z5ii_eg)) != 1:
+        raise ValueError("Provide exactly one stock model, P0 or EG input")
+    if args.stock_model and bool(args.curves) != bool(args.stock_rank_table):
+        raise ValueError("--stock-model requires --curves and --stock-rank-table together for rank assembly")
+    if not args.stock_model and args.stock_rank_table:
+        raise ValueError("--stock-rank-table is only valid with --stock-model")
     out_dir: Path = args.out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
     report: dict = {"assembled": {}}
 
     if args.z5ii_p0_dump:
@@ -295,10 +322,10 @@ def cmd_assemble(args: argparse.Namespace) -> None:
     if _sha256_bytes(z8m1_bytes) != meta["expected_z8m1_sha256"]:
         raise ValueError("assembled Z8M1 SHA-256 mismatch")
 
-    p_pcnnp = out_dir / meta["expected_pcnnp_filename"]
-    p_z8m1 = out_dir / meta["expected_z8m1_filename"]
-    p_pcnnp.write_bytes(pcnnp_bytes)
-    p_z8m1.write_bytes(z8m1_bytes)
+    p_pcnnp = out_dir / basename(meta["expected_pcnnp_filename"])
+    p_z8m1 = out_dir / basename(meta["expected_z8m1_filename"])
+    batch.stage(p_pcnnp).write_bytes(pcnnp_bytes)
+    batch.stage(p_z8m1).write_bytes(z8m1_bytes)
     report["assembled"]["model_pcnnp"] = {
         "path": str(p_pcnnp),
         "bytes": len(pcnnp_bytes),
@@ -327,8 +354,8 @@ def cmd_assemble(args: argparse.Namespace) -> None:
         report["assembled"]["rank_tables"] = []
         for spec in curves_doc["profiles"]:
             rb = assemble_rank_table_bytes(stock_rank_bytes, spec)
-            rp = out_dir / spec["filename"]
-            rp.write_bytes(rb)
+            rp = out_dir / basename(spec["filename"])
+            batch.stage(rp).write_bytes(rb)
             entry = {
                 "role": spec["role"],
                 "path": str(rp),
@@ -340,7 +367,7 @@ def cmd_assemble(args: argparse.Namespace) -> None:
             print(f"[ASSEMBLE OK] {rp.name} ({len(rb):,} B, gates={spec['gates']}) sha256={spec['expected_sha256']}")
 
     manifest_out = out_dir / "assembled_manifest.json"
-    manifest_out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    batch.stage(manifest_out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"[DONE] All SHA-256 integrity gates PASSED -> {manifest_out}")
 
 
@@ -360,11 +387,12 @@ def main(argv: list[str] | None = None) -> None:
     p_ex.add_argument("--out-curves", type=Path)
 
     p_as = sub.add_parser("assemble", help="Deterministically assemble binaries from clean-room weights + user stock files")
-    p_as.add_argument("--z5ii-p0-dump", type=Path, help="Plaintext 128 MiB Z5II C 1.20 NOR dump (P0_read1.bin, 0 keys needed)")
-    p_as.add_argument("--z5ii-eg", type=Path, help="Standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
-    p_as.add_argument("--stock-model", type=Path, help="Standalone stock pcnnp_754_airplane.bin (if not using --z5ii-p0-dump/--z5ii-eg)")
+    sources = p_as.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--z5ii-p0-dump", type=Path, help="Plaintext 128 MiB Z5II C 1.20 NOR dump (P0_read1.bin, 0 keys needed)")
+    sources.add_argument("--z5ii-eg", type=Path, help="Standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
+    sources.add_argument("--stock-model", type=Path, help="Standalone stock pcnnp_754_airplane.bin (if not using --z5ii-p0-dump/--z5ii-eg)")
     p_as.add_argument("--weights", type=Path, required=True)
-    p_as.add_argument("--stock-rank-table", type=Path, help="Standalone 48,068 B Z5II C 1.20 stock rank-table (optional with --z5ii-p0-dump)")
+    p_as.add_argument("--stock-rank-table", type=Path, help="Standalone 48,068 B Z5II C 1.20 stock rank-table (only with --stock-model and --curves)")
     p_as.add_argument("--curves", type=Path)
     p_as.add_argument("--out-dir", type=Path, required=True)
 

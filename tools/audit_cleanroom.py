@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Automated Clean-Room & Anti-Leakage Security Audit Gate for FurryKON Release Repository.
 
-Scans every file under the repository root and exits non-zero if ANY violation is found:
+Check release files (including tracked paths in ignored directories) against these rules:
 1. Forbidden file types / names (vendor dumps, .zplugin, precompiled .exe/.dll, keys, stock bins).
 2. Binary vendor magics (PCNNP, Z8M1, ZPLUGIN) inside binary assets.
-3. Personal / machine-specific leakage strings (usernames, local C:\\Users paths, OneDrive, private LAN IPs).
+3. Local user paths, OneDrive paths, 192.168.x.x addresses and key markers.
 4. Oversized unexpected files (> 2.5 MB).
 5. Integrity verification of clean-room weights (.npz) & curves (.json) and required attributions.
 """
@@ -13,11 +13,12 @@ from __future__ import annotations
 import hashlib
 import pathlib
 import re
+import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-FORBIDDEN_EXTS = {".zplugin", ".exe", ".dll", ".key", ".pem", ".pfx", ".p12", ".pyc"}
+FORBIDDEN_EXTS = {".bin", ".zplugin", ".exe", ".dll", ".key", ".pem", ".pfx", ".p12", ".pyc"}
 FORBIDDEN_NAME_PATS = [
     re.compile(r"^P0_.*\.bin$", re.I),
     re.compile(r"^Z_\d+.*\.bin$", re.I),
@@ -27,17 +28,16 @@ FORBIDDEN_NAME_PATS = [
     re.compile(r"rank_table.*\.bin$", re.I),
 ]
 FORBIDDEN_TEXT_PATS = [
-    ("windows_user_path", re.compile(r"C:\\Users\\", re.I)),
-    ("personal_username", re.compile(r"\bye602\b", re.I)),
-    ("onedrive_personal", re.compile(r"OneDrive|FPW参考|Z5II_Antigravity_RD|08_4090|06_实机AF轨迹录制", re.I)),
-    ("private_lan_ip", re.compile(r"\b192\.168\.\d+\.\d+\b")),
+    ("local_user_path", re.compile(r"(?:[a-z]:[\\/]+(?:users|documents and settings)[\\/]+|/(?:home|Users)/)[^/\\\s]+", re.I)),
+    ("personal_path_marker", re.compile(r"OneDrive|FPW参考|Z5II_Antigravity_RD|08_4090|06_实机AF轨迹录制", re.I)),
+    ("lan_192_168", re.compile(r"\b192\.168\.\d+\.\d+\b")),
     ("nikon_key_marker", re.compile(r"NIKON_FW_KEY|BEGIN PRIVATE KEY", re.I)),
 ]
 TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1", ".bat", ".vbs", ".gitignore", ""}
 
 EXPECTED_CLEANROOM_SHA256 = {
     "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",
-    "model/weights/furrykon_754_v3_3c_designB_curves.json": "7f7a0a3eb845e70627656992e00871699865fe33e29619d8008f7839a6951924",
+    "model/weights/furrykon_754_v3_3c_designB_curves.json": "364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9",
 }
 
 MAX_FILE_BYTES = 2_500_000
@@ -52,11 +52,21 @@ def main() -> None:
     checked_files = 0
     total_bytes = 0
 
-    for p in sorted(REPO_ROOT.rglob("*")):
-        if not p.is_file():
+    tracked = set()
+    if (REPO_ROOT / ".git").exists():
+        raw_paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPO_ROOT)
+        tracked = set(raw_paths.decode("utf-8").split("\0")) - {""}
+    candidates = {p.relative_to(REPO_ROOT).as_posix() for p in REPO_ROOT.rglob("*") if p.is_file()}
+    for rel in sorted(candidates | tracked):
+        p = REPO_ROOT / rel
+        if rel not in tracked and (rel.startswith((".git/", "build/", "work/edge_app_profile/"))
+                                   or "__pycache__" in p.parts):
             continue
-        rel = p.relative_to(REPO_ROOT).as_posix()
-        if rel.startswith(".git/") or "/__pycache__/" in rel or rel.startswith("build/"):
+        if p.is_symlink():
+            errors.append(f"[SYMLINK] {rel}")
+            continue
+        if not p.is_file():
+            errors.append(f"[MISSING] {rel}")
             continue
         checked_files += 1
         sz = p.stat().st_size
@@ -70,6 +80,7 @@ def main() -> None:
                 errors.append(f"[FORBIDDEN NAME] {rel}")
         if sz > MAX_FILE_BYTES:
             errors.append(f"[OVERSIZED > 2.5MB] {rel} ({sz:,} B)")
+            continue
 
         raw = p.read_bytes()
         # 2. Binary vendor magic scan on non-text files
@@ -109,7 +120,8 @@ def main() -> None:
         for e in errors:
             print("  -", e)
         sys.exit(1)
-    print("[AUDIT PASSED] 0 vendor bytes, 0 forbidden binaries, 0 personal path/IP leaks, all hashes & attributions verified!")
+    print("[AUDIT PASSED] File name, size, binary magic and text pattern checks passed. "
+          "Both release asset hashes, required files and attribution markers matched.")
 
 
 if __name__ == "__main__":

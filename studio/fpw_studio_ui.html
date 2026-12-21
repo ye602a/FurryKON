@@ -493,7 +493,7 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
     <!-- Center Optical Stage -->
     <section class="stage" id="stage">
       <div class="viewport-frame" id="viewport-frame">
-        <img id="lv-img" src="/stream.mjpeg" alt="Z5II LiveView" draggable="false" />
+        <img id="lv-img" alt="Z5II LiveView" draggable="false" />
         <canvas id="lv-overlay"></canvas>
 
         <div class="hud-tl">
@@ -670,6 +670,10 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
 <div class="toast" id="toast"></div>
 
 <script>
+const fpwToken = "__FPW_TOKEN__";
+const demoMode = !fpwToken || location.protocol === "file:" ||
+  new URLSearchParams(location.search).get("demo") === "1";
+const apiHeaders = { "Content-Type": "application/json", "X-FPW-Token": fpwToken };
 const SUBJ_NAMES = {0:"Off", 1:"Auto", 2:"People", 3:"Animal", 4:"Vehicle", 5:"Birds", 6:"Furry"};
 // Firmware-verified Nikon Z5II C 1.20 0xD05D enum table (VA 0x43F89028 / 0x43F89010)
 const AFAREA_NAMES = {
@@ -735,6 +739,7 @@ function toggleLightbox() {
 }
 document.getElementById("btn-lightbox").addEventListener("click", toggleLightbox);
 document.getElementById("btn-reconnect").addEventListener("click", () => {
+  if (demoMode) return;
   sendCmd("reconnect", {});
   document.getElementById("lv-img").src = "/stream.mjpeg?t=" + Date.now();
 });
@@ -747,10 +752,11 @@ function setSubjTab(t) {
 }
 
 async function sendCmd(action, payload) {
+  if (demoMode) return;
   try {
     const r = await fetch("/api/cmd", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders,
       body: JSON.stringify({ action, ...payload })
     });
     const j = await r.json();
@@ -846,7 +852,7 @@ window.addEventListener("resize", resizeOverlay);
 lvImg.addEventListener("load", resizeOverlay);
 
 function renderOverlay() {
-  if (new URLSearchParams(location.search).get("demo") === "1") return;
+  if (demoMode) return;
   const r = lvImg.getBoundingClientRect();
   const w = r.width, h = r.height;
   if (w < 10 || h < 10) return;
@@ -1118,7 +1124,7 @@ async function pollState() {
     }
   } catch (e) {}
 }
-if (new URLSearchParams(location.search).get("demo") !== "1") {
+if (!demoMode) {
   setInterval(pollState, 90);
   pollState();
 }
@@ -1135,7 +1141,10 @@ window.addEventListener("keydown", (ev) => {
 
 // Tell backend to gracefully StopLiveView & exit if user closes the standalone app window
 window.addEventListener("beforeunload", () => {
-  try { navigator.sendBeacon("/api/window_closed", "1"); } catch (e) {}
+  if (!demoMode) {
+    fetch("/api/window_closed", { method: "POST", headers: apiHeaders,
+      body: "{}", keepalive: true }).catch(() => {});
+  }
 });
 
 // --- Bilingual i18n (ZH / EN) & Offline Demo Preview (?demo=1&lang=zh|en&theme=obsidian|paper|astro) ---
@@ -1210,7 +1219,7 @@ function toggleLang() { applyLang(curLang === "en" ? "zh" : "en"); }
     document.querySelectorAll("#theme-seg .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.setTheme === qTheme));
   }
   if (curLang === "en") applyLang("en");
-  if (qs.get("demo") === "1") {
+  if (demoMode) {
     const isEn = curLang === "en";
     const badgeImg = document.querySelector(".brand-badge img");
     if (badgeImg) badgeImg.src = "assets/fursona_badge.jpg";

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FurryKON Unified Clean-Room CLI (Tier 0 Z8 Hot-Load + Tier 1 Z5II C 1.20 Builder).
+"""FurryKON Unified Clean-Room CLI (Tier 0 Z8M1 Offline + Tier 1 Z5II C 1.20 Builder).
 
 Zero PyTorch required (Python 3.10+ & NumPy only).
 Zero Nikon firmware bytes or decryption keys stored in this repository.
@@ -12,7 +12,7 @@ Subcommands:
   extract-eg   Extract and SHA-256-verify the stock 79,915,381 B EG slice from your
                P0_read1.bin for emergency ZFlashCli `flash eg` recovery (never
                touches BootLoader Units 0..21 or calibration tail Units 1432..2047).
-  build-z8     Tier 0: Assemble Z8 C 3.11 Fenestra SD hot-load PCNNP754_FURSUIT_V3_3C.BIN
+  build-z8     Tier 0: Assemble Z8 C 3.11 Z8M1 offline PCNNP754_FURSUIT_V3_3C.BIN
                from user-supplied stock pcnnp_754_airplane.bin (zero ROM writes).
   build-z5ii   Tier 1: End-to-end clean-room assembly + Z5II C 1.20 .zplugin build
                & full SAPLUGIN v6 offline replay verification from --p0 or --eg.
@@ -24,7 +24,6 @@ import hashlib
 import json
 import os
 import pathlib
-import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
@@ -35,20 +34,15 @@ DEFAULT_ICONS_DIR = REPO_ROOT / "z5ii" / "assets" / "icons"
 sys.path.insert(0, str(REPO_ROOT / "z5ii"))
 import build_z5ii_zplugin as z5ii_builder  # noqa: E402
 
-GOLDEN_FULL_EG_SHA256 = "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12"
-GOLDEN_FULL_PLUGIN_SHA256 = "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"
+from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
+
+GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
 
-def _require(cond: bool, msg: str) -> None:
-    if not cond:
-        raise RuntimeError(msg)
-
-
-def _run_model_assembler(extra_args: list[str]) -> None:
-    cmd = [sys.executable, "-m", "src.pcnnp_tools.assemble_release", "assemble", *extra_args]
-    res = subprocess.run(cmd, cwd=str(REPO_ROOT / "model"), check=False)
-    if res.returncode != 0:
-        raise SystemExit(res.returncode)
+def _model_args(out_dir, *, stock=None, p0=None, eg=None):
+    return argparse.Namespace(stock_model=stock, z5ii_p0_dump=p0, z5ii_eg=eg,
+                              weights=WEIGHTS_NPZ, curves=None if stock else CURVES_JSON,
+                              stock_rank_table=None, out_dir=out_dir)
 
 
 def _triage_verify(
@@ -70,16 +64,9 @@ def _triage_verify(
             "Do NOT proceed; re-seat USB-C cable and pull two identical backups before building."
         )
     if not ok_eg:
-        if boot_info is not None and boot_info["bootloader_code_known"]:
-            return (
-                "Stock EG SHA-256 mismatch (while BootLoader Units 0..13 match known Z5II C 1.20): "
-                "the camera most likely already has a modified firmware / active .zplugin installed. "
-                "Run `ZFlashCli history` and `ZFlashCli revert` to restore stock C 1.20, then pull a fresh stock P0 backup."
-            )
         return (
-            "Stock EG SHA-256 mismatch: this input is NOT a clean stock Nikon Z5II C 1.20 (Ver.01.20.i0) image. "
-            "STOP immediately. Confirm camera is on stock C 1.20 (if below C 1.20, update via official Nikon C 1.20 first; "
-            "if above C 1.20, do NOT flash; if an old .zplugin is active, run `ZFlashCli revert` first)."
+            "Stock EG SHA-256 mismatch. Stop all writes. Check firmware version, backup integrity and "
+            "plugin history. A known BootLoader alone does not establish the cause."
         )
     if boot_info is not None and boot_info["boot_warnings"]:
         return (
@@ -87,6 +74,8 @@ def _triage_verify(
             "reference layout (" + "; ".join(boot_info["boot_warnings"]) + "). "
             "Do NOT auto-flash without human/community review; record `bootloader_full_crc32` as your per-camera baseline."
         )
+    if src_kind == "standalone_eg":
+        return "Offline assembly only. Target device identity and BootLoader were not checked."
     if src_kind == "p0_128mib" and second_match is None:
         return (
             "Single-file P0 verification passed for offline diagnostics, but dual-read (--p0-second) was not supplied. "
@@ -129,7 +118,7 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
             eg = raw
         else:
             raise SystemExit(
-                f"[FAIL] Expected {z5ii_builder.EG_LEN:,} B (or +2 B CRC trailer) stock Z5II C 1.20 EG, got {size:,} B"
+                f"[FAIL] Expected {z5ii_builder.EG_LEN:,} B (or +2 B unverified trailer) stock Z5II C 1.20 EG, got {size:,} B"
             )
         src_kind = "standalone_eg"
         src_file = str(eg_path)
@@ -150,8 +139,8 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
     )
 
     hard_ok = ok_eg and ok_754 and ok_rt and anchor_units_ok and (not same_file_dual) and (second_match is not False)
-    boot_layout_ok = True if boot_info is None else bool(boot_info["bootloader_layout_verified"])
-    ready_for_auto_flash = hard_ok and boot_layout_ok and (src_kind == "standalone_eg" or second_match is True)
+    boot_layout_ok = None if boot_info is None else bool(boot_info["bootloader_layout_verified"])
+    ready_for_auto_flash = hard_ok and boot_layout_ok is True and second_match is True
 
     hint = _triage_verify(
         ok_eg=ok_eg,
@@ -173,6 +162,10 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
         "dual_read_identical": second_match,
         "dual_read_same_file_rejected": same_file_dual,
         "offline_build_allowed": hard_ok,
+        "device_identity_verified": False,  # An offline file cannot attest a connected camera.
+        "bootloader_verified": boot_layout_ok,
+        "trailer_stripped": src_kind == "standalone_eg" and size == z5ii_builder.EG_LEN + 2,
+        "trailer_verified": False,
         "ready_for_auto_flash": ready_for_auto_flash,
     }
     if boot_info is not None:
@@ -191,7 +184,7 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
         })
     report["triage_hint"] = hint
     report["note"] = (
-        "Full P0 SHA-256 and full 0x0..0x160000 BootLoader CRC-32 vary per camera due to per-body DRAM training "
+        "Full P0 SHA-256 and full 0x0..0x160000 BootLoader CRC-32 may vary per camera due to per-body DRAM training "
         "parameters in Unit 14 (SAVE..ENDM) and calibration/serial tail in Units 1432..2047. "
         "Record `bootloader_full_crc32` as YOUR camera's own before/after `nor-hash 0x0 0x160000` baseline."
     )
@@ -202,10 +195,11 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
 
 def cmd_extract_eg(args: argparse.Namespace) -> None:
     p0_path: pathlib.Path = args.p0.resolve()
-    out_path: pathlib.Path = args.out.resolve()
+    out_path = args.out.absolute()
     eg, boot_info = z5ii_builder.load_stock_eg_with_report(p0_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(eg)
+    with OutputBatch([p0_path]) as batch:
+        batch.stage(out_path).write_bytes(eg)
+        batch.publish()
     report = {
         "source_p0": str(p0_path),
         "output_eg": str(out_path),
@@ -217,48 +211,28 @@ def cmd_extract_eg(args: argparse.Namespace) -> None:
         "bootloader_code_known": boot_info["bootloader_code_known"],
         "boot_warnings": boot_info["boot_warnings"],
         "usage_note": (
-            "Safe emergency recovery input for `ZFlashCli flash eg --upload --in <this_file>`. "
-            "Writes ONLY NOR EG (0x160000+); BootLoader Units 0..21 and Calibration Units 1432..2047 remain untouched."
+            "Emergency recovery input for `ZFlashCli flash eg --upload --in <this_file>`. "
+            "Successful flash clears NAND revert history. NOR writes cover only EG (0x160000+); BootLoader Units 0..21 and Calibration Units 1432..2047 remain untouched."
         ),
     }
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 def cmd_build_z8(args: argparse.Namespace) -> None:
-    out_dir: pathlib.Path = args.out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    _run_model_assembler([
-        "--stock-model", str(args.stock_model.resolve()),
-        "--weights", str(WEIGHTS_NPZ),
-        "--out-dir", str(out_dir),
-    ])
-    print(f"\n[OK] Tier 0 Z8 C 3.11 Fenestra hot-load binary ready in: {out_dir / 'PCNNP754_FURSUIT_V3_3C.BIN'}")
+    from pcnnp_tools.assemble_release import cmd_assemble
+
+    out_dir = args.out_dir.resolve()
+    cmd_assemble(_model_args(out_dir, stock=args.stock_model.resolve()))
+    print(f"[OK] Z8M1 offline assembly complete in {out_dir}. Compatible runtime required.")
 
 
 def cmd_build_z5ii(args: argparse.Namespace) -> None:
-    p0_path = args.p0.resolve() if args.p0 is not None else None
-    eg_path = args.eg.resolve() if args.eg is not None else None
+    from pcnnp_tools.assemble_release import assemble, assembly_inputs
+
+    p0_path = args.p0.resolve() if args.p0 else None
+    eg_path = args.eg.resolve() if args.eg else None
     out_dir = args.out_dir.resolve()
-
-    # Pre-verify full stock C 1.20 input BEFORE starting model assembly
-    print("[0/2] Pre-verifying stock Nikon Z5II C 1.20 input (hard EG SHA-256 + BootLoader B+ inspection)...")
-    if p0_path is not None:
-        z5ii_builder.load_stock_eg_with_report(p0_path)
-    else:
-        z5ii_builder.load_stock_eg_file(eg_path)
-
     assembled_dir = out_dir / "assembled_model"
-    assembled_dir.mkdir(parents=True, exist_ok=True)
-
-    print("[1/2] Assembling clean-room V3.3C FP16 weights & Design B curves from your verified C 1.20 input...")
-    src_flag = ["--z5ii-p0-dump", str(p0_path)] if p0_path is not None else ["--z5ii-eg", str(eg_path)]
-    _run_model_assembler([
-        *src_flag,
-        "--weights", str(WEIGHTS_NPZ),
-        "--curves", str(CURVES_JSON),
-        "--out-dir", str(assembled_dir),
-    ])
-
     model_bin = assembled_dir / "pcnnp_754_fursuit_v3_3c.bin"
     profile = args.profile
     if profile == "z5ii-model-only":
@@ -279,32 +253,27 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     else:
         raise ValueError(f"Unknown profile: {profile}")
 
-    out_plugin = args.out.resolve() if args.out else (out_dir / default_name)
-    print(f"[2/2] Building & offline-verifying SAPLUGIN v6 ({profile}) -> {out_plugin.name} ...")
-    summary = z5ii_builder.build_zplugin(
-        p0_path=p0_path,
-        eg_path=eg_path,
-        mode=mode,
-        out_path=out_plugin,
-        model_path=model_bin,
-        rank_table_path=rank_bin,
-        icons_dir=args.icons_dir.resolve(),
-        stage2a=stage2a,
-        stage2b_top32=stage2b_top32,
-        stage2b_roi=stage2b_roi,
-        stage2c_bh02c=stage2c,
-    )
-    if profile == "z5ii-full" and args.icons_dir.resolve() == DEFAULT_ICONS_DIR.resolve():
-        _require(
-            summary["eg_result_sha256"] == GOLDEN_FULL_EG_SHA256,
-            f"Golden EG SHA-256 mismatch: {summary['eg_result_sha256']} != {GOLDEN_FULL_EG_SHA256}",
+    out_plugin = args.out.absolute() if args.out else (out_dir / default_name)
+    model_args = _model_args(assembled_dir, p0=p0_path, eg=eg_path)
+    inputs = assembly_inputs(model_args) + [args.icons_dir / x[2] for x in z5ii_builder.ICON_SPECS]
+    check_outputs(inputs, [out_plugin, out_plugin.with_suffix(".zplugin.json")])
+    print("[0/2] Checking stock C 1.20 image...")
+    if p0_path:
+        z5ii_builder.load_stock_eg_with_report(p0_path)
+    else:
+        z5ii_builder.load_stock_eg_file(eg_path)
+    with OutputBatch(inputs) as batch:
+        print("[1/2] Staging model and rank tables...")
+        assemble(model_args, batch)
+        print(f"[2/2] Verifying {profile} -> {out_plugin.name} ...")
+        summary = z5ii_builder.build_zplugin(
+            p0_path=p0_path, eg_path=eg_path, mode=mode, out_path=out_plugin,
+            model_path=batch.files[model_bin], rank_table_path=batch.files[rank_bin],
+            icons_dir=args.icons_dir.resolve(), profile=profile, batch=batch,
+            stage2a=stage2a, stage2b_top32=stage2b_top32,
+            stage2b_roi=stage2b_roi, stage2c_bh02c=stage2c,
         )
-        _require(
-            summary["plugin_sha256"] == GOLDEN_FULL_PLUGIN_SHA256,
-            f"Golden .zplugin SHA-256 mismatch: {summary['plugin_sha256']} != {GOLDEN_FULL_PLUGIN_SHA256}",
-        )
-        summary["matches_live_verified_golden_eg"] = True
-        summary["matches_live_verified_golden_plugin"] = True
+        batch.publish()
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print("\n[DONE] Offline SAPLUGIN v6 replay PASSED. No camera NOR was modified.")
@@ -318,7 +287,7 @@ def main() -> None:
     p_ver = sub.add_parser("verify-dump", help="Verify your 128 MiB Z5II C 1.20 P0_read1.bin backup or standalone stock EG")
     ver_src = p_ver.add_mutually_exclusive_group(required=True)
     ver_src.add_argument("--p0", type=pathlib.Path, default=None, help="Path to 128 MiB P0_read1.bin")
-    ver_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B CRC)")
+    ver_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
     p_ver.add_argument("--p0-second", type=pathlib.Path, default=None, help="Second independent P0_read2.bin to verify dual-read byte equality (with --p0)")
     p_ver.set_defaults(func=cmd_verify_dump)
 
@@ -327,7 +296,7 @@ def main() -> None:
     p_ext.add_argument("--out", type=pathlib.Path, required=True, help="Output stock EG file path (e.g., backups/stock_eg_c120.bin)")
     p_ext.set_defaults(func=cmd_extract_eg)
 
-    p_z8 = sub.add_parser("build-z8", help="Tier 0: Build Z8 C 3.11 Fenestra SD hot-load binary (zero ROM writes)")
+    p_z8 = sub.add_parser("build-z8", help="Tier 0: Build Z8 C 3.11 Z8M1 offline binary (zero ROM writes)")
     p_z8.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
     p_z8.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/z8"), help="Output directory")
     p_z8.set_defaults(func=cmd_build_z8)
@@ -335,7 +304,7 @@ def main() -> None:
     p_z5 = sub.add_parser("build-z5ii", help="Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin assembly & verification")
     z5_src = p_z5.add_mutually_exclusive_group(required=True)
     z5_src.add_argument("--p0", type=pathlib.Path, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin (recommended, zero keys)")
-    z5_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B CRC)")
+    z5_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
     p_z5.add_argument(
         "--profile",
         choices=["z5ii-full", "z5ii-full-g20_30", "z5ii-model-only"],
@@ -348,6 +317,8 @@ def main() -> None:
     p_z5.set_defaults(func=cmd_build_z5ii)
 
     args = ap.parse_args()
+    if args.cmd == "verify-dump" and args.eg is not None and args.p0_second is not None:
+        ap.error("--p0-second requires --p0 and cannot be used with --eg")
     args.func(args)
 
 

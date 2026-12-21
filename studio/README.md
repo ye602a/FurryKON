@@ -20,7 +20,9 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1
    ```
-3. Connect Nikon Z5II via USB-C and double-click `studio\Launch_FurryKON_Studio.vbs` (console-free native window) or run:
+3. Connect exactly one Nikon Z5II (`VID_04B0&PID_0456`) via USB-C and double-click `studio\Launch_FurryKON_Studio.vbs` (console-free native window) or run:
    ```powershell
    python studio\z5ii_fpw_studio.py
    ```
+
+Run `python studio\z5ii_fpw_studio.py --demo` for an offline preview without opening a camera session. The local HTTP server binds to a system-assigned loopback port by default.

@@ -30,3 +30,14 @@ SAPPLED*.BIN
 SAPPLED*.bin
 *.key
 *.pem
+
+
+# Local browser state, Python tooling and staged release files
+/work/edge_app_profile/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.fk-*

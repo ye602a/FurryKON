@@ -52,14 +52,25 @@ class Z5iiPtpClient:
         if not self.hello.get("ok"):
             raise RuntimeError(f"Bridge open failed: {self.hello}")
 
+        if self.hello.get("bridge_protocol") != 2:
+            self.close()
+            raise RuntimeError("Outdated PTP bridge. Rebuild with studio/bridge/build_bridge.ps1.")
+        if "vid_04b0&pid_0456" not in self.hello.get("device_id", "").lower():
+            self.close()
+            raise RuntimeError("Bridge device does not match Nikon Z5II (04B0:0456)")
+
     def _cmd(self, line: str) -> dict:
-        assert self.proc.stdin is not None and self.proc.stdout is not None
+        if self.proc.stdin is None or self.proc.stdout is None:
+            raise RuntimeError("Bridge pipes are not available")
         self.proc.stdin.write(line + "\n")
         self.proc.stdin.flush()
         resp = self.proc.stdout.readline()
         if not resp:
             raise RuntimeError("Bridge closed unexpectedly")
-        return json.loads(resp)
+        result = json.loads(resp)
+        if not result.get("ok"):
+            raise RuntimeError(f"Bridge command failed: {result}")
+        return result
 
     def close(self) -> None:
         try:
@@ -78,27 +89,26 @@ class Z5iiPtpClient:
 
     def opcodes(self) -> list[int]:
         r = self._cmd("opcodes")
-        assert r.get("ok"), r
         return [int(x, 16) for x in r["opcodes"]]
 
     def nodata(self, opcode: int, *params: int) -> tuple[int, list[int]]:
         pstr = " ".join(f"0x{p:X}" for p in params)
         r = self._cmd(f"nodata 0x{opcode:04X} {pstr}".strip())
-        assert r.get("ok"), r
         return int(r["resp"], 16), [int(x, 16) for x in r["params"]]
 
     def read(self, opcode: int, *params: int, out_file: pathlib.Path | None = None) -> tuple[int, list[int], bytes]:
         pstr = " ".join(f"0x{p:X}" for p in params)
-        extra = f' --out "{out_file}"' if out_file is not None else ""
+        extra = ""
+        if out_file is not None:
+            encoded = base64.b64encode(str(out_file.resolve()).encode("utf-8")).decode("ascii")
+            extra = f" --out-b64 {encoded}"
         r = self._cmd(f"read 0x{opcode:04X} {pstr}{extra}".strip())
-        assert r.get("ok"), r
         data = b"" if out_file is not None else base64.b64decode(r["data_b64"])
         return int(r["resp"], 16), [int(x, 16) for x in r["params"]], data
 
     def write(self, opcode: int, payload: bytes, *params: int) -> tuple[int, list[int]]:
         pstr = " ".join(f"0x{p:X}" for p in params)
         r = self._cmd(f"write 0x{opcode:04X} {payload.hex()} {pstr}".strip())
-        assert r.get("ok"), r
         return int(r["resp"], 16), [int(x, 16) for x in r["params"]]
 
     def get_prop_ex_desc(self, prop_id: int) -> dict:
@@ -269,7 +279,8 @@ def main() -> None:
 
         elif args.cmd == "af-move":
             rc = cam.start_liveview()
-            assert rc == 0x2001, f"StartLiveView failed: {rc:#x}"
+            if rc != 0x2001:
+                raise RuntimeError(f"StartLiveView failed: {rc:#x}")
             try:
                 time.sleep(0.15)
                 _, h0, _ = cam.get_liveview_frame(True)
@@ -291,7 +302,8 @@ def main() -> None:
 
         elif args.cmd == "snapshot-lv":
             rc = cam.start_liveview()
-            assert rc == 0x2001, f"StartLiveView failed: {rc:#x}"
+            if rc != 0x2001:
+                raise RuntimeError(f"StartLiveView failed: {rc:#x}")
             try:
                 time.sleep(0.2)
                 _, hdr, jpg = cam.get_liveview_frame(True)
@@ -307,7 +319,8 @@ def main() -> None:
 
         elif args.cmd == "benchmark":
             rc = cam.start_liveview()
-            assert rc == 0x2001, f"StartLiveView failed: {rc:#x}"
+            if rc != 0x2001:
+                raise RuntimeError(f"StartLiveView failed: {rc:#x}")
             try:
                 time.sleep(0.15)
                 t0 = time.perf_counter()

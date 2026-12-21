@@ -73,7 +73,7 @@ namespace Z5iiPtpBridge
         public string DeviceId { get; private set; }
         public string FriendlyName { get; private set; }
 
-        public PtpSession(string filter)
+        public PtpSession()
         {
             var mgr = (IWpdManagerEx)new Api.PortableDeviceManagerClass();
             uint count = 0;
@@ -87,6 +87,13 @@ namespace Z5iiPtpBridge
             for (int i = 0; i < count; i++)
             {
                 string id = ids[i];
+                if (String.IsNullOrEmpty(id) ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(id,
+                        @"(?:^|[\\#&])vid_04b0&pid_0456(?=[\\#&]|$)",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                        System.Text.RegularExpressions.RegexOptions.CultureInvariant)) continue;
+                if (pickedId != null)
+                    throw new Exception("Multiple Nikon Z5II devices found. Connect exactly one camera.");
                 uint nlen = 0;
                 mgr.GetDeviceFriendlyName(id, null, ref nlen);
                 string fname = "";
@@ -96,14 +103,8 @@ namespace Z5iiPtpBridge
                     mgr.GetDeviceFriendlyName(id, buf, ref nlen);
                     fname = new string(buf).TrimEnd('\0');
                 }
-                if (string.IsNullOrEmpty(filter)
-                    ? (id.IndexOf("vid_04b0", StringComparison.OrdinalIgnoreCase) >= 0 || fname.IndexOf("Z5", StringComparison.OrdinalIgnoreCase) >= 0)
-                    : (id.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 || fname.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0))
-                {
-                    pickedId = id;
-                    pickedName = fname;
-                    break;
-                }
+                pickedId = id;
+                pickedName = fname;
             }
             if (pickedId == null) throw new Exception("No Nikon Z5II WPD device found among " + count + " WPD device(s).");
 
@@ -477,7 +478,7 @@ namespace Z5iiPtpBridge
             {
                 string desc = "";
                 try { desc = sess.GetVendorExtensionDescription(); } catch (Exception ex) { desc = "ERR:" + ex.Message; }
-                return string.Format("{{\"ok\":true,\"device_id\":\"{0}\",\"friendly_name\":\"{1}\",\"vendor_ext\":\"{2}\"}}",
+                return string.Format("{{\"ok\":true,\"bridge_protocol\":2,\"device_id\":\"{0}\",\"friendly_name\":\"{1}\",\"vendor_ext\":\"{2}\"}}",
                     JsonEscape(sess.DeviceId), JsonEscape(sess.FriendlyName), JsonEscape(desc));
             }
             if (cmd == "opcodes")
@@ -501,7 +502,9 @@ namespace Z5iiPtpBridge
                 var prms = new List<uint>();
                 for (int i = 2; i < args.Length; i++)
                 {
-                    if (args[i] == "--out" && i + 1 < args.Length) { outFile = args[++i]; }
+                    if (args[i] == "--out-b64" && i + 1 < args.Length)
+                        outFile = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[++i]));
+                    else if (args[i] == "--out" && i + 1 < args.Length) { outFile = args[++i]; }
                     else prms.Add(ParseU32(args[i]));
                 }
                 var r = sess.ExecRead(op, prms.ToArray());
@@ -531,7 +534,8 @@ namespace Z5iiPtpBridge
         [STAThread]
         static int Main(string[] args)
         {
-            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = new UTF8Encoding(false);
+            Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length == 0)
             {
                 Console.WriteLine("Usage: Z5iiPtpBridge.exe <info|opcodes|nodata|read|write|serve> [args...]");
@@ -539,7 +543,7 @@ namespace Z5iiPtpBridge
             }
             try
             {
-                using (var sess = new PtpSession(null))
+                using (var sess = new PtpSession())
                 {
                     if (args[0].Equals("serve", StringComparison.OrdinalIgnoreCase))
                     {

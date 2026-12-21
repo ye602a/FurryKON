@@ -30,6 +30,7 @@ DEFAULT_ICONS_DIR = Z5II_DIR / "assets" / "icons"
 sys.path.insert(0, str(Z5II_DIR / "third_party"))
 sys.path.insert(0, str(REPO_ROOT / "model" / "src"))
 
+from pcnnp_tools.outputs import OutputBatch, check_outputs
 import mksappatch  # type: ignore  # Upstream ZFlashCore (CC BY-NC-SA 4.0)
 
 # Verified Nikon Z5II C 1.20 (Ver.01.20.i0) layout & cryptographic fingerprints
@@ -404,6 +405,26 @@ ICON_SPECS = [
     (0x16A0, "osd_outline_28x36", "paw_16a0_28x36.png", 28, 36, 361, 11),
 ]
 
+DEFAULT_ICON_SHA256 = {
+    "paw_1693_72x36.png": "395a956e2ceb115f71e7f89c4e4377abc4e7fccfd9e4350aa1522b70411c0443",
+    "paw_169f_24x32.png": "83496297bb6acbd1a363b106ab0a54b01e60393418bfb6204065db672a48b835",
+    "paw_16a0_28x36.png": "e11b318b6dbbd773ede5f05504248bdee8212ba72629b6ae40d841977bd0ff55",
+    "paw_16a1_64x32.png": "f25fb9483898677506144163d668a66e362a17f1a3f5742ae44d0d303e62e0ed",
+}
+
+# EG and serialized v6 SHA-256. Only the default pair is live-verified.
+RELEASE_DIGESTS = {
+    "z5ii-full": (
+        "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12",
+        "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"),
+    "z5ii-full-g20_30": (
+        "6cb1021d471ef0fe30f5fc126e779ff339e6ba2ac22e9b22ade78c1e9336ebb6",
+        "1f0bd0fcd0c95228fd8182e7fdbc0fb31510e94d909dc3f955ed363607425ede"),
+    "z5ii-model-only": (
+        "b6deb02825c5d7320329b9742b9e4bf3a5a46ee0210b957b74eef246243e867b",
+        "6390742f88accdfcab1aa75bb03124eac9453ff7da72737076538623695b3225"),
+}
+
 MENU_TABLES = [
     ("Photo", 0x395147C, 0x39515B0, 0x3040),
     ("Video", 0x3B47A00, 0x3B47B38, 0x2CDF),
@@ -510,21 +531,51 @@ def inspect_p0_bootloader(p0: bytes) -> dict:
 
 def parse_png_meta(raw: bytes) -> tuple[int, int, int, int, int]:
     _require(raw[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG magic")
-    w, h = struct.unpack_from(">2I", raw, 16)
-    bd, ct = raw[24], raw[25]
     pos = 8
-    wbits = None
+    seen_header = seen_data = ended = data_closed = False
+    compressed = bytearray()
     while pos < len(raw):
-        ln = struct.unpack_from(">I", raw, pos)[0]
-        ctype = raw[pos + 4 : pos + 8]
-        if ctype == b"IDAT":
-            cmf = raw[pos + 8]
-            _require((cmf & 0x0F) == 8, f"non-deflate CMF {cmf:#x}")
-            wbits = (cmf >> 4) + 8
+        _require(len(raw) - pos >= 12, "truncated PNG chunk header")
+        size, kind = struct.unpack_from(">I4s", raw, pos)
+        end = pos + 8 + size
+        _require(end + 4 <= len(raw), "truncated PNG chunk")
+        _require(kind.isalpha() and kind[2:3].isupper(), "invalid PNG chunk type")
+        crc = struct.unpack_from(">I", raw, end)[0]
+        _require(zlib.crc32(raw[pos + 4:end]) == crc, f"bad PNG CRC: {kind!r}")
+        data = raw[pos + 8:end]
+        pos = end + 4
+        if not seen_header:
+            _require(kind == b"IHDR" and size == 13, "expected PNG IHDR")
+            w, h, bd, ct, method, filt, interlace = struct.unpack(">2I5B", data)
+            _require(0 < w <= 72 and 0 < h <= 36, "icon dimensions outside supported slots")
+            _require((bd, ct, method, filt, interlace) == (8, 0, 0, 0, 0),
+                     "expected non-interlaced 8-bit grayscale PNG")
+            seen_header = True
+        elif kind == b"IDAT":
+            _require(not data_closed, "non-contiguous IDAT")
+            seen_data = True
+            compressed.extend(data)
+        elif kind == b"IEND":
+            _require(size == 0 and pos == len(raw), "invalid IEND or trailing PNG bytes")
+            ended = True
             break
-        pos += 12 + ln
-    _require(wbits is not None, "no IDAT chunk")
-    return w, h, bd, ct, wbits
+        else:
+            _require(kind[0:1].islower(), f"unexpected critical PNG chunk: {kind!r}")
+            data_closed = seen_data
+
+    _require(seen_header and ended and len(compressed) >= 2, "missing IHDR, IDAT or IEND")
+    cmf = compressed[0]
+    _require(cmf & 15 == 8 and cmf >> 4 <= 7, "invalid PNG deflate header")
+    expected = h * (1 + w)
+    stream = zlib.decompressobj()
+    try:
+        pixels = stream.decompress(compressed, expected + 1)
+    except zlib.error as exc:
+        raise RuntimeError("invalid PNG deflate stream") from exc
+    _require(stream.eof and not stream.unused_data and not stream.unconsumed_tail
+             and len(pixels) == expected, "invalid PNG scanline length or stream end")
+    _require(all(f <= 4 for f in pixels[::w + 1]), "invalid PNG scanline filter")
+    return w, h, bd, ct, (cmf >> 4) + 8
 
 
 def _verify_stock_eg_bytes(eg: bytes) -> bytes:
@@ -645,6 +696,7 @@ def apply_icons(buf: bytearray, icons_dir: pathlib.Path) -> list[dict]:
 
         icon_path = icons_dir / fname
         _require(icon_path.exists(), f"Missing icon file: {icon_path}")
+        _require(icon_path.stat().st_size <= old_nb, f"{fname} exceeds stock slot")
         paw = icon_path.read_bytes()
         pw, ph, pbd, pct, pwb = parse_png_meta(paw)
         _require((pw, ph, pbd, pct) == (ew, eh, 8, 0), f"{fname} must be {ew}x{eh} 8-bit grayscale PNG")
@@ -653,7 +705,7 @@ def apply_icons(buf: bytearray, icons_dir: pathlib.Path) -> list[dict]:
 
         buf[png_off : png_off + old_nb] = paw + bytes(old_nb - len(paw))
         struct.pack_into("<IIIIQ", buf, rec_off, fl, len(paw), z0, z1, old_va)
-        records.append({"icon_id": hex(iid), "label": label, "new_bytes": len(paw), "wbits": pwb})
+        records.append({"icon_id": hex(iid), "label": label, "new_bytes": len(paw), "wbits": pwb, "filename": fname, "sha256": _sha256(paw)})
     return records
 
 
@@ -705,10 +757,12 @@ def load_pcnnp754_model(model_path: pathlib.Path, stock_blob: bytes) -> tuple[by
     if raw[:4] == b"Z8M1":
         fmt = "z8m1"
         _require(len(raw) == 64 + PCNNP754_PAYLOAD_LEN, "Z8M1 size mismatch")
-        hdr, payload = raw[:64], raw[64:]
-        _require((zlib.crc32(hdr[:0x3C]) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x3C)[0], "Z8M1 header CRC mismatch")
-        _require((zlib.crc32(payload) & 0xFFFFFFFF) == struct.unpack_from("<I", hdr, 0x14)[0], "Z8M1 payload CRC mismatch")
-        _require(struct.unpack_from("<I", hdr, 0x08)[0] == 4, "Z8M1 slot != 4")
+        from pcnnp_tools.container import parse_container, Z8M1Metadata
+
+        container = parse_container(raw)
+        _require(container.metadata == Z8M1Metadata(slot=4, stock_header_size=PCNNP754_HDR_LEN, tag=754, version=1),
+                 "Z8M1 metadata does not match PCNNP 754")
+        payload = container.payload
         full = stock_blob[:PCNNP754_HDR_LEN] + payload + stock_blob[PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN :]
     else:
         _require(len(raw) == PCNNP754_LEN, f"PCNNP754 size mismatch: {len(raw)}")
@@ -738,7 +792,7 @@ def load_pcnnp754_model(model_path: pathlib.Path, stock_blob: bytes) -> tuple[by
     }
 
 
-def apply_rank_table_and_gates(buf: bytearray, stock_eg: bytes, rank_table_path: pathlib.Path | None, gates_spec: str | None) -> dict | None:
+def apply_rank_table_and_gates(buf: bytearray, stock_eg: bytes, rank_table_path: pathlib.Path | None, gates_spec: str | None, *, stage2b_top32: bool = False) -> dict | None:
     if rank_table_path is None and gates_spec is None:
         return None
     stock_rt = stock_eg[RANK754_EG_OFF : RANK754_EG_OFF + RANK754_LEN]
@@ -748,15 +802,18 @@ def apply_rank_table_and_gates(buf: bytearray, stock_eg: bytes, rank_table_path:
     if rank_table_path is not None:
         new_rt = rank_table_path.read_bytes()
         _require(len(new_rt) == RANK754_LEN, f"REFUSED: rank-table size {len(new_rt)} != {RANK754_LEN}")
-        _require(new_rt[:24] == stock_rt[:24] and new_rt[48048:] == stock_rt[48048:], "REFUSED: rank-table header/tail mismatch")
+        _require(new_rt[:24] == stock_rt[:24] and new_rt[48036:] == stock_rt[48036:], "REFUSED: rank-table header/tail mismatch")
         for k in range(12):
             c = struct.unpack_from("<1000f", new_rt, 24 + k * 4000)
             _require(all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in c), f"REFUSED: non-finite/out-of-range curve {k}")
             _require(all(c[i] <= c[i + 1] for i in range(999)), f"REFUSED: non-monotonic curve {k}")
+        obj, score = struct.unpack_from("<2f", new_rt, 48024)
+        _require(stage2b_top32 or (obj >= 0.30 and score >= 0.50), "Low rank gates require Stage 2B Top-32")
         rt[:] = new_rt
     if gates_spec is not None:
         parts = [float(x.strip()) for x in gates_spec.split(",")]
         _require(len(parts) == 3 and all(math.isfinite(v) and 0.0 < v <= 1.0 for v in parts), "REFUSED: invalid gates_spec")
+        _require(stage2b_top32 or (parts[0] >= 0.30 and parts[1] >= 0.50), "Low gates require Stage 2B Top-32")
         struct.pack_into("<3f", rt, 48024, *parts)
     obj_g, scr_g, sup_g = struct.unpack_from("<3f", rt, 48024)
     _require(all(math.isfinite(v) and 0.0 < v <= 1.0 for v in (obj_g, scr_g, sup_g)), "REFUSED: invalid final gates")
@@ -873,6 +930,8 @@ def audit_and_pack(
     patched_eg: bytes,
     out_zplugin: pathlib.Path,
     audit_meta: dict,
+    batch: OutputBatch,
+    profile: str | None,
     allowed_code_offsets: set[int] | None = None,
 ) -> dict:
     _require(len(stock_eg) == len(patched_eg) == EG_LEN, "SAFETY VIOLATION: EG length mismatch during pack")
@@ -892,9 +951,10 @@ def audit_and_pack(
     for pu in phys_units:
         _require(22 <= pu < 1432, f"SAFETY VIOLATION: NOR unit {pu} outside safe EG window 22..1431!")
 
-    out_zplugin.parent.mkdir(parents=True, exist_ok=True)
+    report_path = batch.stage(out_zplugin.with_suffix(".zplugin.json"))
+    plugin_path = batch.stage(out_zplugin)  # Publish the plugin last.
     vs = mksappatch.build_verified(
-        out_zplugin,
+        plugin_path,
         model="z5ii",
         region="nor-eg",
         vendor_pkg=bytes(32),
@@ -903,7 +963,7 @@ def audit_and_pack(
         fw_version=FW_C120,
         vendor="Nikon",
     )
-    blob = out_zplugin.read_bytes()
+    blob = plugin_path.read_bytes()
     _require(sorted(vs.units) == phys_units, f"SAFETY VIOLATION: replay units {sorted(vs.units)} != {phys_units}")
     summary = {
         "plugin": str(out_zplugin),
@@ -920,7 +980,19 @@ def audit_and_pack(
         "offline_replay_verified": True,
         "details": audit_meta,
     }
-    out_zplugin.with_suffix(".zplugin.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    icons = {i["filename"]: i["sha256"] for i in audit_meta.get("icons", [])}
+    default_icons = icons == DEFAULT_ICON_SHA256
+    checked = profile is not None and (default_icons or profile == "z5ii-model-only")
+    if checked:
+        expected_eg, expected_plugin = RELEASE_DIGESTS[profile]
+        _require(summary["eg_result_sha256"] == expected_eg, f"{profile} EG SHA-256 mismatch")
+        _require(summary["plugin_sha256"] == expected_plugin, f"{profile} plugin SHA-256 mismatch")
+    live = checked and profile == "z5ii-full"
+    summary.update(profile=profile, default_icons=default_icons if icons else None,
+                   offline_regression_verified=checked,
+                   matches_live_verified_golden_eg=live,
+                   matches_live_verified_golden_plugin=live)
+    report_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return summary
 
 
@@ -938,9 +1010,24 @@ def build_zplugin(
     stage2b_top32: bool = False,
     stage2b_roi: bool = False,
     stage2c_bh02c: bool = False,
+    profile: str | None = None,
+    batch: OutputBatch | None = None,
 ) -> dict:
     if (p0_path is None) == (eg_path is None):
         raise ValueError("Provide exactly one of p0_path or eg_path")
+    stages = (stage2a, stage2b_top32, stage2b_roi, stage2c_bh02c)
+    _require(mode in ("ui", "model-only", "full"), "Unknown mode")
+    _require(mode != "model-only" or not any(stages), "model-only forbids all Stage 2 flags")
+    if profile is not None:
+        _require(profile in RELEASE_DIGESTS, "Unknown release profile")
+        model_only = profile == "z5ii-model-only"
+        _require((mode == "model-only" if model_only else mode == "full" and all(stages))
+                 and rank_table_path is not None and gates is None, "Invalid release profile combination")
+    _require(out_path.suffix.lower() == ".zplugin", "Output must be a .zplugin file")
+    inputs = [p0_path, eg_path, model_path, rank_table_path]
+    if mode != "model-only":
+        inputs.extend(icons_dir / spec[2] for spec in ICON_SPECS)
+    check_outputs(inputs, [out_path, out_path.with_suffix(".zplugin.json")])
     if stage2c_bh02c and not (stage2a and stage2b_roi):
         raise ValueError("stage2c_bh02c requires stage2a and stage2b_roi")
     boot_info: dict | None = None
@@ -969,7 +1056,7 @@ def build_zplugin(
         buf[PCNNP754_EG_OFF : PCNNP754_EG_OFF + PCNNP754_LEN] = new_754
         meta["model_754"] = minfo
 
-    rt_info = apply_rank_table_and_gates(buf, stock_eg, rank_table_path, gates)
+    rt_info = apply_rank_table_and_gates(buf, stock_eg, rank_table_path, gates, stage2b_top32=stage2b_top32)
     if rt_info is not None:
         meta["rank_table_754"] = rt_info
 
@@ -993,7 +1080,13 @@ def build_zplugin(
         meta["stage2c_bh02c"] = bh_info
         allowed_code.update(bh_offs)
 
-    return audit_and_pack(stock_eg, bytes(buf), out_path, meta, allowed_code_offsets=allowed_code)
+    if batch is not None:
+        batch.inputs.extend(inputs)
+        return audit_and_pack(stock_eg, bytes(buf), out_path, meta, batch, profile, allowed_code)
+    with OutputBatch(inputs) as local:
+        summary = audit_and_pack(stock_eg, bytes(buf), out_path, meta, local, profile, allowed_code)
+        local.publish()
+        return summary
 
 
 def main() -> None:
