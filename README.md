@@ -160,11 +160,12 @@
 
 ### 6. 快速上手（Tier 0 & Tier 1 洁净整合工具）
 
-仅需 **Python 3.10+ & NumPy**（`pip install -r requirements.txt`），**无需 PyTorch**，**Z5II 全程 0 解密密钥**。
+仅需 **Python 3.10+ & NumPy**（`pip install -r requirements.txt`），**无需 PyTorch**，**本地组装跨平台（Windows / macOS / Linux）**，**Z5II 推荐路径全程 0 解密密钥**。
+> **上游开源刷写工具链**（0 尼康代码/密钥，`CC BY-NC-SA 4.0`）：Z5II 端制卡与安全事务刷写基于公开开源的 [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit)（[anyz.cam](https://anyz.cam) 图形界面）、[AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore)、[AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli) 与 [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool)。`studio/` 桌面工作站面向 Windows 10/11。
 
-#### 🤖 懒人推荐：交给你的 AI Agent 全自动核验与本地构包
+#### 🤖 懒人推荐：交给你的 AI Agent 从 0 到 1 引导落地
 如果你使用 **Antigravity / Claude Code / OpenAI Codex / Cursor**，把本仓库交给你的 Agent 并附一句话：
-> 请阅读本仓库的 `AGENT_MERGE_GUIDE.md`，先帮我核验我本地双读备份的 Z5II C 1.20 `P0_read1.bin`（或 Z8 `pcnnp_754_airplane.bin`），使用 `furrykon_cli.py` 完成本地洁净组装与全部 SHA-256 / 离线回放校验，然后列出刷写/热加载步骤（未经我确认绝不写入相机）。
+> 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **SD 槽 `[1]`** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验，最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
 
 #### 方式 A（Tier 0 · 零写 ROM）：Nikon Z8 C 3.11 Fenestra SD 卡热加载
 ```bash
@@ -177,19 +178,23 @@ python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --
 ```bash
 pip install -r requirements.txt
 
-# 1. 校验你通过 SAPP / ZFlashCore 双读备份的 128 MiB 明文 P0 镜像（自动忽略各机独有的尾部校准区）
+# 1. 校验你通过 AnyZcam ZFlashCore (dev_extract) + ZFlashCli nor-pull 双读备份的 128 MiB 明文 P0 镜像
+#    （自动忽略各机独有的尾部校准区；若已有本地解出的原厂 C 1.20 EG，也可用 --eg backups/stock_eg_c120.bin）
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 
 # 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2C BH-02c + 图标菜单 + SAPLUGIN v6 离线回放校验
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
+
+# （可选）从 P0_read1.bin 切出经 SHA-256 验签的原厂 EG，供极端情况下 `ZFlashCli flash eg` 安全应急恢复
+python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_eg_c120.bin
 ```
 | `--profile` 配置档 | 包含特性 | 适用场景 |
 | :--- | :--- | :--- |
-| **`z5ii-full`** *(推荐)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2C `BH-02c` 原生 `< >` 切眼** + 狼头图标 & 第 2 位菜单 | **当前实机黄金满血版**（默认图标产出 EG SHA-256 严格锁死 `01c26570...ce12`） |
+| **`z5ii-full`** *(推荐)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2C `BH-02c` 原生 `< >` 切眼** + 狼头图标 & 第 2 位菜单 | **当前实机黄金满血版**（默认图标 EG `01c26570...ce12` / `.zplugin` `bbd544c1...9308` 双锁死） |
 | `z5ii-full-g20_30` | 同上，启用极限远景小眼曲线表（`0.20/0.30/0.80`） | 极远距离广角小兽眼极限压榨 |
 | `z5ii-model-only` | 仅替换 `PCNNP 754` + 原厂 BA2 兼容表（`0.30/0.50/0.80`），0 代码/0 UI 改动 | 最小化尝鲜 |
 
-> 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整 SAPP 备份、事务刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
+> 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整上游制卡（MBR+FAT32、机身 **SD 槽 `[1]`**）、双读备份、首次安装 vs 升级刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
 
 ---
 
@@ -228,7 +233,7 @@ FurryKON/
 - **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
 - **Driver-Free Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and AF telemetry trajectory recorder powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
 
-### Quick Start (Zero PyTorch · Zero Vendor Bytes in Git)
+### Quick Start (Zero PyTorch · Cross-Platform CLI · Zero Vendor Bytes in Git)
 ```bash
 pip install -r requirements.txt
 
@@ -236,10 +241,11 @@ pip install -r requirements.txt
 python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
 
 # Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full Golden .zplugin Build
+# Accepts either 128 MiB --p0 (via AnyZcam ZFlashCore dev_extract + ZFlashCli nor-pull) or standalone --eg stock_eg_c120.bin
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 ```
-AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for deterministic, hash-verified local assembly.
+Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool) (note: real Z5II hardware boots SAPP from physical **SD Slot `[1]`**). AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 ### License, Credits & Disclaimer
 - **License**: **CC BY-NC-SA 4.0** with [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md) — free for personal and paid commercial photography; commercial resale or paid flashing services are strictly prohibited.

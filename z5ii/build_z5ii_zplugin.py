@@ -442,6 +442,19 @@ def parse_png_meta(raw: bytes) -> tuple[int, int, int, int, int]:
     return w, h, bd, ct, wbits
 
 
+def _verify_stock_eg_bytes(eg: bytes) -> bytes:
+    assert len(eg) == EG_LEN, f"REFUSED: expected {EG_LEN:,} B stock EG, got {len(eg):,} B"
+    sha = _sha256(eg)
+    assert sha == EG_STOCK_SHA256, (
+        f"REFUSED: Stock EG SHA-256 mismatch ({sha} != {EG_STOCK_SHA256}). "
+        "Ensure your camera is running stock Nikon Z5II C 1.20 (with any prior .zplugin reverted) before dumping."
+    )
+    for u, exp in STOCK_UNIT_SHA256.items():
+        got = _unit_sha256(eg, u)
+        assert got == exp, f"REFUSED: Stock Unit {u} SHA-256 mismatch ({got} != {exp})"
+    return eg
+
+
 def load_stock_eg(p0_path: pathlib.Path) -> bytes:
     """Verify user-supplied 128 MiB Z5II C 1.20 NOR backup (camera-agnostic; ignores calibration tail)."""
     p0 = p0_path.read_bytes()
@@ -451,16 +464,18 @@ def load_stock_eg(p0_path: pathlib.Path) -> bytes:
         f"REFUSED: BootLoader CRC-32 mismatch ({boot_crc:#010x} != {BOOT_CRC32:#010x}). "
         "This tool ONLY supports Nikon Z5II firmware C 1.20!"
     )
-    eg = p0[NOR_EG_BASE : NOR_EG_BASE + EG_LEN]
-    sha = _sha256(eg)
-    assert sha == EG_STOCK_SHA256, (
-        f"REFUSED: Stock EG SHA-256 mismatch ({sha} != {EG_STOCK_SHA256}). "
-        "Ensure your camera is running stock Nikon Z5II C 1.20 before dumping P0_read1.bin."
+    return _verify_stock_eg_bytes(p0[NOR_EG_BASE : NOR_EG_BASE + EG_LEN])
+
+
+def load_stock_eg_file(eg_path: pathlib.Path) -> bytes:
+    """Verify standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B, or +2 B Nikon CRC trailer)."""
+    raw = eg_path.read_bytes()
+    if len(raw) == EG_LEN + 2:
+        raw = raw[:EG_LEN]
+    assert len(raw) == EG_LEN, (
+        f"REFUSED: expected {EG_LEN:,} B (or {EG_LEN + 2:,} B with 2 B CRC trailer) stock EG, got {len(raw):,} B"
     )
-    for u, exp in STOCK_UNIT_SHA256.items():
-        got = _unit_sha256(eg, u)
-        assert got == exp, f"REFUSED: Stock Unit {u} SHA-256 mismatch ({got} != {exp})"
-    return eg
+    return _verify_stock_eg_bytes(raw)
 
 
 def apply_strings(buf: bytearray, langs: tuple[int, ...]) -> list[dict]:
@@ -817,7 +832,8 @@ def audit_and_pack(
 
 def build_zplugin(
     *,
-    p0_path: pathlib.Path,
+    p0_path: pathlib.Path | None = None,
+    eg_path: pathlib.Path | None = None,
     mode: str,
     out_path: pathlib.Path,
     model_path: pathlib.Path | None = None,
@@ -829,9 +845,11 @@ def build_zplugin(
     stage2b_roi: bool = False,
     stage2c_bh02c: bool = False,
 ) -> dict:
+    if (p0_path is None) == (eg_path is None):
+        raise ValueError("Provide exactly one of p0_path or eg_path")
     if stage2c_bh02c and not (stage2a and stage2b_roi):
         raise ValueError("stage2c_bh02c requires stage2a and stage2b_roi")
-    stock_eg = load_stock_eg(p0_path)
+    stock_eg = load_stock_eg(p0_path) if p0_path is not None else load_stock_eg_file(eg_path)
     buf = bytearray(stock_eg)
     meta: dict = {"mode": mode}
     allowed_code: set[int] = set()
@@ -880,7 +898,9 @@ def build_zplugin(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--p0", type=pathlib.Path, required=True, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin backup")
+    src_grp = ap.add_mutually_exclusive_group(required=True)
+    src_grp.add_argument("--p0", type=pathlib.Path, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin backup")
+    src_grp.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
     ap.add_argument("--mode", choices=["ui", "model-only", "full"], default="full")
     ap.add_argument("--model", type=pathlib.Path, default=None, help="Assembled pcnnp_754_fursuit_v3_3c.bin or Z8M1 .BIN")
     ap.add_argument("--rank-table", type=pathlib.Path, default=None, help="Assembled 48,068 B 754 rank-table .bin")
@@ -895,6 +915,7 @@ def main() -> None:
 
     summary = build_zplugin(
         p0_path=args.p0,
+        eg_path=args.eg,
         mode=args.mode,
         out_path=args.out,
         model_path=args.model,

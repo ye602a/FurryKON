@@ -12,10 +12,10 @@ This repository contains original tooling source code, clean-room trained FP16 w
 This project stands on the shoulders of the open Nikon EXPEED 7 research community and collaborative creators:
 
 - **FPW UIKIT** — Desktop Studio visual design system (`studio/fpw_studio_ui.html`) authored by **折纸千野** (used with permission).
-- **ZFlashCore / ZFlashKit** — Clean-room EXPEED 7 SAPP transaction flashing & SAPLUGIN v6 offline verifier (`z5ii/third_party/mksappatch.py`, redistributed unmodified under CC BY-NC-SA 4.0).
-- **WonderLantern / Fenestra & z8-qemu** — EXPEED 7 runtime architecture, `.wlm` / `Z8M1` hot-load container specification, and Commercial Photography Permission model.
-- **YCX81 / expeed7-models & fenestra-z8** — EXPEED 7 IPU model layout documentation, benchmark methodology, and Z8 hot-load tooling.
-- **XinmiaoZhao / NikonFirmwarePatch** — Clean-room firmware patching discipline, compatibility profile contracts, and verification standards.
+- **AnyZcam (`ZFlashCore` / `ZFlashKit` / `ZFlashCli` / `cardtool`)** — Clean-room EXPEED 7 SAPP transaction flashing & SAPLUGIN v6 offline verifier ([AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool); `z5ii/third_party/mksappatch.py` redistributed unmodified under CC BY-NC-SA 4.0).
+- **WonderLantern (`Fenestra` / `z8-qemu` / `nikon-fw-key-tool`)** — EXPEED 7 runtime architecture, `.wlm` / `Z8M1` hot-load container specification, and Commercial Photography Permission model ([WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra), [WonderLantern/z8-qemu](https://github.com/WonderLantern/z8-qemu), [WonderLantern/nikon-fw-key-tool](https://github.com/WonderLantern/nikon-fw-key-tool)).
+- **YCX81 (`expeed7-models` / `fenestra-z8`)** — EXPEED 7 IPU model layout documentation, benchmark methodology, and Z8 hot-load tooling ([YCX81/expeed7-models](https://github.com/YCX81/expeed7-models), [YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)).
+- **XinmiaoZhao (`NikonFirmwarePatch`)** — Clean-room firmware patching discipline, compatibility profile contracts, and verification standards ([XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)).
 - **Ran-ying / Z63**, **South-Bridge / z8-single-point-subject-detection**, and **ShiSheng233 / NLoader** — EXPEED 7 AF, loader, and community research.
 
 ## 3. Experimental Use & Liability Disclaimer

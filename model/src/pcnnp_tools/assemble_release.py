@@ -32,9 +32,13 @@ from .parser import parse_payload, repack_weights, unpack_weights
 STOCK_754_SHA256 = "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44"
 STOCK_RANK_754_Z5II_C120_SHA256 = "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32"
 Z5II_C120_P0_SIZE = 134_217_728
+Z5II_C120_EG_BASE = 0x160000
+Z5II_C120_EG_LEN = 79_915_381
 Z5II_C120_MODEL_754_P0_OFF = 0x025F0000
+Z5II_C120_MODEL_754_EG_OFF = Z5II_C120_MODEL_754_P0_OFF - Z5II_C120_EG_BASE
 Z5II_C120_MODEL_754_BYTES = 1_540_736
 Z5II_C120_RANK_754_P0_OFF = 0x01F7E3AC
+Z5II_C120_RANK_754_EG_OFF = Z5II_C120_RANK_754_P0_OFF - Z5II_C120_EG_BASE
 RANK_SIZE = 48_068
 RANK_GATES_OFF = 48_024
 Z8M1_SLOT_754 = 4
@@ -240,11 +244,22 @@ def cmd_assemble(args: argparse.Namespace) -> None:
             _read_slice(args.z5ii_p0_dump, Z5II_C120_RANK_754_P0_OFF, RANK_SIZE)
             if args.curves else None
         )
+    elif args.z5ii_eg:
+        eg_size = args.z5ii_eg.stat().st_size
+        if eg_size not in (Z5II_C120_EG_LEN, Z5II_C120_EG_LEN + 2):
+            raise ValueError(
+                f"Expected Z5II C 1.20 stock EG ({Z5II_C120_EG_LEN:,} B or +2 B CRC trailer), got {eg_size:,} B"
+            )
+        stock_bytes = _read_slice(args.z5ii_eg, Z5II_C120_MODEL_754_EG_OFF, Z5II_C120_MODEL_754_BYTES)
+        stock_rank_bytes = (
+            _read_slice(args.z5ii_eg, Z5II_C120_RANK_754_EG_OFF, RANK_SIZE)
+            if args.curves else None
+        )
     elif args.stock_model:
         stock_bytes = args.stock_model.read_bytes()
         stock_rank_bytes = args.stock_rank_table.read_bytes() if (args.curves and args.stock_rank_table) else None
     else:
-        raise ValueError("Provide either --z5ii-p0-dump <P0_read1.bin> or --stock-model <pcnnp_754_airplane.bin>")
+        raise ValueError("Provide --z5ii-p0-dump <P0_read1.bin>, --z5ii-eg <stock_eg.bin>, or --stock-model <pcnnp_754_airplane.bin>")
 
     stock_sha = _sha256_bytes(stock_bytes)
     if stock_sha != STOCK_754_SHA256:
@@ -346,7 +361,8 @@ def main(argv: list[str] | None = None) -> None:
 
     p_as = sub.add_parser("assemble", help="Deterministically assemble binaries from clean-room weights + user stock files")
     p_as.add_argument("--z5ii-p0-dump", type=Path, help="Plaintext 128 MiB Z5II C 1.20 NOR dump (P0_read1.bin, 0 keys needed)")
-    p_as.add_argument("--stock-model", type=Path, help="Standalone stock pcnnp_754_airplane.bin (if not using --z5ii-p0-dump)")
+    p_as.add_argument("--z5ii-eg", type=Path, help="Standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
+    p_as.add_argument("--stock-model", type=Path, help="Standalone stock pcnnp_754_airplane.bin (if not using --z5ii-p0-dump/--z5ii-eg)")
     p_as.add_argument("--weights", type=Path, required=True)
     p_as.add_argument("--stock-rank-table", type=Path, help="Standalone 48,068 B Z5II C 1.20 stock rank-table (optional with --z5ii-p0-dump)")
     p_as.add_argument("--curves", type=Path)

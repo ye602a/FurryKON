@@ -1,66 +1,126 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
 > **⚠️ 强烈提醒**：本手册 **仅适用于 Nikon Z5II 固件版本 `C 1.20`（`Ver.01.20.i0`）**。  
-> 在继续前请确认：**电池电量 > 70%**，已准备好一张可格式化的 SD 卡（必须插入相机 **SD 槽 1**），并完全理解修改相机固件存在变砖风险。
+> 在继续前请务必确认：
+> 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网按官方流程升级至 `C 1.20`；若未来高于 `1.20`（如 `1.30+`），**请立即停止，切勿强刷或强行降级**。
+> 2. **供电与存储卡**：电池电量 **> 70%**，准备一张可格式化的 SD 卡（**必须使用 MBR 分区表 + FAT32**，且插入机身上刻字标记为 **`[1]`** 的 SD 卡槽），并完全理解修改固件存在变砖风险。
 
 ---
 
 ## 一、安全机制原理（为什么可以安心回退？）
 
-1. **全程 0 解密密钥**：通过开源 `ZFlashCore` / `ZFlashKit`（SAPP 模式）从相机直接读取明文 128 MiB SPI NOR 备份，不涉及任何尼康加密密钥。
+1. **全程 0 解密密钥（路径 A）**：通过上游开源 `AnyZcam` 工具链（SAPP 服务启动模式）直接从自己相机读取明文 128 MiB SPI NOR 备份，不涉及任何尼康专有加密密钥。
 2. **绝不触碰引导区与校准区**：所有改动被构建脚本的硬门禁死锁在 `EG` 主固件区（NOR Units `22..1431`），**BootLoader（Units `0..21`）与每台机身独有的传感器/镜头校准尾区（Units `1432..2047`）保持 0 字节改动**。
-3. **NAND 事务级一键回滚（`SAPHIST2`）**：`ZFlashCore` 在写入 `.zplugin` 之前，会自动把即将被改写的每一个原厂 64 KiB NOR 单元备份到机身 NAND 历史区。后续随时可用一条 `revert` 命令原子还原至 100% 原厂固件；即使极端情况无法正常开机，只要 BootLoader 未损，依然可通过 SD 槽 1 进入 SAPP 模式用你的黄金双读备份 `P0_read1.bin` 全盘救回。
+3. **NAND 事务级一键回滚（`SAPHIST2`）**：`ZFlashCore` 在写入 `.zplugin` 之前，会自动把即将被改写的每一个原厂 64 KiB NOR 单元备份到机身私密 NAND 历史区，且每块擦写前均经 `SCRATCH` 断电保护。后续随时可用一条 `revert` 命令原子还原至 100% 原厂固件。
 
 ---
 
-## 二、准备环境与双读黄金备份（Step 0 · 强制不可跳过）
+## 二、准备上游开源工具链与制卡（Step 0）
 
-1. **安装 Python 依赖**（仅需 Python 3.10+ & NumPy，无需 PyTorch）：
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. **准备上游开源 `ZFlashCore` / `ZFlashKit` 工具链**：
-   - 按上游 `ZFlashCore` 开源项目指引，为 Z5II `C 1.20` 准备 `SAPPLED-Z5II.BIN`（放到 FAT32 SD 卡根目录，插入 **SD 槽 1**）以及主机端 `ZFlashCli.exe`。
-3. **进入 SAPP 模式**：
-   - 将装有 `SAPPLED-Z5II.BIN` 的 SD 卡插入 **槽 1**，USB-C 连接电脑，开机进入 SAPP（机身黑屏、SD 读写灯规律闪烁）。
-   - *提示*：在 SAPP 闪烁等待状态下拨动机身电源开关可能无响应，属正常现象；操作全部完成后直接取下电池再装回即可冷启动。
-4. **确认正确串口（严禁误选 COM1！）**：
-   在 Windows PowerShell 中只筛选 `VID_1209&PID_0001`：
-   ```powershell
-   Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match 'VID_1209&PID_0001' } | Select-Object Name, PNPDeviceID
-   ```
-   记下对应的 `COMx`（例如 `COM3`）。
-5. **连续双读 128 MiB NOR 并验证字节 100% 一致**：
-   ```powershell
-   ZFlashCli.exe --tty COM3 --no-ep0 nor-read 0x0 0x8000000 --out backups\P0_read1.bin
-   ZFlashCli.exe --tty COM3 --no-ep0 nor-read 0x0 0x8000000 --out backups\P0_read2.bin
-   ```
-   接着使用本仓库整合工具校验（会自动核对双读完全一致、BootLoader CRC-32 `96372dab`、Stock EG SHA-256 及 `754` 切片哈希，并自动忽略每台相机不同的尾部校准区）：
-   ```powershell
-   python furrykon_cli.py verify-dump --p0 backups\P0_read1.bin --p0-second backups\P0_read2.bin
-   ```
-   **必须看到全部 `true` 且返回码为 `0` 后**，将 `P0_read1.bin` 设为只读并多处冷备份！
+本仓库严格遵守洁净室原则，不包含原厂固件或上游工具二进制。你（或你的 AI Agent）可直接从以下公开开源仓库获取上游工具（均遵循 `CC BY-NC-SA 4.0`，零尼康代码/密钥）：
+
+| 上游开源项目 | 地址 | 用途 |
+| :--- | :--- | :--- |
+| **ZFlashKit**（图形界面） | [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) · [anyz.cam](https://anyz.cam) | macOS 12+ / Windows 11 图形化工具：一键制作 MBR+FAT32 启动卡、图解按键进入 SAPP、图形化一键安装/回滚 `.zplugin` |
+| **ZFlashCore**（卡内启动程序） | [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore) | 正式发行版（`v0.2.1+`, `dev_extract=0`）用于日常安装/回滚；**若需零密钥导出 128 MiB `P0_read1.bin` 全盘备份**，需在 Linux / WSL2（Ubuntu 24.04 + `aarch64-linux-gnu-gcc` + `python3-capstone`）用 `python3 scripts/build.py --model z5ii --dev-extract` 编译开发提取版（`dev_extract=1`） |
+| **ZFlashCli**（跨平台命令行） | [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli) | Windows / macOS / Linux 通用 Go 客户端（`go build -o ZFlashCli .`）；完整命令契约见上游 `docs/GUIDE-PRODUCTION.md` 与 `docs/GUIDE-DEV.md` |
+| **cardtool**（跨平台制卡工具） | [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool) | Windows / macOS / Linux 自动将 SD 卡转为 **MBR 分区表**（保留已有文件）并规范写入 `SAPPLED.BIN`（`go build ./cmd/cardtool`） |
+
+### 1. 安装本仓库 Python 依赖（全平台通用，无需 PyTorch）
+```bash
+pip install -r requirements.txt
+```
+
+### 2. 制作 SAPP SD 卡的 4 条硬性规则
+1. **分区表必须为 MBR Entry 0 + FAT32**：相机底层卡引导器**不支持 GPT**！64GB 及以上 SDXC 卡默认常为 exFAT/GPT，极易导致开机直接进了正常拍照界面——强烈建议使用 `ZFlashKit` 或 `cardtool add-mbr` + `cardtool boot` 自动制卡，不要盲目手格。
+2. **根目录有且仅有一个 `SAPPLED*.BIN`**（文件名长度 `<= 60` 字符，标准命名为 `SAPPLED.BIN`），否则残留的旧 `SAPPLED*.BIN` 会遮蔽新文件。
+3. **实机卡槽必须插机身上标记为 `[1]` 的卡槽**：请将制作好的 SAPP 卡插入机身刻字 **`[1]`** 的 SD 卡槽，并**拔空 `[2]` 号卡槽**。（注：部分上游文档曾将底层控制器编号写作 slot 2，实机测试明确以机身刻字 **`[1]`** 槽为准。）
+4. **进入 SAPP 模式**：
+   - 将 SAPP 卡插入机身 **`[1]`** 槽，关闭相机；
+   - 按 `ZFlashKit` 的 Z5II 实机按键图解（同时按住 **监视器模式键 + `AF-ON` + 快门键**），将电源开关拨至 `ON`；
+   - 成功进入 SAPP 后：**机身屏幕全黑、背部存储卡读写灯规律闪烁**；此时用 USB-C 线连接电脑。
+   - *退出提示*：处于 SAPP 闪烁等待时拨动电源开关可能无响应，属正常现象；所有操作结束后，拔下 USB-C 线、**取出电池静置 3 秒再装回**，并取出槽 `[1]` 的 SAPP 卡（或重命名卡内 `SAPPLED.BIN`）即可正常开机。
+
+### 3. 确认正确串口（Windows 严禁误选 COM1！）
+- **Windows (PowerShell)**：严格筛选 `VID_1209&PID_0001`（免驱 USB CDC-ACM 串口）：
+  ```powershell
+  Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match 'VID_1209&PID_0001' } | Select-Object Name, PNPDeviceID
+  ```
+  记下对应的 `COMx`（例如 `COM3`）。
+- **macOS**：`ls /dev/cu.usbmodem*`
+- **Linux**：默认自动识别 `/dev/serial/by-id/usb-1209_0001-if00`（配合上游 `99-zfc-usb.rules`）。
 
 ---
 
-## 三、本地洁净组装与全量离线验签（Tier 1）
+## 三、获取并校验原厂 C 1.20 基准输入（二选一）
 
-在电脑本地一行命令完成“纯权重注入 → 曲线组装 → Stage 2A/2B/2C `BH-02c` 补丁 → 图标/菜单 → SAPLUGIN v6 全量离线回放校验”（全程不接触相机）：
+### 路径 A（强烈推荐 · 零密钥 + 自带离线救砖全盘备份）
+使用 `ZFlashCore` 的 **`--dev-extract` (`dev_extract=1`)** 卡内程序进入 SAPP，连续两次拉取完整 128 MiB SPI NOR（**注意命令是 `nor-pull`，不是 `nor-read`！**）：
 
-```powershell
-python furrykon_cli.py build-z5ii `
-  --p0 backups\P0_read1.bin `
-  --profile z5ii-full `
-  --out-dir build\z5ii
+```bash
+# 1. 先只读确认机型为 Z5II 且 dev_extract == true
+ZFlashCli --tty COM3 hello
+ZFlashCli --tty COM3 ver
+
+# 2. 连续双读 128 MiB 全盘 NOR（Windows 若未绑定 EP0 WinUSB 可按需加 --no-ep0）
+ZFlashCli --tty COM3 nor-pull 0 0x08000000 --out backups/P0_read1.bin
+ZFlashCli --tty COM3 nor-pull 0 0x08000000 --out backups/P0_read2.bin
+```
+
+使用本仓库 CLI 校验双读一致性与全机不变指纹（会自动忽略每台机身独有的尾部校准区 Units `1432..2047`）：
+```bash
+python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
+```
+看到全部 `true` 且返回码为 `0` 后，请立即将 `P0_read1.bin` 设为只读并多处冷备份！
+
+> **同时顺手切出一份纯原厂 EG 应急恢复档**（仅 `79,915,381 B`，供极端情况下 `ZFlashCli flash eg` 安全救回，绝不包含你的引导区与校准区）：
+> ```bash
+> python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_eg_c120.bin
+> ```
+
+### 路径 B（备选 · 使用本地已解出的原厂 C 1.20 `EG` 配合正式版 `ZFlashKit`）
+如果你已通过合规工具在本地从官方 `Z_5II_0120` 解出明文原厂 `EG`（`79,915,381 B`，或带 2 字节 CRC 尾的 `79,915,383 B`），可直接传入 `--eg` 校验并构建，随后直接用官网正式版 `ZFlashKit` 图形界面安装，无需自行编译 `--dev-extract`：
+```bash
+python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
+```
+*(仍强烈建议有条件时按路径 A 留存一份本机 128 MiB `P0_read1.bin` 冷备份。)*
+
+### 校验失败快速分诊
+| `verify-dump` 输出 | 最常见原因 | 处理方式 |
+| :--- | :--- | :--- |
+| `dual_read_identical: false` | USB 线材/接口抖动导致传输丢包 | 换线/换口重新双读，绝不继续构建 |
+| `bootloader_ok: false` | 机身不是 Z5II `C 1.20` | 立即停止；低于 `1.20` 请先官升 `C 1.20`，高于 `1.20` 暂不支持 |
+| `bootloader_ok: true` 但 `stock_eg_ok: false` | 机身之前已刷过其他 `.zplugin` 尚未还原 | 先执行 `ZFlashCli --tty <PORT> history` 与 `revert` 还原原厂，再重新拉取 |
+
+---
+
+## 四、本地洁净组装与全量离线验签（Tier 1）
+
+在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2C `BH-02c` 补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放验签」（全程不接触相机）：
+
+```bash
+# 路径 A（使用 --p0）：
+python furrykon_cli.py build-z5ii \
+  --p0 backups/P0_read1.bin \
+  --profile z5ii-full \
+  --out-dir build/z5ii
+
+# 或路径 B（使用 --eg）：
+python furrykon_cli.py build-z5ii \
+  --eg backups/stock_eg_c120.bin \
+  --profile z5ii-full \
+  --out-dir build/z5ii
 ```
 
 **成功核验标准**：
-- 终端输出 `"offline_replay_verified": true`
-- `"touched_unit_count": 45`（所有单元均在 `22..1431` 之间）
-- 默认图标下 `"eg_result_sha256": "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12"` 与 `"matches_live_verified_golden_eg": true`
+- `"offline_replay_verified": true`
+- `"touched_unit_count": 45`（所有单元严格落于 `22..1431`，引导区 `0..21` 与校准区 `1432..2047` 为 0 改动）
+- 默认图标下同时匹配实机黄金双哈希：
+  - `"eg_result_sha256": "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12"`（`matches_live_verified_golden_eg: true`）
+  - `"plugin_sha256": "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"`（`matches_live_verified_golden_plugin: true`）
 
 ### 可选：使用自定义图标（`--icons-dir`）
-默认使用内置 1px 细描边狼头图标。如需更换自己的图标，准备包含以下 4 个 **8-bit 灰度 PNG** 的目录并通过 `--icons-dir <目录>` 传入（构建器会自动强制校验尺寸、zlib `wbits` 与原厂槽字节上限）：
+默认使用内置 1px 细描边狼头图标。如需更换，准备包含以下 4 个 **8-bit 灰度 PNG** 的目录并通过 `--icons-dir <目录>` 传入（构建器自动强制校验尺寸、zlib `wbits` 与原厂字节上限）：
 - `paw_1693_72x36.png`（`72×36`，`<= 394 B`，`wbits <= 12`）
 - `paw_16a1_64x32.png`（`64×32`，`<= 367 B`，`wbits <= 12`）
 - `paw_169f_24x32.png`（`24×32`，`<= 244 B`，`wbits <= 10`）
@@ -68,35 +128,67 @@ python furrykon_cli.py build-z5ii `
 
 ---
 
-## 四、事务刷写、校验与一键回滚
+## 五、事务刷写、升级、回滚与应急恢复
 
-### 1. 首次安装或升级（务必先 `revert` 清空旧事务，再 `check` + `install` + 核对 BootLoader）
-```powershell
-$plugin = 'build\z5ii\z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin'
-ZFlashCli.exe --tty COM3 --no-ep0 batch `
-  revert `
-  --next check --upload --in $plugin `
-  --next install (Split-Path -Leaf $plugin) `
-  --next nor-hash 0x0 0x160000
+### 方式 1（最省心）：使用 `ZFlashKit` 图形界面
+进入 SAPP 模式连接 USB-C 后，打开 [ZFlashKit](https://anyz.cam)：
+- **首次安装**：直接选择 `build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin`，点击 **Install**；
+- **升级覆盖**：先点 **Revert** 还原原厂，再选新版 `.zplugin` 点 **Install**；
+- **随时卸载**：点 **Revert** 即可原子还原出厂 `C 1.20`。
+
+### 方式 2：使用 `ZFlashCli` 命令行（Windows / macOS / Linux 通用）
+
+> **关键原则**：**永远先查 `history`！** 全新原厂机 `history` 为 `state=empty`，**不要在空历史状态盲目执行 `revert`**；只有已安装旧版插件（`state=present`）需要升级时，才先 `revert` 再 `install`。
+
+#### 1. 检查当前插件历史状态
+```bash
+ZFlashCli --tty <PORT> history
 ```
-**刷后必看 3 项结果**：
-1. 全部 45 块 NOR 单元均回报 `status=ok`；
-2. 结尾出现 `DONE PLUGIN active`；
-3. `nor-hash 0x0 0x160000` 严格等于 **`96372dab`**（证明 BootLoader 零改动）。
 
-确认无误后，拔掉 USB-C 线、取出电池静置 3 秒再装回、取出槽 1 的 SAPP 卡（或删除/重命名 `SAPPLED-Z5II.BIN`）即可正常开机验收！
-
-### 2. 随时一键还原原厂固件
-进入 SAPP 模式后执行单条命令：
-```powershell
-ZFlashCli.exe --tty COM3 --no-ep0 batch revert --next nor-hash 0x0 0x160000
+#### 2A. 全新原厂机首次安装（`history` 显示 `state=empty`）
+```bash
+# 先只读干跑校验（不写任何 Flash），再正式事务安装，最后复查 history
+ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+ZFlashCli --tty <PORT> history
 ```
-即可 100% 原子恢复为出厂 C 1.20。
+
+#### 2B. 已有插件升级重刷（`history` 显示 `state=present`）
+```bash
+# 先还原旧插件并确认 state=empty，再 check + install 新包
+ZFlashCli --tty <PORT> revert
+ZFlashCli --tty <PORT> history
+ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+```
+
+#### 3. 刷后必看核验项
+1. 全部 45 块 NOR 单元均回报 `status=ok`，结尾无报错且 `history` 显示插件已激活；
+2. *(仅在使用 `dev_extract=1` 构建时可用；正式版 `ZFlashCore` 已刻意禁用 `nor-hash`)*：可执行 `ZFlashCli --tty <PORT> nor-hash 0x0 0x160000`，确认严格等于 **`96372dab`**（证明 BootLoader 零改动）。
+
+确认无误后：拔掉 USB-C 线 → **取出电池静置 3 秒再装回** → 取出槽 `[1]` 的 SAPP 卡（或删除/重命名 `SAPPLED.BIN`）→ 正常开机！
+
+#### 4. 随时一键还原原厂固件
+进入 SAPP 模式后执行：
+```bash
+ZFlashCli --tty <PORT> revert
+ZFlashCli --tty <PORT> history   # 确认回到 state=empty
+```
+
+#### 5. 极端情况应急恢复（断电 / 历史区被清空）
+- **刷写或回滚中途断电/断线**：**切勿尝试正常开机！** 直接用按键组合重新进 SAPP 模式，执行 `ZFlashCli --tty <PORT> revert`，上游 `ZFlashCore` 会自动识别撕裂单元并从 NAND `SCRATCH` 逐块恢复原厂。
+- **若误操作执行过 `history purge` 导致无法 `revert`**：可用第三节切出的本机原厂 `stock_eg_c120.bin` 执行：
+  ```bash
+  ZFlashCli --tty <PORT> flash eg --upload --in backups/stock_eg_c120.bin
+  ```
+  `flash eg` 会自动做写入前校验，且**严格只写 NOR EG 区（`0x160000+`），绝不触碰引导区（`0..21`）或校准区（`1432..2047`）**。严禁将整盘 128 MiB `P0_read1.bin` 或他机备份直接覆写引导区或校准区！
 
 ---
 
-## 五、实机验收建议清单
+## 六、实机验收与机内必查设置
 
-1. **菜单与图标**：照片/视频「拍摄对象侦测选项」与 `i` 菜单中，`Furry`（日语 `ケモノ`）位于第 2 位并显示专属图标。
-2. **全模式零回归**：依次切至 `人物 / 动物 / 鸟类 / 车辆 / 自动 / 单点 / 3D 跟踪`，确认全部功能正常。
-3. **兽眼对焦与 `< >` 切眼**：在 `Furry` + 广域/自动区域模式下对准正脸兽装双眼，观察对焦框旁出现 `< >` 切眼箭头，按多重选择器左右键（或摇杆 / 宽区域 `Fn` 切换眼睛）丝滑切眼，按 `OK` 取消手动眼锁定。
+1. **菜单与图标**：照片/视频「拍摄对象侦测选项」与 `i` 菜单中，`Furry`（日语 `ケモノ`）位于第 2 位并显示专属 1px 狼头图标；`人物 / 动物 / 鸟类 / 车辆` 全部保留且零回归。
+2. **激活主体侦测的对焦区域设置（新手最容易漏掉！）**：
+   - 尼康原厂逻辑下，**单点 AF（`[  ]`）不会运行主体侦测**。
+   - 请将对焦模式设为 **`AF-C`**，AF 区域模式设为 **宽区域 AF（S/L/C1/C2）/ 3D 跟踪 / 自动区域 AF**，主体侦测选为 **`Furry`**。
+3. **兽眼对焦与 `< >` 切眼验收**：对准正脸双眼可见的兽装，确认绿色眼部对焦框旁出现 `< >` 切眼箭头，拨动多重选择器左右键（或摇杆 / 宽区域 `Fn` 切眼）丝滑切换左右眼，按 `OK` 取消手动眼锁定。
