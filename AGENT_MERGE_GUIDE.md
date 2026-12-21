@@ -238,7 +238,7 @@ python furrykon_cli.py build-z8 \
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.0.1_V3.3C_Stage2C_BH02c_Golden",
+  "release": "v1.0.2_V3.3C_Stage2C_BH02c_Golden",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},
   "anchors_px": [[11, 11], [35, 35], [90, 90], [175, 175]],
