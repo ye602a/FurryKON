@@ -139,6 +139,11 @@
 
 附带独立 Windows 原生 WebView2 桌面工作站（`studio/`）：通过开源 C# WPD/MTP 桥接直连 USB-C（**无需 Zadig / WinUSB 换驱动**），开放支持所有尼康 WPD 相机（`VID_04B0`，如 Z5II / Z8 / Z9 / Zf / Z6III / Z50II / ZR 等，多机直连时支持 `--device <机型或PID>` 指定目标机身），自动读取相机真实传感器分辨率与主体/AF 枚举，内置实时光学直方图、点击 1:1 对焦、`中 / EN` 实时双语切换及 **AF 实机轨迹与左右眼跳变录制仪**。
 
+#### 如何用 `FurryKON × FPW Studio` 录制对焦调试视频与轨迹（免采集卡 · 零刷机）
+1. **直连取景**：相机通过 USB-C 连接电脑（无需刷机、无需 HDMI 采集卡），运行 `studio\Launch_FurryKON_Studio.vbs` 或 `python studio\z5ii_fpw_studio.py` 启动实时取景与对焦框/直方图叠层。
+2. **一键录制 AF 遥测轨迹**：在右侧面板切换好主体检测模式与 AF 区域，填写场景标签（如 `pan_edge` / `wide_24mm`）后点击 **开始录制（Record）**，即可同步记录连续 `640×424` LiveView 帧序列、`af_trace.jsonl`（逐帧 `384×256` 归一化对焦框、锁眼/断连/跳变状态）与实时统计。
+3. **自动出片复盘 & 录屏留档**：停止录制后自动生成 `session_summary.json`（锁眼率、掉框率、跳眼频率）以及带红/橙跳变轨迹标注的 `preview_events/` 关键错帧，并支持一键导出调试包（`studio/exports/`），用于复盘漏检/跳眼成因或抽取实机域困难帧；配合系统录屏（如 `Win+G` / OBS 捕获 Studio 窗口）即可直接输出带实时对焦框与遥测 HUD 的**可视化对焦调试视频**。
+
 > **界面设计系统署名**：Studio 界面采用 **FPW UIKIT**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），UI 设计系统作者：**折纸千野**（获授权使用）。
 
 #### 中文界面 · 暗房红黑主题（Obsidian Dark · ZH）
@@ -252,7 +257,7 @@ FurryKON/
   4. **Stage 2A**: Mode-6-isolated `extent=2` (keeping shared `750` Vehicle at stock `8`) + `A+` spatial L/R eye continuity lock.
   5. **Stage 2C (`BH-02c`)**: Native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
 - **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
-- **Windows WPD Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and AF telemetry trajectory recorder powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
+- **Windows WPD Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and capture-card-free AF debugging video & telemetry trajectory recorder (`frames/` + `af_trace.jsonl` + annotated jump/drop `preview_events/` + one-click export bundle) powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
 
 ### Quick Start (Zero PyTorch · Cross-Platform CLI · Zero Vendor Bytes in Git)
 ```bash

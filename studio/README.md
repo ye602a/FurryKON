@@ -31,3 +31,14 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
    ```
 
 Run `python studio\z5ii_fpw_studio.py --demo` for an offline preview without opening a camera session. The local HTTP server binds to a system-assigned loopback port by default.
+
+## Recording AF Debugging Videos & Telemetry Traces（录制对焦调试视频与遥测轨迹）
+No HDMI capture card or firmware modification is required:
+1. **Start LiveView HUD**: Connect your Nikon camera over USB-C and launch `studio\Launch_FurryKON_Studio.vbs` (or `python studio\z5ii_fpw_studio.py`). The window displays real-time LiveView with overlaid AF boxes, subject/AF status, and RGB/Luma histogram.
+2. **Record Structured AF Telemetry**: Pick your subject detection & AF-Area mode, enter a descriptive session tag (e.g., `pan_edge`, `wide_24mm`, `kiger_test`), and click **Record**. Studio saves:
+   - `frames/`: Continuous `640×424` real-camera LiveView frames (real in-camera image domain);
+   - `af_trace.jsonl`: Per-frame timestamps, normalized `384×256` AF box coordinates, sensor box geometry, lock/drop status, and `>=18 px` jump flags;
+   - `session_summary.json` & `preview_events/`: Automated lock-rate/drop-rate/jump-rate metrics plus up to 10 annotated jump/drop preview frames with trail vectors.
+3. **Export Bundle or Capture Visual Debug Video**:
+   - Click **Export** to write a compact shareable/diagnostic bundle (`session_summary.json`, `af_trace.jsonl`, `preview_events/`, and up to 80 evenly-spaced raw frames) into `studio/exports/` (or `$FURRYKON_EXPORT_DIR`) for failure diagnosis or real-camera domain evaluation;
+   - To produce an MP4 visual debugging video with overlaid AF boxes and telemetry HUD, simply screen-record the `FurryKON × FPW Studio` window (e.g., Windows `Win+G` or OBS) during live testing, or stitch `frames/` with `af_trace.jsonl` offline.
