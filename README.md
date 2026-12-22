@@ -222,7 +222,7 @@ Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续�
 | 阶段 / 方向 | 优先级 | 核心目标与技术路径 |
 | :--- | :---: | :--- |
 | **1. 双引擎底层离线工具链（实证优先）** | ⭐⭐⭐⭐⭐ 基础设施 | 建设 `PCNNP 754` 逐比特仿真 + BA2 联合验证链与 `QDATA` 编解码体检工具，先在离线与硬件夹具上把数值边界摸清，再评估模型与固件改动。 |
-| **2. 兽装全品类迭代（V3.5/V4）与独立权重扩展包生态** | ⭐⭐⭐⭐⭐ 实用最高 | 坚守独立 `754`（`Furry`）满血主线（实证已排除 `Auto` 掩码直插 `754`、不存在的 NeuPro 第 3 槽与 `QDATA_VEH` 局部微调）；聚焦实机轨迹漏检归因、广角冷启动优化、日系/欧美/K系兽头融合消融；非兽装垂类（如 kiger 专用模型）以「纯权重轻量独立项目」发布并复用 `--weights` 洁净装配与 `FurryKON × FPW Studio`。 |
+| **2. 兽装全品类迭代（V3.5/V4/V5）与独立权重扩展包生态** | ⭐⭐⭐⭐⭐ 实用最高 | 坚守独立 `754`（`Furry`）满血主线（实证已排除 `Auto` 掩码直插 `754`、不存在的 NeuPro 第 3 槽与 `QDATA_VEH` 局部微调）；聚焦实机轨迹漏检归因、广角冷启动优化、日系/欧美/K系兽头融合消融；非兽装垂类（如 kiger 专用模型）以「纯权重轻量独立项目」发布并复用 `--weights` 洁净装配与 `FurryKON × FPW Studio`；下一代合规素材与标注协同依托独立上游跨品牌项目 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data)（含[毛主 60 秒大白话说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)）。 |
 | **3. 远期 `48×32` 高密头研究（Gate A→D 阶梯）** | ⭐⭐⭐☆☆ 长期探索 | 已定位现有 `754` BA2 解码链路的三道硬墙，严格按 Gate A→B→C→D 阶梯推进离线原语研究（需真实硬件夹具后才验证上采样相位，不急于上机）。 |
 
 ---
@@ -284,7 +284,7 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 ### Roadmap (Next Research Tracks)
 Upcoming research tracks are listed in the [roadmap](ROADMAP.md).
 1. **Dual-Engine Offline Verification Toolchains**: Bit-exact `PCNNP 754` + BA2 simulation and `QDATA` codec/shift auditing before any new firmware or model deployment.
-2. **Fursuit Core Iteration (V3.5/V4) & Satellite Model-Pack Ecosystem**: Keep the dedicated `PCNNP 754` (`Furry`) slot as the full-FPS, zero-regression mainline (naive `Auto` scheduler hook, mythical 3rd NeuPro slot, and partial `QDATA_VEH` fine-tuning have been empirically ruled out); focus on real-trace failure diagnosis, wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, and lightweight weights-only companion packs via `--weights` & `FurryKON × FPW Studio`.
+2. **Fursuit Core Iteration (V3.5/V4/V5) & Satellite Model-Pack Ecosystem**: Keep the dedicated `PCNNP 754` (`Furry`) slot as the full-FPS, zero-regression mainline (naive `Auto` scheduler hook, mythical 3rd NeuPro slot, and partial `QDATA_VEH` fine-tuning have been empirically ruled out); focus on real-trace failure diagnosis, wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, and lightweight weights-only companion packs via `--weights` & `FurryKON × FPW Studio`. Upstream compliant data collection, annotation SOPs, and privacy scrubbing for future iterations are coordinated through the independent brand-agnostic project [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) (MIT License; see the [60-second plain-language FAQ for fursuiters](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)).
 3. **Long-Term `48×32` High-Density Head Research (Gated A→D)**: Three stock `754` BA2 hard limits have been mapped; upsampling phase verification remains paused pending real hardware output fixtures.
 
 ### License, Credits & Disclaimer
