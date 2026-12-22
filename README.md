@@ -221,9 +221,9 @@ Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续�
 
 | 阶段 / 方向 | 优先级 | 核心目标与技术路径 |
 | :--- | :---: | :--- |
-| **1. `Auto` 自动模式通吃（真人 + 动物 + 兽装同框）** | ⭐⭐⭐⭐⭐ 实用最高 | 先评估 `Auto` 主体调度器轻量接入 `754`，中长期攻克 CEVA NeuPro（`NP2K` `QDATA_ANI`/`QDATA_VEH` 与空闲 1.5 MiB 槽位）离线解包与 INT16 对齐，实现 `IPU + NeuPro` 零帧率损耗双核并发。 |
-| **2. 自研 PCNNP 编译器 + FPN `48×32` 高密兽眼头** | ⭐⭐⭐⭐☆ 上限最高 | 激活 IPU 原生 `8xxx` 上采样与 Concat 原语，将网格密度从 `24×16` 提升至 `48×32`（4× 锚框密度），专项攻克广角 `1.0×` 冷启动远景小兽头/小眼。 |
-| **3. 兽装全品类迭代（V3.5/V4）与独立权重扩展包生态** | ⭐⭐⭐⭐ 持续推进 | 主线聚焦兽装（广角冷启动优化、日系/欧美/K系兽头融合消融、`XM6_CV` 遮挡续锁）；非兽装垂类（如二次元人形头壳 / kiger 专用模型）不混入主线，而是以「纯权重轻量独立项目」发布并直接复用 FurryKON 洁净室装配与 `FurryKON × FPW Studio` 工具链。 |
+| **1. 双引擎底层离线工具链（实证优先）** | ⭐⭐⭐⭐⭐ 基础设施 | 建设 `PCNNP 754` 逐比特仿真 + BA2 联合验证链与 `QDATA` 编解码体检工具，先在离线与硬件夹具上把数值边界摸清，再评估模型与固件改动。 |
+| **2. 兽装全品类迭代（V3.5/V4）与独立权重扩展包生态** | ⭐⭐⭐⭐⭐ 实用最高 | 坚守独立 `754`（`Furry`）满血主线（实证已排除 `Auto` 掩码直插 `754`、不存在的 NeuPro 第 3 槽与 `QDATA_VEH` 局部微调）；聚焦实机轨迹漏检归因、广角冷启动优化、日系/欧美/K系兽头融合消融；非兽装垂类（如 kiger 专用模型）以「纯权重轻量独立项目」发布并复用 `--weights` 洁净装配与 `FurryKON × FPW Studio`。 |
+| **3. 远期 `48×32` 高密头研究（Gate A→D 阶梯）** | ⭐⭐⭐☆☆ 长期探索 | 已定位现有 `754` BA2 解码链路的三道硬墙，严格按 Gate A→B→C→D 阶梯推进离线原语研究（需真实硬件夹具后才验证上采样相位，不急于上机）。 |
 
 ---
 
@@ -279,11 +279,13 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full 
 ```
 Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
+> **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
+
 ### Roadmap (Next Research Tracks)
 Upcoming research tracks are listed in the [roadmap](ROADMAP.md).
-1. **Unified `Auto` Subject Detection (People + Animal + Fursuit)**: Lightweight `Auto` scheduler hook + CEVA NeuPro (`NP2K`) dual-NPU zero-latency concurrency.
-2. **Custom PCNNP Compiler + FPN `48×32` Eye Head**: 4× anchor grid density (`24×16 → 48×32`) using native IPU `8xxx` upsampling/concat primitives for wide-angle `1.0×` tiny-eye cold-start.
-3. **Fursuit Core Iteration (V3.5/V4) & Satellite Model-Pack Ecosystem**: Mainline stays focused on fursuits (wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, `XM6_CV` occlusion tracking); non-fursuit verticals (such as a dedicated kiger/animegao model) ship as lightweight weights-only companion repos reusing FurryKON's clean-room CLI & `FurryKON × FPW Studio` without code duplication.
+1. **Dual-Engine Offline Verification Toolchains**: Bit-exact `PCNNP 754` + BA2 simulation and `QDATA` codec/shift auditing before any new firmware or model deployment.
+2. **Fursuit Core Iteration (V3.5/V4) & Satellite Model-Pack Ecosystem**: Keep the dedicated `PCNNP 754` (`Furry`) slot as the full-FPS, zero-regression mainline (naive `Auto` scheduler hook, mythical 3rd NeuPro slot, and partial `QDATA_VEH` fine-tuning have been empirically ruled out); focus on real-trace failure diagnosis, wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, and lightweight weights-only companion packs via `--weights` & `FurryKON × FPW Studio`.
+3. **Long-Term `48×32` High-Density Head Research (Gated A→D)**: Three stock `754` BA2 hard limits have been mapped; upsampling phase verification remains paused pending real hardware output fixtures.
 
 ### License, Credits & Disclaimer
 - **License**: **CC BY-NC-SA 4.0** with [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md) — free for personal and paid commercial photography; commercial resale or paid flashing services are strictly prohibited.

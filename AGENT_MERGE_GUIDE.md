@@ -34,6 +34,11 @@
 
 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 
+> **⚠️ 上游 `ZFlashCore v0.2.1`（`a4e9eb9` / `41095cdf`）已知问题（Agent 必读）**：
+> 上游 `0.2.1` 放开了 `check` / `install` 的固件号匹配，但 `payload/history_mixed.c:29` 仍残留 `m->firmware != dev->firmware`（Z5II 内置目录为 `C 1.10` / `0x0001000a`，而 Z5II `C 1.20` `.zplugin` 声明为 `0x00010014`）。因此安装成功回报 `DONE PLUGIN active` 后，首次查询 `history` 会报 `HISTORY state=orphaned revertable=no`（`detail=10`、`archive=orphan`），常规 `revert` 暂时不可用。
+> - **Agent 严禁因此建议或执行 `history purge`、`revert` 或 `flash --force`**！应核对 `install` 单元校验全部 `status=ok`、设备处于 `activity_name=idle` 且 `detached=false` 后，保留现有 NAND `SAPHIST2` 归档，等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 发布修复版 SAPP 再只读复查 `history`。
+> - 若用户在上游修复前确需立即恢复原厂，须在取得用户单独授权后使用校验通过的原厂 `backups/stock_eg_c120.bin` 走常规 `ZFlashCli flash eg`（覆盖完整 1,220 个 NOR 单元，成功后会清除 NAND 回滚历史，切勿加 `--force`）。
+
 构建产物为 `out/` 下的 `SAPP-Z5II-*.bin`。核对目标机型和构建标识后，部署到卡根目录时重命名为 `SAPPLED.BIN`，只保留这一个匹配文件。
 
 > **如何替纯 Windows / macOS 用户编译 `ZFlashCore --dev-extract`（路径 A 关键）？**
@@ -189,6 +194,7 @@ python furrykon_cli.py build-z5ii \
    ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
    ZFlashCli --tty <PORT> history
    ```
+   - **上游 `ZFlashCore 0.2.1` 异常处理**：若 `install` 已回报 `DONE PLUGIN active` 且全部 45 个单元 `status=ok`，但随后的 `history` 报 `HISTORY state=orphaned revertable=no`（`detail=10`、`archive=orphan`），此为上游 `0.2.1` `payload/history_mixed.c:29` 遗留版本比对所致（见 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1)）。**严禁执行 `history purge` 或盲试 `revert`**；核对 `status 0` / `status 3` 为 `activity_name=idle`、`detached=false` 后即可按下方步骤正常退出，保留 NAND 归档等上游修复版只读复查。
 3. **刷后引导区 0 改动抽查（仅 `dev_extract=1` 可用；正式版刻意禁用 `nor-hash`）**：
    ```bash
    # 1) 同机整段零改动自检：必须严格等于本机刷前 `verify-dump` 输出的 `bootloader_full_crc32`！
