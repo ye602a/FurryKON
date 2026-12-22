@@ -5,6 +5,8 @@
 <p align="center">
   <a href="#zh"><strong>简体中文</strong></a> ·
   <a href="#en"><strong>English</strong></a> ·
+  <a href="https://github.com/ye602a/OpenFurryAF-Data"><strong>🤝 共建素材 (OpenFurryAF-Data)</strong></a> ·
+  <a href="experimental/dual_expeed6/"><strong>🧪 Dual EXPEED 6 (Experimental)</strong></a> ·
   <a href="AGENT_MERGE_GUIDE.md"><strong>🤖 AI Agent Auto-Merge Guide</strong></a> ·
   <a href="docs/03_z5ii_backup_build_flash_guide.md"><strong>🛡️ Safety & Flash Guide</strong></a> ·
   <a href="ROADMAP.md"><strong>🗺️ Roadmap</strong></a>
@@ -25,6 +27,11 @@
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
 > **Commercial Photography Friendly**：基于 `CC BY-NC-SA 4.0` 附带 [商业摄影豁免 (`EXCEPTIONS.md`)](EXCEPTIONS.md)——摄影师可**免费用于商拍与接单**，严禁倒卖固件包或收费代刷。
+
+> [!IMPORTANT]
+> **同一个角色换一个场次，还能认出来吗？** EXPEED 7 V4/V5 和实验性双 EXPEED 6 都缺跨场次、跨角色样本，尤其需要新兽设的中远景、困难光线和同场空景。[OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 坚持公开仓零原图、严格非生成式 AF 专用、毛主随时可撤回（跨品牌开放兽装数据标注交流 QQ 群：**`1138899741`**）。先看[毛主 60 秒大白话说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)。
+>
+> **Can AF follow a familiar face at a new event?** Both EXPEED 7 V4/V5 and experimental Dual EXPEED 6 need more characters and venues, especially distant shots, difficult lighting and empty scenes. [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) keeps originals out of public Git, limits use to non-generative AF and lets fursuiters withdraw at any time (Cross-brand open fursuit data & labeling QQ Group: **`1138899741`**). [60-second FAQ](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)
 
 ---
 
@@ -145,7 +152,7 @@
 2. **一键录制 AF 遥测轨迹**：在右侧面板切换好主体检测模式与 AF 区域，填写场景标签（如 `pan_edge` / `wide_24mm`）后点击 **开始录制（Record）**，即可同步记录连续 `640×424` LiveView 帧序列、`af_trace.jsonl`（逐帧 `384×256` 归一化对焦框、锁眼/断连/跳变状态）与实时统计。
 3. **自动出片复盘 & 录屏留档**：停止录制后自动生成 `session_summary.json`（锁眼率、掉框率、跳眼频率）以及带红/橙跳变轨迹标注的 `preview_events/` 关键错帧，并支持一键导出调试包（`studio/exports/`），用于复盘漏检/跳眼成因或抽取实机域困难帧；配合系统录屏（如 `Win+G` / OBS 捕获 Studio 窗口）即可直接输出带实时对焦框与遥测 HUD 的**可视化对焦调试视频**。
 
-> **界面设计系统署名**：Studio 界面采用 **FPW UIKIT**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），UI 设计系统作者：**折纸千野**（获授权使用）。
+> **界面设计系统署名**：FurryKON × FPW Studio 界面采用 **FPW UIKIT（作者：折纸千野）**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），已获授权使用。
 
 #### 中文界面 · 暗房红黑主题（Obsidian Dark · ZH）
 <p align="center">
@@ -215,6 +222,21 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 ---
 
+### 🤝 突破当前瓶颈：我们需要你的共创助力
+
+**毛主和兽装摄影师最能帮上忙。** 同一场拍摄里，一张漏检和一张相似构图的成功样片就很有用。先读[毛主 60 秒大白话说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)，再按独立上游 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 的授权与脱敏流程参与，或加入跨品牌开放兽装数据标注交流 QQ 群 **`1138899741`** 一起讨论协作。请勿在公开 Issue 张贴原图或调试包。
+
+- 新兽设，尤其是 K 系兽头、写实、异形、黑白高反差和戴饰品的角色。
+- 中长焦常规构图与漫展远景，尤其是兽头长边约占画面短边 `10%–35%` 的照片。
+- 逆光、暗场、舞台、微糊、裁边的样片，以及容易被误认的真人路人、玩偶和背包。
+- 用 **FurryKON × FPW Studio** 录下的真实漏检或跳眼调试包，尽量保留出错前后的连续帧。
+
+**Nikon Z7 II / Z6 II 机主和 EXPEED 6 开发者**可以从[双 EXPEED 6 研究预览](experimental/dual_expeed6/)开始，协助核对帧格式、实拍误报与镜头合焦。当前仅供离线使用。
+
+**Sony、Canon、Fujifilm 等跨品牌 AI 对焦开发者**欢迎到 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 共建身、头、眼标注规范，约定清洗、场次划分和难负例配比，让不同品牌能够复用同一套评测方法。
+
+---
+
 ### 7. 计划线路图（Roadmap）
 
 Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续计划见 [ROADMAP.md](ROADMAP.md)。
@@ -224,6 +246,7 @@ Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续�
 | **1. 双引擎底层离线工具链（实证优先）** | ⭐⭐⭐⭐⭐ 基础设施 | 建设 `PCNNP 754` 逐比特仿真 + BA2 联合验证链与 `QDATA` 编解码体检工具，先在离线与硬件夹具上把数值边界摸清，再评估模型与固件改动。 |
 | **2. 兽装全品类迭代（V3.5/V4/V5）与独立权重扩展包生态** | ⭐⭐⭐⭐⭐ 实用最高 | 坚守独立 `754`（`Furry`）满血主线（实证已排除 `Auto` 掩码直插 `754`、不存在的 NeuPro 第 3 槽与 `QDATA_VEH` 局部微调）；聚焦实机轨迹漏检归因、广角冷启动优化、日系/欧美/K系兽头融合消融；非兽装垂类（如 kiger 专用模型）以「纯权重轻量独立项目」发布并复用 `--weights` 洁净装配与 `FurryKON × FPW Studio`；下一代合规素材与标注协同依托独立上游跨品牌项目 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data)（含[毛主 60 秒大白话说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)）。 |
 | **3. 远期 `48×32` 高密头研究（Gate A→D 阶梯）** | ⭐⭐⭐☆☆ 长期探索 | 已定位现有 `754` BA2 解码链路的三道硬墙，严格按 Gate A→B→C→D 阶梯推进离线原语研究（需真实硬件夹具后才验证上采样相位，不急于上机）。 |
+| **[4. 双 EXPEED 6 研究预览](experimental/dual_expeed6/)** | 实验性 | Z7 II / Z6 II 彩色与灰度三段式整数参考已通过离线比对，等待原生帧、双核时延与 AF-C 实拍验证。 |
 
 ---
 
@@ -234,8 +257,9 @@ FurryKON/
 ├── furrykon_cli.py                              # Tier 0 & Tier 1 一键洁净验证与本地组装 CLI
 ├── AGENT_MERGE_GUIDE.md                         # AI Agent 标准化自动核验与合包协议
 ├── model/                                       # 100% Clean-Room FP16 权重 (.npz)、曲线 (.json) 与无 PyTorch 组装器
+├── experimental/dual_expeed6/                   # 双 EXPEED 6 实验性整数权重、Python 参考和 C99 内核
 ├── z5ii/                                        # 0 原厂字节补丁构包器、4 规格定制狼头图标与上游 mksappatch
-├── studio/                                      # 免换驱动 Windows 原生工作站 (FPW UIKIT · 作者：折纸千野)
+├── studio/                                      # FurryKON × FPW Studio · FPW UIKIT（作者：折纸千野）
 ├── tools/audit_cleanroom.py                     # 自动化净室防泄露安全门禁扫描器
 └── docs/
     ├── 01_model_training_retrospective.md       # 精品长文 #1：模型训练演进、129 点 LUT 消融与 10 大踩坑复盘
@@ -260,7 +284,7 @@ FurryKON/
   4. **Stage 2A**: Mode-6-isolated `extent=2` (keeping shared `750` Vehicle at stock `8`) + `A+` spatial L/R eye continuity lock.
   5. **Stage 2C (`BH-02c`)**: Native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
 - **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
-- **Windows WPD Desktop Workstation (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and capture-card-free AF debugging video & telemetry trajectory recorder (`frames/` + `af_trace.jsonl` + annotated jump/drop `preview_events/` + one-click export bundle) powered by **FPW UIKIT** (Author: **折纸千野**, used with permission).
+- **FurryKON × FPW Studio (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and capture-card-free AF debugging video & telemetry trajectory recorder (`frames/` + `af_trace.jsonl` + annotated jump/drop `preview_events/` + one-click export bundle) powered by **FPW UIKIT（作者：折纸千野）** (used with permission).
 
 ### Quick Start (Zero PyTorch · Cross-Platform CLI · Zero Vendor Bytes in Git)
 ```bash
@@ -281,13 +305,27 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
 
+### 🤝 Breaking the Data Bottleneck: How You Can Help
+
+**Fursuiters and photographers are our highest priority.** A missed shot and a successful one from the same scene can help isolate the cause. Read the [60-second FAQ](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md) and follow the consent and redaction process at [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data), or join the cross-brand open fursuit data & annotation QQ group **`1138899741`**. Keep originals and recordings out of public issues.
+
+- New characters, especially Kig, realistic or unusual heads, high-contrast black and white markings and accessories.
+- Typical telephoto compositions and distant convention shots where the head spans `10%–35%` of the frame’s short edge.
+- Backlight, dim venues, stage lighting, slight blur, cropped heads and confusing negatives such as bystanders, plush toys and backpacks.
+- Real misses or eye jumps recorded in **FurryKON × FPW Studio**, with frames before and after the event.
+
+**Nikon Z7 II / Z6 II owners and EXPEED 6 developers** can start with the [Dual EXPEED 6 preview](experimental/dual_expeed6/). We need native frame checks, field reports of false locks and lens focus tests. The preview runs offline.
+
+**AF developers working with Sony, Canon, Fujifilm and other systems** can help [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) standardize body, head and eye labels, data cleaning, session splits and hard-negative ratios across brands.
+
 ### Roadmap (Next Research Tracks)
 Upcoming research tracks are listed in the [roadmap](ROADMAP.md).
 1. **Dual-Engine Offline Verification Toolchains**: Bit-exact `PCNNP 754` + BA2 simulation and `QDATA` codec/shift auditing before any new firmware or model deployment.
 2. **Fursuit Core Iteration (V3.5/V4/V5) & Satellite Model-Pack Ecosystem**: Keep the dedicated `PCNNP 754` (`Furry`) slot as the full-FPS, zero-regression mainline (naive `Auto` scheduler hook, mythical 3rd NeuPro slot, and partial `QDATA_VEH` fine-tuning have been empirically ruled out); focus on real-trace failure diagnosis, wide-angle cold-start, Kemono/Western/Kig-fursuit A/B ablation, and lightweight weights-only companion packs via `--weights` & `FurryKON × FPW Studio`. Upstream compliant data collection, annotation SOPs, and privacy scrubbing for future iterations are coordinated through the independent brand-agnostic project [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) (MIT License; see the [60-second plain-language FAQ for fursuiters](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)).
 3. **Long-Term `48×32` High-Density Head Research (Gated A→D)**: Three stock `754` BA2 hard limits have been mapped; upsampling phase verification remains paused pending real hardware output fixtures.
+4. **[Dual EXPEED 6 research preview](experimental/dual_expeed6/)** for Z7 II / Z6 II. Both integer cascades match offline references. Native frames, dual-core latency and AF-C focus remain unverified.
 
 ### License, Credits & Disclaimer
 - **License**: **CC BY-NC-SA 4.0** with [Commercial Photography Permission (`EXCEPTIONS.md`)](EXCEPTIONS.md) — free for personal and paid commercial photography; commercial resale or paid flashing services are strictly prohibited.
-- **UI Kit Credit**: Studio interface uses **FPW UIKIT** authored by **折纸千野** (used with permission).
+- **UI Kit Credit**: FurryKON × FPW Studio uses **FPW UIKIT（作者：折纸千野）** (used with permission).
 - **Acknowledgements & Disclaimer**: See [NOTICE.md](NOTICE.md). Experimental firmware modification carries hardware/brick risk; users assume full responsibility.

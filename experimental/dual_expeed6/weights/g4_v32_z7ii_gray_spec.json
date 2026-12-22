@@ -1,0 +1,158 @@
+{
+  "model": "G4+V32",
+  "input": {
+    "width": 384,
+    "height": 256,
+    "format": "Y8",
+    "preprocess": "384 brightness samples, LUT[16,256], dual-gain 4x4 contrast, 6 channels"
+  },
+  "mac": 7960768,
+  "bytes": 68498,
+  "sha256": "888ef2593807e6574516296b66c6de74cd500664396457a7950b8170c0fc5caf",
+  "streams": {
+    "base": {
+      "name": "G4-Z7II.bin",
+      "bytes": 60650,
+      "sha256": "39a3abc685c18c9b4a1790e5bc60777a78d08b3d1a743fdcee105329775651d4"
+    },
+    "verifier": {
+      "name": "V32-Gray.bin",
+      "bytes": 7808,
+      "sha256": "b1d22fadd04437d31090be3c40be88b6288134dc5c286a4a5005681f4841a4a0"
+    },
+    "control": {
+      "name": "G4+V32.ctl",
+      "bytes": 40,
+      "sha256": "3a9ffac8f2915ad2c5f269c40da7f508bf311ce7e2aa5b1f55657f4e077d8b32"
+    }
+  },
+  "fusion": {
+    "w1": 10,
+    "w2": 6,
+    "refine": 1
+  },
+  "thresholds_q": {
+    "body": [
+      -15,
+      17
+    ],
+    "head": [
+      -55,
+      -15
+    ],
+    "eye": [
+      -71,
+      -47
+    ],
+    "strong_eye": -40
+  },
+  "threshold_order": [
+    "keep",
+    "search"
+  ],
+  "sensitivity": {
+    "low": {
+      "status": "experimental",
+      "head_search_q": 1,
+      "offset_q": 16
+    },
+    "normal": {
+      "status": "frozen offline calibration",
+      "head_search_q": -15,
+      "offset_q": 0
+    },
+    "high": {
+      "status": "experimental",
+      "head_search_q": -31,
+      "offset_q": -16
+    }
+  },
+  "layout": "HWC, zero-based layers, -1 input or no skip, DW [C,K,K], PW [O,I], int32 LE bias, Q31 per layer, base order search then eye",
+  "graph": {
+    "search": {
+      "layers": [
+        {"input": -1, "cin": 6, "cout": 6, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [32, 48, 6]},
+        {"input": 0, "cin": 6, "cout": 20, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [32, 48, 20]},
+        {"input": 1, "cin": 20, "cout": 20, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [32, 48, 20]},
+        {"input": 2, "cin": 20, "cout": 20, "k": 1, "stride": 1, "dilation": 1, "skip": 1, "linear": false, "output": [32, 48, 20]},
+        {"input": 3, "cin": 20, "cout": 20, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [16, 24, 20]},
+        {"input": 4, "cin": 20, "cout": 40, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 24, 40]},
+        {"input": 5, "cin": 40, "cout": 40, "k": 5, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 24, 40]},
+        {"input": 6, "cin": 40, "cout": 40, "k": 1, "stride": 1, "dilation": 1, "skip": 5, "linear": false, "output": [16, 24, 40]},
+        {"input": 7, "cin": 40, "cout": 40, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [8, 12, 40]},
+        {"input": 8, "cin": 40, "cout": 76, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 12, 76]},
+        {"input": 9, "cin": 76, "cout": 76, "k": 5, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 12, 76]},
+        {"input": 10, "cin": 76, "cout": 76, "k": 1, "stride": 1, "dilation": 1, "skip": 9, "linear": false, "output": [8, 12, 76]},
+        {"input": 11, "cin": 76, "cout": 76, "k": 3, "stride": 1, "dilation": 2, "skip": -1, "linear": false, "output": [8, 12, 76]},
+        {"input": 12, "cin": 76, "cout": 76, "k": 1, "stride": 1, "dilation": 1, "skip": 11, "linear": false, "output": [8, 12, 76]},
+        {"input": 13, "cin": 76, "cout": 76, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 12, 76]},
+        {"input": 14, "cin": 76, "cout": 76, "k": 1, "stride": 1, "dilation": 1, "skip": 13, "linear": false, "output": [8, 12, 76]},
+        {"input": 15, "cin": 76, "cout": 10, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": true, "output": [8, 12, 10]},
+        {"input": 15, "cin": 76, "cout": 40, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 12, 40]},
+        {"input": 17, "cin": 40, "cout": 40, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 24, 40]},
+        {"input": 18, "cin": 40, "cout": 40, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 24, 40]},
+        {"input": 19, "cin": 40, "cout": 6, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": true, "output": [16, 24, 6]}
+      ],
+      "top_k": 4,
+      "coarse": 16,
+      "heads": [
+        20,
+        16
+      ],
+      "body_channels": [
+        5,
+        10
+      ],
+      "fpn": {
+        "after": 17,
+        "add": 7,
+        "upsample": "nearest 2x",
+        "clip": 127
+      }
+    },
+    "eye": {
+      "layers": [
+        {"input": -1, "cin": 4, "cout": 4, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [32, 32, 4]},
+        {"input": 0, "cin": 4, "cout": 16, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [32, 32, 16]},
+        {"input": 1, "cin": 16, "cout": 16, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 16]},
+        {"input": 2, "cin": 16, "cout": 16, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 16]},
+        {"input": 3, "cin": 16, "cout": 16, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 16]},
+        {"input": 4, "cin": 16, "cout": 32, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 32]},
+        {"input": 5, "cin": 32, "cout": 32, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 32]},
+        {"input": 6, "cin": 32, "cout": 32, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 32]},
+        {"input": 7, "cin": 32, "cout": 32, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 32]},
+        {"input": 8, "cin": 32, "cout": 48, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 48]},
+        {"input": 9, "cin": 48, "cout": 48, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 48]},
+        {"input": 10, "cin": 48, "cout": 48, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 48]},
+        {"input": 11, "cin": 48, "cout": 48, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 48]},
+        {"input": 12, "cin": 48, "cout": 64, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 64]},
+        {"input": 13, "cin": 64, "cout": 64, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 64]},
+        {"input": 14, "cin": 64, "cout": 64, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 64]},
+        {"input": 15, "cin": 64, "cout": 6, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": true, "output": [8, 8, 6]}
+      ],
+      "crop": 64,
+      "context": "5/4",
+      "calls_max": 1
+    },
+    "verify": {
+      "layers": [
+        {"input": -1, "cin": 4, "cout": 4, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 4]},
+        {"input": 0, "cin": 4, "cout": 16, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [16, 16, 16]},
+        {"input": 1, "cin": 16, "cout": 16, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 16]},
+        {"input": 2, "cin": 16, "cout": 24, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 24]},
+        {"input": 3, "cin": 24, "cout": 24, "k": 3, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 24]},
+        {"input": 4, "cin": 24, "cout": 28, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [8, 8, 28]},
+        {"input": 5, "cin": 28, "cout": 28, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [4, 4, 28]},
+        {"input": 6, "cin": 28, "cout": 48, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [4, 4, 48]},
+        {"input": 7, "cin": 48, "cout": 48, "k": 3, "stride": 2, "dilation": 1, "skip": -1, "linear": false, "output": [2, 2, 48]},
+        {"input": 8, "cin": 48, "cout": 56, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": false, "output": [2, 2, 56]},
+        {"input": 9, "cin": 56, "cout": 6, "k": 1, "stride": 1, "dilation": 1, "skip": -1, "linear": true, "output": [1, 1, 6]}
+      ],
+      "crop": 32,
+      "context": "3/2",
+      "pool_before_layer": 10,
+      "pool": "2x2 sum >> 2",
+      "calls_max": 4
+    }
+  }
+}

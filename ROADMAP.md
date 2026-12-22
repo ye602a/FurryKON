@@ -27,7 +27,10 @@
 3. **「Auto 自动主体模式探索」** — *三类捷径均已实证止损归档，暂不投入*
    - *已实证排除的三条路径*：① 直接改 `Auto` 调度掩码追加 IPU `754` 会与原厂 `NP VEH` 共享请求/状态槽且不继承 `mode=6` 增强；② 原厂 `NP2K` 不存在可用的“空闲第 3 模型槽”（资源 3 长度为 0、`0x17` 为空操作）；③ 冻结/近冻结骨干仅局部微调 `QDATA_VEH` 输出层承载兽装，在两轮真实 INT16 消融中证实会触发**共享目标性（objectness）硬冲突**——压低目标性则实拍头眼召回为 0，抬高目标性则导致原厂车辆类大范围误触发且兽头分类概率反向回落。
    - 未来仅在愿意投入全网联合重训（含完整多车辆数据集与 `QDATA_ANI` 协同抑制）或独立评估专用取舍时再重新立项；日常精拍主力明确保持专属 `Furry`（`754` + `Stage 2C BH-02c`）。
-4. **「远期 PCNNP 编译器扩展与 `48×32` 高密头研究（Gate B → C → D）」** — *按证据纪律暂停待物理夹具*
+4. **[Track 4 · 双 EXPEED 6 实验性研究预览（Z7 II / Z6 II）](experimental/dual_expeed6/)**
+   - 已完成彩色 `B2-PureFix+V32` 和面向 Z7 II 原生 `384×256 Y8` 的灰度 `G4+V32`。两者依次从四个头候选中复核并微调框，再对第一名寻找眼睛。纯整数参考与冻结 ARMv7-A `SMLAD` 验证结果在 7 帧上逐层相差 0 bit。
+   - 尚未在物理 Z7 II / Z6 II 上验证。下一步与 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 协作补齐跨角色、跨场次和空景序列，分开校准首捕和续锁。与机主核实灰度及彩色读帧、副 E6 双核耗时、三档灵敏度和原厂 AF-C 闭环合焦。
+5. **「远期 PCNNP 编译器扩展与 `48×32` 高密头研究（Gate B → C → D）」** — *按证据纪律暂停待物理夹具*
    - 离线审计已核验 `1104`/`710`/`1100` 的 `8xxx` 扩展结构与 4 处同 selector 混装 lane 跳连原语；同时也已实锤在现有 `754` BA2 解码器上直接追加 `48×32` 第三头会撞上输出区长度超 16 位立即数、`Object` 工作区越界覆盖 `+320` 与 18 条 Rank 曲线撞 Gate 三道硬墙。
    - 因 `8xxx` 相位排列与后处理细节在无真机物理输出夹具时存在多解，Gate B 当前按证据纪律暂停，待后续取得物理夹具后再重启 Gate B → C → D 阶梯验证。
 
@@ -56,6 +59,9 @@
 3. **Auto-Mode Multi-Subject Research** — *Three Shortcuts Empirically Retired & Archived*
    - *Disproven shortcuts retired*: (1) Naive `Auto` scheduler mask injection collides with stock `NP VEH` shared request/state slots and does not inherit `mode=6` enhancements; (2) stock `NP2K` has no usable "free 3rd model slot" (Resource 3 length is `0`, entry `0x17` is a NOP); (3) partial/frozen-backbone fine-tuning of `QDATA_VEH` hit a **shared-objectness structural wall** in real INT16 ablations — keeping objectness suppressed yields `0` real-frame head/eye hits, while lifting objectness causes widespread stock vehicle false triggers and a seesaw drop in fursuit class probability.
    - Re-opening `Auto` mode would require full-network multi-vehicle + fursuit joint retraining (plus `QDATA_ANI` coordination); dedicated `Furry` (`754` + `Stage 2C BH-02c`) remains the global optimum.
-4. **Long-Term PCNNP Compiler Extensions & `48×32` Head Research (Gate B → C → D)** — *Paused Pending Hardware Fixtures*
+4. **[Track 4 · Dual EXPEED 6 experimental research preview for Z7 II / Z6 II](experimental/dual_expeed6/)**
+   - Color `B2-PureFix+V32` and grayscale `G4+V32` targeting native Z7 II `384×256 Y8` shortlist four heads, verify and refine the boxes, then search the winner for eyes. Both integer cascades matched the frozen ARMv7-A `SMLAD` results layer by layer across seven frames with a 0-bit difference.
+   - Neither camera has been tested physically. Gather more characters, sessions and empty scenes through [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) for separate acquisition and retention calibration. Work with owners to verify native inputs, secondary E6 dual-core timing, three sensitivity settings and closed-loop stock AF-C focus.
+5. **Long-Term PCNNP Compiler Extensions & `48×32` Head Research (Gate B → C → D)** — *Paused Pending Hardware Fixtures*
    - Offline audits verified the `8xxx` upsampling structure and 4 same-selector lane-mixing skip primitives in `1104`/`710`/`1100`, alongside three stock `754` BA2 hard limits (`0x1A000` > signed 16-bit `addi`, `Object` overflow past `+320`, and 18-curve Rank-Table colliding with gates at `01F89F44`).
    - Because `8xxx` phase ordering and post-processing remain ambiguous without physical hardware output fixtures, Gate B is paused under evidence discipline until physical fixtures are available.

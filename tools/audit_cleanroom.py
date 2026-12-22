@@ -38,6 +38,10 @@ TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1
 EXPECTED_CLEANROOM_SHA256 = {
     "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",
     "model/weights/furrykon_754_v3_3c_designB_curves.json": "364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9",
+    "experimental/dual_expeed6/weights/b2_purefix_v32_color_int8.npz": "816f8a02a59131888f6fcce4e0e0c7bc645ba67b55911da032578a75767c1849",
+    "experimental/dual_expeed6/weights/b2_purefix_v32_color_spec.json": "b0935a1aeeee1722716e3bc9982e6955e92278b38667931d72f95bd66b23b556",
+    "experimental/dual_expeed6/weights/g4_v32_z7ii_gray_int8.npz": "56a9be0d6792bb2178d1845ecfe9f9b994c9c6918d107d6652ea4adac46e220a",
+    "experimental/dual_expeed6/weights/g4_v32_z7ii_gray_spec.json": "04248506833dbb4470ac3c765a1c7c6654d8305dfe36dd411452a25c448e3bc6",
 }
 
 MAX_FILE_BYTES = 2_500_000
@@ -120,8 +124,8 @@ def main() -> None:
         for e in errors:
             print("  -", e)
         sys.exit(1)
-    print("[AUDIT PASSED] File name, size, binary magic and text pattern checks passed. "
-          "Both release asset hashes, required files and attribution markers matched.")
+    print(f"[AUDIT PASSED] File name, size, binary magic and text pattern checks passed. "
+          f"All {len(EXPECTED_CLEANROOM_SHA256)} release asset hashes, required files and attribution markers matched.")
 
 
 if __name__ == "__main__":
