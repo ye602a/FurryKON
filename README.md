@@ -6,7 +6,7 @@
   <a href="#zh"><strong>简体中文</strong></a> ·
   <a href="#en"><strong>English</strong></a> ·
   <a href="https://github.com/ye602a/OpenFurryAF-Data"><strong>🤝 共建素材 (OpenFurryAF-Data)</strong></a> ·
-  <a href="experimental/dual_expeed6/"><strong>🧪 Dual EXPEED 6 (Experimental)</strong></a> ·
+  <a href="#dual-expeed6"><strong>🧪 Dual EXPEED 6 (Experimental)</strong></a> ·
   <a href="AGENT_MERGE_GUIDE.md"><strong>🤖 AI Agent Auto-Merge Guide</strong></a> ·
   <a href="docs/03_z5ii_backup_build_flash_guide.md"><strong>🛡️ Safety & Flash Guide</strong></a> ·
   <a href="ROADMAP.md"><strong>🗺️ Roadmap</strong></a>
@@ -15,6 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
   <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_Z8M1_Offline-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11" />
+  <img src="https://img.shields.io/badge/Dual_EXPEED_6-Z7II_%2F_Z6II_Experimental-8A5A2B?style=flat-square&labelColor=17171A" alt="Dual EXPEED 6 Experimental" />
   <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
   <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
   <img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0_%2B_Commercial_Photo-6B5B45?style=flat-square&labelColor=17171A" alt="License" />
@@ -222,6 +223,36 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 ---
 
+<a id="dual-expeed6"></a>
+
+### 🧪 双 EXPEED 6（Nikon Z7 II / Z6 II）实验性研究预览
+
+> **⚠️ 实验性预览声明**：`experimental/dual_expeed6/` 仅提供 **100% 洁净室纯整数权重（`.npz`）、规格（`.json`）、Python/NumPy 参考推理与导出工具、以及原创 C99 `ARMv7-A SMLAD` 内核**，**不含未经真机验证的相机 `.BIN` 固件**，目前尚未在物理 Z7 II / Z6 II 机身上运行实拍。
+
+EXPEED 6 没有可编程专用 NPU，机内自定义主体识别需运行在无浮点的双 ARMv7-A CPU 上。面向 **常规中长焦兽装构图（兽头长边占画面短边 `10%–55%`）**，我们设计了 **三段式纯整数极速级联**：`Stage 1 全图粗提议（Top-4）→ Stage 1.5 原生 384×256 裁 32×32（1.5× 语境）高清真头复核与框微调 → Stage 2 64×64 眼网`，配合「**稳头优先、强眼接管、不可靠退头**」策略，并通过了 ARMv7-A `Cortex-A7/A9` 软浮点实编译 `SMLAD` 0-bit 离线一致性核验：
+
+| 模型路线（均含 40 B 级联控制块） | 输入格式 | 最坏 MAC / 部署体积 | 未见 4 场常规头召回 (S/U) | 常规门控眼 AP (S/U) | 命中眼误差 P50 | 空景 ZFP (S/U) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **`B2-PureFix+V32`（彩色）** | `144×96` BGR + `384×256` 原生裁块 | `5.77M` / `63.7 KB` | `39.5% / 42.0%`（头 AP `37.4/41.1%`） | `37.9% / 47.2%`（10% 误报 `50.4%`） | `1.60 / 2.38 px` | `92.4% / 96.2%` |
+| **`G4+V32`（Z7 II 原生灰度）** | `384×256` 单字节 `Y8`（384 点亮度表 + 双增益 `4×4` 对比度编码） | `7.96M` / `68.5 KB` | `44.4% / 28.4%`（头 AP `39.8/20.9%`） | `28.3% / 23.3%` | `2.30 / 3.44 px` | `89.9% / 88.6%` |
+
+*注：上表为 81 张常规构图 + 79 张负图上的离线事后诊断（头 `IoU≥0.50`、眼 `IoU≥0.30`），用于说明当前离线能力边界，不能直接等同于实机连续 AF-C 合焦率。另提供 `low / normal / high` 三档灵敏度开关供不同场次试测；详尽对比、社区 E6 参照与 C99 移植细节见 [experimental/dual_expeed6/README.md](experimental/dual_expeed6/README.md)。*
+
+```bash
+# 1. 校验 4 份洁净室资产及重建部署流 SHA-256（零 PyTorch）
+python -B -O experimental/dual_expeed6/e6_ref_infer.py verify
+
+# 2. 在本地任意照片上运行 0-bit 纯整数三段式级联并输出可视化框图
+python -B -O experimental/dual_expeed6/e6_ref_infer.py infer --model gray --image sample.jpg --save-vis out.png
+
+# 3. 确定性导出纯整数二进制流或可直接 #include 的 C 头文件数组（输出目录须在仓库外）
+python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --format c-header --out-dir /tmp/e6_export
+```
+
+**正在招募 Nikon Z7 II / Z6 II 真机共测者与开源插件开发者**：协助验证原生 `384×256 Y8` / 彩色帧读出、副 E6 双核实测耗时、三档灵敏度实拍表现与原厂 AF-C 闭环合焦（详见 [招募帖 Discussion #4](https://github.com/ye602a/FurryKON/discussions/4)）。
+
+---
+
 ### 🤝 突破当前瓶颈：我们需要你的共创助力
 
 **毛主和兽装摄影师最能帮上忙。** 同一场拍摄里，一张漏检和一张相似构图的成功样片就很有用。先读[毛主 60 秒大白话说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)，再按独立上游 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 的授权与脱敏流程参与，或加入跨品牌开放兽装数据标注交流 QQ 群 **`1138899741`** 一起讨论协作。请勿在公开 Issue 张贴原图或调试包。
@@ -304,6 +335,31 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full 
 Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
+
+---
+
+<a id="dual-expeed6-en"></a>
+
+### 🧪 Dual EXPEED 6 (Nikon Z7 II / Z6 II) Experimental Research Preview
+
+> **⚠️ Experimental Preview Disclaimer**: `experimental/dual_expeed6/` ships **100% clean-room pure-integer weights (`.npz`), graph/threshold specs (`.json`), a Python/NumPy reference & exporter, and original C99 `ARMv7-A SMLAD` primitives only**. It contains **no untested camera `.BIN` binaries** and has **not yet been verified on physical Z7 II / Z6 II hardware**.
+
+Because EXPEED 6 lacks a programmable NPU, custom subject AF runs as pure-integer ARMv7-A `SMLAD` CNNs on CPU. Targeting **typical medium/telephoto fursuit framing (head spanning `10%–55%` of the frame's short edge)**, we built a **3-stage integer cascade**: `Stage 1 Full-Frame Proposals (Top-4) → Stage 1.5 Native 384×256 Context-Padded (1.5×) 32×32 Head Verifier & Box Refiner → Stage 2 64×64 Eye Net`, paired with **head-first fallback & strong-eye takeover** and offline 0-bit parity against compiled soft-float ARMv7-A `Cortex-A7/A9` `SMLAD` code:
+
+| Model (incl. 40 B control block) | Input Format | Worst-Case MAC / Size | Unseen 4-Shoot Normal Head Recall (S/U) | Normal Gated Eye AP (S/U) | Eye Error P50 | Empty-Frame ZFP (S/U) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **`B2-PureFix+V32` (Color)** | `144×96` BGR + `384×256` native crops | `5.77M` / `63.7 KB` | `39.5% / 42.0%` (Head AP `37.4/41.1%`) | `37.9% / 47.2%` (`50.4%` @ 10% FP) | `1.60 / 2.38 px` | `92.4% / 96.2%` |
+| **`G4+V32` (Z7 II Native Gray)** | `384×256` `Y8` (384-pt luminance LUT + dual-gain `4×4` local contrast) | `7.96M` / `68.5 KB` | `44.4% / 28.4%` (Head AP `39.8/20.9%`) | `28.3% / 23.3%` | `2.30 / 3.44 px` | `89.9% / 88.6%` |
+
+*Offline post-hoc diagnostics on 81 normal-framing images + 79 negatives (`IoU≥0.50` head, `IoU≥0.30` eye); includes experimental `low / normal / high` sensitivity presets. See [experimental/dual_expeed6/README.md](experimental/dual_expeed6/README.md) for community comparisons, caveats, and C99 integration details, or join [Discussion #4](https://github.com/ye602a/FurryKON/discussions/4) to help test on Z7 II / Z6 II hardware.*
+
+```bash
+python -B -O experimental/dual_expeed6/e6_ref_infer.py verify
+python -B -O experimental/dual_expeed6/e6_ref_infer.py infer --model gray --image sample.jpg --save-vis out.png
+python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --format c-header --out-dir /tmp/e6_export
+```
+
+---
 
 ### 🤝 Breaking the Data Bottleneck: How You Can Help
 

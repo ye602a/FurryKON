@@ -212,7 +212,10 @@ class DualExpeed6Tests(unittest.TestCase):
 
     def test_public_copy(self):
         owner = "ye" + "602"
-        upstream = "https://github.com/" + owner + "a/OpenFurryAF-Data"
+        public_urls = (
+            "https://github.com/" + owner + "a/OpenFurryAF-Data",
+            "https://github.com/" + owner + "a/FurryKON",
+        )
         hw_markers = ("40" + "90", "30" + "60", "R" + "TX", "CU" + "DA", "NV" + "IDIA", "Open" + "CL")
         markers = (owner, "HA" + "NO", *hw_markers, "G" + ":\\", "192" + ".168.", "One" + "Drive")
         paths = [ROOT / "README.md", ROOT / "ROADMAP.md", Path(__file__), *PREVIEW.rglob("*")]
@@ -224,7 +227,8 @@ class DualExpeed6Tests(unittest.TestCase):
                     text = "\n".join(data.files)
             else:
                 text = path.read_text("utf8")
-            text = text.replace(upstream, "")
+            for url in public_urls:
+                text = text.replace(url, "")
             for marker in markers:
                 self.assertNotIn(marker.lower(), text.lower(), str(path))
             for label, pattern in audit_cleanroom.FORBIDDEN_TEXT_PATS:
