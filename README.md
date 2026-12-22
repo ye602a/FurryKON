@@ -148,7 +148,7 @@
 
 #### 中文界面 · 暗房红黑主题（Obsidian Dark · ZH）
 <p align="center">
-  <img src="docs/assets/studio_zh_obsidian.png" alt="FurryKON FPW Studio Chinese Obsidian Dark" width="100%" />
+  <img src="docs/assets/studio_zh_obsidian.png" alt="FurryKON × FPW Studio Chinese Obsidian Dark" width="100%" />
 </p>
 
 #### English UI · Obsidian Dark & Optical Paper Light（英文深色 / 浅色双主题实拍）
@@ -185,6 +185,8 @@ python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin
 # （其他 EXPEED 7 机型如仅容器头不同可附加 --allow-compatible-header；保留 build-z8 兼容别名）
 # 输出 pcnnp_754_fursuit_v3_3c.bin 与 PCNNP754_FURSUIT_V3_3C.BIN
 ```
+
+默认使用内建 V3.3C。可追加 `--weights <path.npz>` 挂载完整的洁净室 PCNNP 754 FP16 权重包，建议用 `--weights-sha256 <sha256>` 核对从独立可信渠道取得的文件摘要（64 位十六进制，忽略大小写）。来源与校验状态见 `assembled_manifest.json`。外部权重仅供离线组装，`build-z5ii` 不接受这两个参数。
 
 #### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与完整性校验
 ```bash
@@ -265,6 +267,9 @@ pip install -r requirements.txt
 
 # Tier 0 — Nikon Z8 C 3.11 offline Z8M1 assembly
 python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
+
+# Optional for build-model / build-z8 only: --weights <path.npz> --weights-sha256 <sha256>
+# Use a complete clean-room PCNNP 754 FP16 pack and an independently trusted digest. Default: bundled V3.3C.
 
 # Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full Golden .zplugin Build
 # Accepts either 128 MiB --p0 (via AnyZcam ZFlashCore dev_extract + ZFlashCli nor-pull) or standalone --eg stock_eg_c120.bin

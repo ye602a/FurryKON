@@ -14,10 +14,13 @@ from __future__ import annotations
 import argparse
 import base64
 from hashlib import sha256
+from io import BytesIO
 import json
+import re
 from pathlib import Path
 import struct
 import sys
+import zipfile
 import zlib
 
 import numpy as np
@@ -30,6 +33,9 @@ from .outputs import OutputBatch, basename
 from .container import Z8M1Metadata, pack_container, parse_container
 from .parser import parse_payload, repack_weights, unpack_weights
 
+BUILTIN_WEIGHTS_SHA256 = "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba"
+MAX_WEIGHTS_BYTES = 16 * 1024 * 1024
+WEIGHTS_FORMAT = "furrykon_cleanroom_pcnnp754_weights_v1"
 STOCK_754_SHA256 = "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44"
 # Immutable instruction-graph skeleton digest (mutable weight spans zeroed out; 5,681 cmds / 1,540,550 B)
 STOCK_754_IMMUTABLE_SKELETON_SHA256 = "fb4d6dce51cfb96b31ed2649854af1908157a8f76a8ff5466bbca7c88541e8c2"
@@ -175,7 +181,7 @@ def _extract(args, batch):
     )
 
     meta = {
-        "format": "furrykon_cleanroom_pcnnp754_weights_v1",
+        "format": WEIGHTS_FORMAT,
         "version": args.version,
         "slot": "754",
         "active_groups": len(parsed_stock.groups),
@@ -254,6 +260,81 @@ def assembly_inputs(args):
     return [args.stock_model, args.z5ii_p0_dump, args.z5ii_eg, args.stock_rank_table, args.weights, args.curves]
 
 
+def _load_weights(path: Path, pin: str | None, parsed_stock):
+    if pin is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", pin):
+        raise ValueError("--weights-sha256 requires exactly 64 hexadecimal digits")
+    # Decode the same snapshot we hashed, even if the file is replaced on disk.
+    if not path.is_file():
+        raise ValueError(f"weights path must be an existing regular file: {path}")
+    if path.stat().st_size > MAX_WEIGHTS_BYTES:
+        raise ValueError("weights archive exceeds 16 MiB")
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_WEIGHTS_BYTES + 1)
+    if len(raw) > MAX_WEIGHTS_BYTES:
+        raise ValueError("weights archive exceeds 16 MiB")
+    digest = _sha256_bytes(raw)
+    if pin is not None and digest != pin.lower():
+        raise ValueError(f"--weights-sha256 mismatch: got {digest}, expected {pin}")
+
+    try:
+        with zipfile.ZipFile(BytesIO(raw)) as archive:
+            names = archive.namelist()
+            if len(names) != len(set(names)):
+                raise ValueError("duplicate ZIP members in weights archive")
+            if sum(item.file_size for item in archive.infolist()) > MAX_WEIGHTS_BYTES:
+                raise ValueError("uncompressed weights archive exceeds 16 MiB")
+        meta, weights = _decode_weights(raw, parsed_stock)
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as exc:
+        raise ValueError(f"invalid ZIP weights archive: {exc}") from exc
+    return meta, weights, digest
+
+
+def _decode_weights(raw, parsed_stock):
+    with np.load(BytesIO(raw), allow_pickle=False) as data:
+        if "__meta_json__" not in data.files:
+            raise ValueError("weights archive missing __meta_json__")
+        try:
+            meta = json.loads(data["__meta_json__"].item())
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("invalid __meta_json__ in weights archive") from exc
+        if not isinstance(meta, dict):
+            raise ValueError("__meta_json__ must be a JSON object")
+        required = {
+            "format": WEIGHTS_FORMAT,
+            "slot": "754",
+            "active_groups": len(parsed_stock.groups),
+            "stock_template_sha256": STOCK_754_SHA256,
+        }
+        for field, expected in required.items():
+            value = meta.get(field)
+            if type(value) is not type(expected) or value != expected:
+                raise ValueError(f"invalid weights {field}: expected {expected!r}, got {value!r}")
+
+        if not isinstance(meta.get("version"), str) or not meta["version"].strip():
+            raise ValueError("weights version must be a nonempty string")
+        for field in ("expected_payload_sha256", "expected_pcnnp_sha256", "expected_z8m1_sha256"):
+            value = meta.get(field)
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+                raise ValueError(f"invalid weights {field}: expected 64 hexadecimal digits")
+            meta[field] = value.lower()
+        for field in ("expected_pcnnp_filename", "expected_z8m1_filename"):
+            name = meta.get(field)
+            if not isinstance(name, str) or not basename(name).lower().endswith(".bin"):
+                raise ValueError(f"invalid weights {field}: expected a .bin filename")
+        if meta["expected_pcnnp_filename"].casefold() == meta["expected_z8m1_filename"].casefold():
+            raise ValueError("weights output filenames must be distinct")
+
+        expected_keys = {f"{g.name}.{kind}" for g in parsed_stock.groups for kind in ("weights", "bias")}
+        keys = set(data.files) - {"__meta_json__"}
+        if keys != expected_keys:
+            raise ValueError(f"weights keys mismatch: missing={sorted(expected_keys - keys)}, "
+                             f"extra={sorted(keys - expected_keys)}")
+        if len(data.files) != len(keys) + 1:
+            raise ValueError("duplicate keys in weights archive")
+        weights = {key: data[key] for key in sorted(keys)}
+    return meta, weights
+
+
 def assemble(args, batch: OutputBatch):
     if sum(source is not None for source in (args.stock_model, args.z5ii_p0_dump, args.z5ii_eg)) != 1:
         raise ValueError("Provide exactly one stock model, P0 or EG input")
@@ -313,16 +394,22 @@ def assemble(args, batch: OutputBatch):
             raise ValueError(
                 "REFUSED: Incompatible PCNNP 754 instruction skeleton! "
                 f"got={skel_sha}, expected={STOCK_754_IMMUTABLE_SKELETON_SHA256}. "
-                "V3.3C weights can only be repacked onto an identical 5,681-command PCNNP 754 graph."
+                "These weights can only be repacked onto an identical 5,681-command PCNNP 754 graph."
             )
         print(f"[COMPAT] Matched identical 5,681-command PCNNP 754 skeleton ({skel_sha[:16]}...) with alternate container header.")
 
-    with np.load(args.weights, allow_pickle=False) as data:
-        meta = json.loads(str(data["__meta_json__"].item()))
-        if meta.get("stock_template_sha256") != STOCK_754_SHA256:
-            raise ValueError("weights archive targets an unexpected stock template SHA-256")
-        weights = {k: data[k] for k in data.files if k != "__meta_json__"}
-
+    pin = getattr(args, "weights_sha256", None)
+    meta, weights, digest = _load_weights(args.weights, pin, parsed_stock)
+    is_builtin = digest == BUILTIN_WEIGHTS_SHA256
+    report["weights"] = {
+        "path": args.weights.name,
+        "sha256": digest,
+        "version": meta["version"],
+        "format": meta["format"],
+        "active_groups": meta["active_groups"],
+        "sha256_pinned": pin is not None,
+        "is_builtin_release_weights": is_builtin,
+    }
     _check_fp16_clean(weights)
     new_payload = repack_weights(parsed_stock, weights)
     _check_immutable_unchanged(c_stock.payload, new_payload, parsed_stock)
@@ -338,14 +425,23 @@ def assemble(args, batch: OutputBatch):
     )
     pcnnp_sha = _sha256_bytes(pcnnp_bytes)
     z8m1_sha = _sha256_bytes(z8m1_bytes)
-    if exact_template_match:
-        if pcnnp_sha != meta["expected_pcnnp_sha256"]:
-            raise ValueError("assembled PCNNP SHA-256 mismatch")
-        if z8m1_sha != meta["expected_z8m1_sha256"]:
-            raise ValueError("assembled Z8M1 SHA-256 mismatch")
+    check_z8m1 = exact_template_match or c_stock.metadata.header_size == 176
+    if exact_template_match and pcnnp_sha != meta["expected_pcnnp_sha256"]:
+        raise ValueError("assembled PCNNP SHA-256 mismatch")
+    if check_z8m1 and z8m1_sha != meta["expected_z8m1_sha256"]:
+        raise ValueError("assembled Z8M1 SHA-256 mismatch")
+    report["pcnnp_sha256_checked"] = exact_template_match
+    report["z8m1_sha256_checked"] = check_z8m1
 
-    p_pcnnp = out_dir / basename(meta["expected_pcnnp_filename"])
-    p_z8m1 = out_dir / basename(meta["expected_z8m1_filename"])
+    p_pcnnp = out_dir / meta["expected_pcnnp_filename"]
+    p_z8m1 = out_dir / meta["expected_z8m1_filename"]
+    if not is_builtin:
+        for dest in (p_pcnnp, p_z8m1):
+            if dest.exists() or dest.is_symlink():
+                raise ValueError(
+                    f"Refusing to overwrite existing output {dest} from external weights metadata; "
+                    "use a fresh --out-dir."
+                )
     batch.stage(p_pcnnp).write_bytes(pcnnp_bytes)
     batch.stage(p_z8m1).write_bytes(z8m1_bytes)
     report["assembled"]["model_pcnnp"] = {
@@ -390,8 +486,9 @@ def assemble(args, batch: OutputBatch):
             print(f"[ASSEMBLE OK] {rp.name} ({len(rb):,} B, gates={spec['gates']}) sha256={spec['expected_sha256']}")
 
     manifest_out = out_dir / "assembled_manifest.json"
-    batch.stage(manifest_out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"[DONE] All SHA-256 integrity gates PASSED -> {manifest_out}")
+    batch.stage(manifest_out).write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    print(f"[DONE] SHA-256: payload passed, PCNNP {'passed' if exact_template_match else 'skipped'}, "
+          f"Z8M1 {'passed' if check_z8m1 else 'skipped'} -> {manifest_out}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -415,6 +512,7 @@ def main(argv: list[str] | None = None) -> None:
     sources.add_argument("--z5ii-eg", type=Path, help="Standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
     sources.add_argument("--stock-model", type=Path, help="Standalone stock pcnnp_754_airplane.bin (if not using --z5ii-p0-dump/--z5ii-eg)")
     p_as.add_argument("--weights", type=Path, required=True)
+    p_as.add_argument("--weights-sha256", help="Independently published SHA-256 of the .npz (64 hex digits)")
     p_as.add_argument("--stock-rank-table", type=Path, help="Standalone 48,068 B Z5II C 1.20 stock rank-table (only with --stock-model and --curves)")
     p_as.add_argument("--curves", type=Path)
     p_as.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 models whose container header differs if the 5,681-command immutable skeleton matches 100%")

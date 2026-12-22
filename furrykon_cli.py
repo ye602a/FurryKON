@@ -39,9 +39,10 @@ from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
 GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
 
-def _model_args(out_dir, *, stock=None, p0=None, eg=None, allow_compatible_header=False):
+def _model_args(out_dir, *, stock=None, p0=None, eg=None, allow_compatible_header=False,
+                weights=WEIGHTS_NPZ, weights_sha256=None):
     return argparse.Namespace(stock_model=stock, z5ii_p0_dump=p0, z5ii_eg=eg,
-                              weights=WEIGHTS_NPZ, curves=None if stock else CURVES_JSON,
+                              weights=weights, weights_sha256=weights_sha256, curves=None if stock else CURVES_JSON,
                               stock_rank_table=None, allow_compatible_header=allow_compatible_header,
                               out_dir=out_dir)
 
@@ -227,6 +228,8 @@ def cmd_build_model(args: argparse.Namespace) -> None:
         _model_args(
             out_dir,
             stock=args.stock_model.resolve(),
+            weights=getattr(args, "weights", WEIGHTS_NPZ),
+            weights_sha256=getattr(args, "weights_sha256", None),
             allow_compatible_header=bool(getattr(args, "allow_compatible_header", False)),
         )
     )
@@ -312,6 +315,8 @@ def main() -> None:
         help="Tier 0 (Cross-Camera EXPEED 7): Assemble PCNNP 754 & Z8M1 offline binaries from any compatible stock 754 template (zero ROM writes)",
     )
     p_mod.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
+    p_mod.add_argument("--weights", type=pathlib.Path, default=WEIGHTS_NPZ, help="Clean-room PCNNP 754 FP16 .npz (default: bundled V3.3C)")
+    p_mod.add_argument("--weights-sha256", help="Independently published SHA-256 of the .npz (64 hex digits)")
     p_mod.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 bodies whose 176 B header differs if the 5,681-command immutable skeleton matches 100%")
     p_mod.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/model"), help="Output directory")
     p_mod.set_defaults(func=cmd_build_model)
