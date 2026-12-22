@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.0.5 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.0.6 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。

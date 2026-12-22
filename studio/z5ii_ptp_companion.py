@@ -212,7 +212,23 @@ def parse_z5ii_lv_ex_header(hdr: bytes) -> dict:
     lv_w, lv_h = struct.unpack_from(">2H", hdr, 0x14)
     disp_cx, disp_cy = struct.unpack_from(">2H", hdr, 0x18)
     jpg_w, jpg_h = struct.unpack_from(">2H", hdr, 0x1C)
-    af_w, af_h, af_cx, af_cy = struct.unpack_from(">4H", hdr, 0x30)
+    count, selected_idx = hdr[0x2C], hdr[0x2D]
+    avail = min(len(hdr), hdr_len if hdr_len >= 0x38 else len(hdr))
+    max_slots = min(96, max(0, (avail - 0x30) // 8))
+    # Read slot zero even on older headers without a reported count.
+    slots = []
+    for k in range(max(1, min(count, max_slots))):
+        w, h, cx, cy = struct.unpack_from(">4H", hdr, 0x30 + 8 * k)
+        slots.append([cx, cy, w, h])
+    # Index the wire order before removing empty slots.
+    boxes = [box for box in slots if box[2] and box[3]]
+    selected = slots[selected_idx] if selected_idx < min(count, len(slots)) else None
+    selected_valid = bool(selected and selected[2] and selected[3])
+    primary = selected if selected_valid else (boxes[0] if boxes else [0, 0, 0, 0])
+    cx, cy, w, h = primary
+    center = None
+    if sensor_w and sensor_h and w and h:
+        center = [round(cx / sensor_w, 4), round(cy / sensor_h, 4)]
     return {
         "version": [ver_maj, ver_min],
         "header_bytes": hdr_len,
@@ -221,8 +237,14 @@ def parse_z5ii_lv_ex_header(hdr: bytes) -> dict:
         "lv_area_wh": [lv_w, lv_h],
         "disp_center_xy": [disp_cx, disp_cy],
         "jpeg_wh": [jpg_w, jpg_h],
-        "af_box_sensor_xywh": [af_cx, af_cy, af_w, af_h],
-        "af_center_norm": [round(af_cx / sensor_w, 4), round(af_cy / sensor_h, 4)] if sensor_w and sensor_h else None,
+        "af_box_sensor_xywh": primary,
+        "af_center_norm": center,
+        "af_slot0_sensor_xywh": slots[0],
+        "af_box_count": count,
+        "af_selected_idx": selected_idx,
+        "af_selected_idx_valid": selected_valid,
+        "af_boxes_sensor_xywh": boxes if count else [],
+        "lv_af_flags_29_2e": hdr[0x29:0x2F].hex(),
     }
 
 

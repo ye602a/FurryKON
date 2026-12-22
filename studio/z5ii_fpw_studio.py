@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image, ImageDraw
 
@@ -29,6 +29,7 @@ CAP_DIR = SCRIPTS_DIR / "captures"
 REC_DIR = SCRIPTS_DIR / "recordings"
 EXPORT_TRACE_DIR = pathlib.Path(os.environ.get("FURRYKON_EXPORT_DIR", str(SCRIPTS_DIR / "exports")))
 
+FOCUS_MODES = {0: "AF-S", 1: "AF-C", 5: "AF-A", 4: "MF"}
 JUMP_THRESHOLD_384_PX = 18.0  # >=18 px jump in 384x256 space (~283 px on 6048 sensor) flags L/R eye jump
 
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -52,6 +53,12 @@ def fmt_fnumber(raw_cent: int | None) -> str:
     return f"f/{raw_cent / 100.0:.1f}"
 
 
+def focus_mode_label(mode: int | None) -> str:
+    if mode is None:
+        return "unavailable"
+    return f"{mode} ({FOCUS_MODES[mode]})" if mode in FOCUS_MODES else f"unknown({mode})"
+
+
 class AfTraceRecorder:
     """High-FPS LiveView + 384x256 AF-box trajectory recorder for AF telemetry analysis and model evaluation."""
 
@@ -70,6 +77,7 @@ class AfTraceRecorder:
         self.locked_frames = 0
         self.drop_events = 0
         self.jump_events = 0
+        self._reset_diagnostics()
         self.large_box_frames = 0
         self.edge_frames = 0
         self.max_jump_384 = 0.0
@@ -80,6 +88,14 @@ class AfTraceRecorder:
         self._notable_events: list[dict] = []
         self.last_completed_dir: pathlib.Path | None = None
         self.last_summary: dict | None = None
+
+    def _reset_diagnostics(self) -> None:
+        self._last_jump_idx: int | None = None
+        self._prev_fixed_grid = False
+        self.jump_pairs_le_15f = 0
+        self.fixed_grid_jumps = 0
+        self.selected_idx_nonzero_frames = 0
+        self.focus_mode_counts: Counter[int | None] = Counter()
 
     def start(self, tag: str = "general") -> str:
         if self.active:
@@ -98,6 +114,7 @@ class AfTraceRecorder:
         self.locked_frames = 0
         self.drop_events = 0
         self.jump_events = 0
+        self._reset_diagnostics()
         self.large_box_frames = 0
         self.edge_frames = 0
         self.max_jump_384 = 0.0
@@ -167,6 +184,18 @@ class AfTraceRecorder:
             self.drop_events += 1
 
         idx = self.frame_idx
+        selected_idx = meta.get("af_selected_idx", 0)
+        if selected_idx > 0 and meta.get("af_selected_idx_valid"):
+            self.selected_idx_nonzero_frames += 1
+        fixed_grid = bw == 254 and bh == 286
+        if is_jump:
+            if self._last_jump_idx is not None and idx - self._last_jump_idx <= 15:
+                self.jump_pairs_le_15f += 1
+            self._last_jump_idx = idx
+            if self._prev_fixed_grid or fixed_grid:
+                self.fixed_grid_jumps += 1
+        self._prev_fixed_grid = fixed_grid
+        self.focus_mode_counts[tel.get("focus_mode")] += 1
         self.frame_idx += 1
         t_rel = round(time.monotonic() - self.t0, 4)
         rel_frame = f"frames/f_{idx:06d}.jpg"
@@ -189,6 +218,10 @@ class AfTraceRecorder:
             "has_box": has_box,
             "sensor_wh": [sw, sh],
             "af_box_sensor_xywh": [cx, cy, bw, bh],
+            "af_slot0_sensor_xywh": meta.get("af_slot0_sensor_xywh", [cx, cy, bw, bh]),
+            "af_box_count": meta.get("af_box_count", 0),
+            "af_selected_idx": selected_idx,
+            "lv_af_flags_29_2e": meta.get("lv_af_flags_29_2e", ""),
             "af_box_384_xywh": [x384, y384, w384, h384] if has_box else None,
             "dx_384": dx384,
             "dy_384": dy384,
@@ -199,6 +232,9 @@ class AfTraceRecorder:
             "is_edge_zone": is_edge,
             "telemetry": tel,
         }
+        boxes = meta.get("af_boxes_sensor_xywh", [])
+        if len(boxes) > 1:
+            rec["af_boxes_sensor_xywh"] = boxes
         if hdr_extra:
             rec["lv_hdr_0x38_0x100_hex"] = hdr_extra
 
@@ -312,6 +348,10 @@ class AfTraceRecorder:
             "drop_events": self.drop_events,
             "large_box_frames_ge25pct": self.large_box_frames,
             "edge_zone_frames_15pct": self.edge_frames,
+            "jump_pairs_le_15f": self.jump_pairs_le_15f,
+            "fixed_grid_jumps": self.fixed_grid_jumps,
+            "selected_idx_nonzero_frames": self.selected_idx_nonzero_frames,
+            "focus_mode_counts": {focus_mode_label(k): v for k, v in self.focus_mode_counts.items()},
             "notable_events": top_events,
             "preview_files": rendered_previews,
             "session_dir": str(sdir),
@@ -1015,7 +1055,7 @@ class StudioCameraManager:
                 val = int(arg["val"])
                 rc, _ = cam.write(0x943C, bytes([val & 0xFF]), 0xD061)
                 self._poll_telemetry(cam)
-                self.log(f"对焦模式 (0xD061) -> {val} | rc={rc:#06x}")
+                self.log(f"对焦模式 (0xD061) -> {focus_mode_label(val)} | rc={rc:#06x}")
 
             elif action == "af_move":
                 tx, ty = int(arg["x"]), int(arg["y"])

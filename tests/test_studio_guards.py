@@ -3,6 +3,7 @@ import base64
 from email.message import Message
 import io
 import json
+import struct
 import sys
 from types import SimpleNamespace
 import unittest
@@ -248,3 +249,186 @@ class RequestTests(unittest.TestCase):
             else:
                 request.send_error.assert_called_once_with(400)
                 manager.enqueue.assert_not_called()
+
+
+class LiveViewHeaderTests(unittest.TestCase):
+    @staticmethod
+    def header(boxes, selected=0, count=None, size=1024, declared=None):
+        hdr = bytearray(size)
+        struct.pack_into(">I", hdr, 8, size if declared is None else declared)
+        struct.pack_into(">2H", hdr, 0x10, 384, 256)
+        hdr[0x29:0x2F] = bytes([0xab, 2, 3, len(boxes) if count is None else count, selected, 0xef])
+        for i, (cx, cy, w, h) in enumerate(boxes):
+            struct.pack_into(">4H", hdr, 0x30 + i * 8, w, h, cx, cy)
+        return bytes(hdr)
+
+    def record(self, headers):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with patch.dict(sys.modules, {"PIL": Mock()}), patch.object(sys, "path", sys.path.copy()):
+            from studio import z5ii_fpw_studio as app
+        recorder = app.AfTraceRecorder()
+        with TemporaryDirectory() as tmp, patch.object(app, "REC_DIR", Path(tmp)):
+            recorder.start("boxes")
+            try:
+                for hdr in headers:
+                    recorder.record_frame(b"", hdr, ptp.parse_z5ii_lv_ex_header(hdr), {})
+            finally:
+                recorder.stop()
+            rows = (recorder.session_dir / "af_trace.jsonl").read_text("utf-8").splitlines()
+            summary = json.loads((recorder.session_dir / "session_summary.json").read_text("utf-8"))
+            return [json.loads(row) for row in rows], summary
+
+    def test_area_box_insertion_and_single_or_empty_outputs(self):
+        eye, side, area = [80, 100, 10, 10], [120, 100, 10, 10], [160, 100, 60, 10]
+        pair = self.header([eye, side])
+        inserted = self.header([area, eye, side], 1)
+        rows, summary = self.record([pair, inserted, pair])
+        self.assertEqual([r["af_box_384_xywh"][0] for r in rows], [80, 80, 80])
+        self.assertEqual([r["af_slot0_sensor_xywh"] for r in rows], [eye, area, eye])
+        self.assertEqual([r["af_boxes_sensor_xywh"] for r in rows],
+                         [[eye, side], [area, eye, side], [eye, side]])
+        self.assertEqual([r["af_box_count"] for r in rows], [2, 3, 2])
+        self.assertEqual([r["af_selected_idx"] for r in rows], [0, 1, 0])
+        self.assertEqual(rows[1]["lv_af_flags_29_2e"], "ab02030301ef")
+        self.assertEqual(ptp.parse_z5ii_lv_ex_header(inserted)["af_center_norm"], [0.2083, 0.3906])
+        self.assertFalse(any(r["is_jump"] for r in rows))
+        self.assertEqual(summary["jump_events"], 0)
+        self.assertEqual(summary["selected_idx_nonzero_frames"], 1)
+
+        rows, summary = self.record([self.header([side]), self.header([area]), self.header([])])
+        self.assertEqual([r["af_box_sensor_xywh"] for r in rows], [side, area, [0]*4])
+        self.assertEqual([r["af_box_count"] for r in rows], [1, 1, 0])
+        for row in rows:
+            self.assertEqual(row["af_selected_idx"], 0)
+            self.assertNotIn("af_boxes_sensor_xywh", row)
+        self.assertEqual(summary["jump_events"], 1)
+        self.assertEqual(summary["drop_events"], 1)
+        self.assertIsNone(ptp.parse_z5ii_lv_ex_header(self.header([]))["af_center_norm"])
+
+    def test_sparse_slots_fallback_and_selected_grid(self):
+        grid, eye, blank = [250, 100, 254, 286], [80, 100, 10, 10], [11, 12, 0, 20]
+        rows, summary = self.record([
+            self.header([blank, eye, grid], 2), self.header([eye, blank], 1),
+            self.header([blank, eye], 9), self.header([eye], count=0),
+            self.header([blank, [13, 14, 20, 0]], 1),
+        ])
+        self.assertEqual([r["af_box_sensor_xywh"] for r in rows], [grid, eye, eye, eye, [0]*4])
+        self.assertEqual(rows[0]["af_boxes_sensor_xywh"], [eye, grid])
+        self.assertEqual(rows[0]["af_slot0_sensor_xywh"], blank)
+        self.assertEqual(summary["selected_idx_nonzero_frames"], 1)
+        self.assertEqual(summary["fixed_grid_jumps"], 1)
+        self.assertEqual(summary["jump_events"], 1)
+        self.assertIsNone(ptp.parse_z5ii_lv_ex_header(self.header([blank], count=0))["af_center_norm"])
+        no_sensor = bytearray(self.header([eye]))
+        no_sensor[0x10:0x12] = bytes(2)
+        self.assertIsNone(ptp.parse_z5ii_lv_ex_header(no_sensor)["af_center_norm"])
+
+    def test_header_and_slot_bounds(self):
+        parse = ptp.parse_z5ii_lv_ex_header
+        for size in range(0x38):
+            self.assertEqual(parse(bytes(size)), {"header_bytes": size})
+        boxes = [[i, 100, 10, 10] for i in range(97)]
+        for declared, actual, expected in ((0x3f, 1024, 1), (0xffffffff, 0x47, 2),
+                                           (0x37, 0x48, 3), (1024, 1024, 96)):
+            with self.subTest(declared=declared, actual=actual):
+                hdr = self.header(boxes, expected, count=255, declared=declared)[:actual]
+                meta = parse(hdr)
+                self.assertEqual(meta["af_box_count"], 255)
+                self.assertEqual(meta["af_boxes_sensor_xywh"], boxes[:expected])
+                self.assertEqual(meta["af_box_sensor_xywh"], boxes[0])
+        self.assertEqual(parse(self.header(boxes, 95))["af_box_sensor_xywh"], boxes[95])
+
+
+class FocusModeTests(unittest.TestCase):
+    def setUp(self):
+        with patch.dict(sys.modules, {"PIL": Mock()}), patch.object(sys, "path", sys.path.copy()):
+            from studio import z5ii_fpw_studio
+        self.app = z5ii_fpw_studio
+
+    def test_focus_mode_write_readback_and_log(self):
+        manager = self.app.StudioCameraManager(start_thread=False)
+        manager.log = Mock()
+        for mode, label in [(0, "0 (AF-S)"), (1, "1 (AF-C)"), (5, "5 (AF-A)"),
+                            (4, "4 (MF)"), (9, "unknown(9)")]:
+            with self.subTest(mode=mode):
+                cam = Mock()
+                cam.write.return_value = (0x2001, None)
+                cam.read.side_effect = lambda op, pid: (0x2001, None, bytes([mode]) if pid == 0xD061 else b"")
+                manager._handle_cmd(cam, "set_focus_mode", {"val": mode})
+                cam.write.assert_called_once_with(0x943C, bytes([mode]), 0xD061)
+                cam.read.assert_any_call(0x943B, 0xD061)
+                self.assertEqual(manager.focus_mode, mode)
+                self.assertIn(label, manager.log.call_args.args[0])
+
+    def test_focus_mode_buttons_and_script(self):
+        import re
+        import shutil
+        import subprocess
+
+        html = self.app.HTML_PATH.read_text("utf-8")
+        segment = html.split('id="fmode-seg">', 1)[1].split("</div>", 1)[0]
+        buttons = re.findall(r'data-fmode="(\d+)">([^<]+)</button>', segment)
+        self.assertEqual(buttons, [("0", "AF-S"), ("1", "AF-C"), ("5", "AF-A"), ("4", "MF")])
+        if shutil.which("node"):
+            scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+            self.assertTrue(scripts)
+            for script in scripts:
+                subprocess.run(["node", "--check"], input=script, encoding="utf-8", check=True)
+            sync = re.search(r"function syncButtons\(\).*?\n}", html, re.S).group()
+            harness = """
+const buttons = [0, 1, 5, 4].map(mode => ({
+  dataset: {fmode: String(mode)},
+  classList: {toggle(name, on) {this.active = on;}}
+}));
+const document = {querySelectorAll: s => s === "#fmode-seg .seg-btn" ? buttons : []};
+const subjTab = "photo", lastState = {};
+let lastAutoExpandedAfm;
+for (const mode of [0, 1, 5, 4, 9, null]) {
+  lastState.focus_mode = mode;
+  syncButtons();
+  for (const b of buttons) {
+    if (b.classList.active !== (Number(b.dataset.fmode) === mode)) throw Error(String(mode));
+  }
+}
+"""
+            subprocess.run(["node"], input=sync + harness, encoding="utf-8", check=True)
+
+    def test_recorded_jump_diagnostics_and_original_metrics(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        app = self.app
+        recorder = app.AfTraceRecorder()
+        with TemporaryDirectory() as tmp, patch.object(app, "REC_DIR", Path(tmp)):
+            recorder.start("sample")
+            recorder.t0 = app.time.monotonic() - 60
+            x = 1500
+            for i in range(36):
+                if i in (1, 2, 17, 33, 34):
+                    x = 4500 if x == 1500 else 1500
+                size = (254, 286) if i in (1, 2, 16) else (254, 285)
+                box = [x, 2000, *size] if i != 35 else [0, 0, 0, 0]
+                mode = [0, 1, 5, 4, 9, None][i % 6]
+                recorder.record_frame(b"", b"", {"af_box_sensor_xywh": box}, {"focus_mode": mode})
+            recorder.stop()
+            summary = json.loads((recorder.session_dir / "session_summary.json").read_text("utf-8"))
+            self.assertEqual(summary["jump_pairs_le_15f"], 3)
+            self.assertEqual(summary["fixed_grid_jumps"], 3)
+            self.assertEqual(summary["focus_mode_counts"], {
+                "0 (AF-S)": 6, "1 (AF-C)": 6, "5 (AF-A)": 6, "4 (MF)": 6,
+                "unknown(9)": 6, "unavailable": 6,
+            })
+            for key, expected in {
+                "total_frames": 36, "locked_frames": 35, "lock_rate_pct": 97.2,
+                "jump_events": 5, "jump_rate_per_min": round(300 / summary["duration_s"], 1),
+                "drop_events": 1, "jump_threshold_384_px": 18, "max_jump_384_px": 190.47,
+                "large_box_frames_ge25pct": 0, "edge_zone_frames_15pct": 0,
+            }.items():
+                self.assertEqual(summary[key], expected, key)
+            recorder.start("empty")
+            empty = recorder.stop()
+            self.assertEqual(empty["jump_pairs_le_15f"], 0)
+            self.assertEqual(empty["fixed_grid_jumps"], 0)
+            self.assertEqual(empty["focus_mode_counts"], {})

@@ -8,6 +8,7 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
 ## Features
 - **Zero-Click Auto-Connect & In-UI Camera Switcher**: Automatically detects USB-C plug-in / camera wake, retries `StartLiveView` gracefully while the body initializes, and offers a 1-click camera selector directly inside the topbar & standby overlay whenever multiple Nikon bodies are attached (never blindly opens the first body).
 - **Zero-Scroll 2-Tab Optical Workspace (FPW UIKIT)**: Keeps the live RGB/Luma histogram pinned on top while separating **Shoot & AF** (subject detection, core AF modes + expandable extended area modes) from **Trace & Debug** (AF trajectory recorder, still sampler, and PTP log) so common controls stay above the fold without scrolling.
+- **Photo focus mode** (Z5II C 1.20, `0xD061`) — `0=AF-S / 1=AF-C / 5=AF-A / 4=MF`. Unknown values leave all four buttons unselected.
 - **High-FPS LiveView + Click-to-Focus**: Direct `0x9428` LiveViewEx streaming with sensor-space coordinate mapping (`0x9205` + `0x90C1`) and monotonic epoch-gated stream attachment.
 - **AF Telemetry Trajectory Recorder**: Records `640×424` LiveView frames + `384×256` normalized AF box coordinates (`af_trace.jsonl`), automatically counts lock rate / drops / `>=18 px` L/R eye jumps, draws jump trails, and exports clean evaluation bundles to `studio/exports/` (or `$FURRYKON_EXPORT_DIR`).
 
@@ -38,7 +39,13 @@ No HDMI capture card or firmware modification is required:
 2. **Record Structured AF Telemetry**: Pick your subject detection & AF-Area mode, enter a descriptive session tag (e.g., `pan_edge`, `wide_24mm`, `kiger_test`), and click **Record**. Studio saves:
    - `frames/`: Continuous `640×424` real-camera LiveView frames (real in-camera image domain);
    - `af_trace.jsonl`: Per-frame timestamps, normalized `384×256` AF box coordinates, sensor box geometry, lock/drop status, and `>=18 px` jump flags;
+     - For `0x9428`, Studio reads the box count at `+0x2C` and the zero-based index at `+0x2D` before filtering empty slots. This keeps an area box inserted ahead of the selected box from causing false jumps. An invalid index or empty selection falls back to the first valid box. A zero count still permits a legacy box at `+0x30`.
+     - Each row retains `af_slot0_sensor_xywh`, `af_box_count`, `af_selected_idx` and the six raw bytes `lv_af_flags_29_2e` in hex. Rows with multiple valid boxes include `af_boxes_sensor_xywh` in wire order.
    - `session_summary.json` & `preview_events/`: Automated lock-rate/drop-rate/jump-rate metrics plus up to 10 annotated jump/drop preview frames with trail vectors.
+     - `jump_pairs_le_15f` counts consecutive jump pairs up to 15 frames apart. Three closely spaced jumps count as two pairs.
+     - `selected_idx_nonzero_frames` counts frames in which a valid nonzero index selected a box beyond slot zero. Fallbacks are excluded.
+     - `fixed_grid_jumps` counts each jump once if either sensor box measures exactly 254×286 pixels. Both diagnostics leave the original jump total unchanged.
+     - `focus_mode_counts` groups frames by the latest reported mode, such as `5 (AF-A)`, `unknown(9)` or `unavailable` for missing telemetry.
 3. **Export Bundle or Capture Visual Debug Video**:
    - Click **Export** to write a compact shareable/diagnostic bundle (`session_summary.json`, `af_trace.jsonl`, `preview_events/`, and up to 80 evenly-spaced raw frames) into `studio/exports/` (or `$FURRYKON_EXPORT_DIR`) for failure diagnosis or real-camera domain evaluation;
    - To produce an MP4 visual debugging video with overlaid AF boxes and telemetry HUD, simply screen-record the `FurryKON × FPW Studio` window (e.g., Windows `Win+G` or OBS) during live testing, or stitch `frames/` with `af_trace.jsonl` offline.
