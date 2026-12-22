@@ -384,7 +384,7 @@ class AfTraceRecorder:
 class StudioCameraManager:
     """Single-owner background thread for Nikon WPD PTP session (Z5II / Z8 / Z9 / Zf / Z6III / etc.) + MJPEG frame buffer."""
 
-    def __init__(self, device_filter: str | None = None) -> None:
+    def __init__(self, device_filter: str | None = None, *, start_thread: bool = True) -> None:
         self.device_filter = device_filter
         self.lock = threading.Lock()
         self.frame_cond = threading.Condition(self.lock)
@@ -392,10 +392,18 @@ class StudioCameraManager:
         self.stop_evt = threading.Event()
 
         self.connected = False
+        self.connecting = False
+        self.auto_connect = True
         self.device_name = ""
         self.usb_pid = ""
+        self.device_id = ""
         self.last_error = ""
+        self.available_devices: list[dict] = []
+        self.multi_device_prompt = False
         self.lv_active = False
+        self.lv_wanted = True
+        self.has_frame = False
+        self.stream_epoch = 0
         self.recording = False
         self.auto_sample = False
         self.sample_count = 0
@@ -420,9 +428,15 @@ class StudioCameraManager:
         self.af_trail: deque = deque(maxlen=28)
         self.live_box_384: list[float] | None = None
         self._last_live_384: tuple[float, float] | None = None
+        self._last_scan_sig: tuple | None = None
+        self._last_scan_err: str = ""
+        self._last_probe_ts: float = 0.0
+        self._last_lv_retry_ts: float = 0.0
 
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
+        self.thread: threading.Thread | None = None
+        if start_thread:
+            self.thread = threading.Thread(target=self._run, daemon=True)
+            self.thread.start()
 
     def log(self, msg: str) -> None:
         line = f"[{time.strftime('%H:%M:%S')}] {msg}"
@@ -512,10 +526,19 @@ class StudioCameraManager:
         with self.lock:
             st = {
                 "connected": self.connected,
+                "connecting": self.connecting,
+                "auto_connect": self.auto_connect,
                 "device_name": self.device_name,
                 "usb_pid": self.usb_pid,
+                "device_id": self.device_id,
+                "device_filter": self.device_filter or "",
+                "available_devices": [dict(d) for d in self.available_devices],
+                "multi_device_prompt": self.multi_device_prompt,
                 "last_error": self.last_error,
                 "lv_active": self.lv_active,
+                "lv_wanted": self.lv_wanted,
+                "has_frame": self.has_frame,
+                "stream_epoch": self.stream_epoch,
                 "recording": self.recording,
                 "auto_sample": self.auto_sample,
                 "sample_count": self.sample_count,
@@ -524,7 +547,7 @@ class StudioCameraManager:
                 "af_trail": list(self.af_trail),
                 "live_box_384": self.live_box_384,
                 "af_trace": self.trace_rec.status_dict(),
-                "logs": list(self.logs[-30:]),
+                "logs": list(self.logs[-40:]),
             }
             st.update(self._snapshot_telemetry_unlocked())
             return st
@@ -534,10 +557,27 @@ class StudioCameraManager:
             fn = self._save_snapshot(silent=False)
             return {"ok": True, "toast": f"已保存 {fn}" if fn else "暂无画面"}
         if action == "set_auto_sample":
+            raw_en = payload.get("enabled")
+            if not isinstance(raw_en, bool):
+                return {"ok": False, "toast": "无效开关参数"}
             with self.lock:
-                self.auto_sample = bool(payload.get("enabled"))
+                self.auto_sample = raw_en
             self.log(f"0.5s 连续采样 -> {'开启' if self.auto_sample else '关闭'}")
             return {"ok": True, "toast": "连续采样已开启" if self.auto_sample else "连续采样已停止"}
+        if action == "set_auto_connect":
+            raw_en = payload.get("enabled")
+            if not isinstance(raw_en, bool):
+                return {"ok": False, "toast": "无效开关参数"}
+            with self.lock:
+                self.auto_connect = raw_en
+            self.log(f"自动重连 -> {'开启' if raw_en else '关闭'}")
+            if raw_en:
+                self.cmd_q.put(("refresh_devices", {"quiet": True}))
+            return {"ok": True, "toast": "已开启自动连接" if raw_en else "已暂停自动连接"}
+        if action == "clear_logs":
+            with self.lock:
+                self.logs.clear()
+            return {"ok": True, "toast": "日志已清空"}
         if action == "toggle_af_trace":
             with self.lock:
                 if not self.trace_rec.active:
@@ -571,62 +611,245 @@ class StudioCameraManager:
             CAP_DIR.mkdir(parents=True, exist_ok=True)
             os.startfile(str(CAP_DIR))  # type: ignore[attr-defined]
             return {"ok": True, "toast": "已打开采样目录"}
+        if action == "select_device":
+            dev = payload.get("device", "")
+            if not isinstance(dev, str) or len(dev) > 128:
+                return {"ok": False, "toast": "无效设备参数"}
+            self.cmd_q.put((action, {"device": dev.strip()}))
+            return {"ok": True, "toast": f"正在连接 {dev.strip()}" if dev.strip() else "正在自动连接相机"}
         self.cmd_q.put((action, payload))
         return {"ok": True}
 
-    def _connect_and_start_lv(self) -> Z5iiPtpClient | None:
+    @staticmethod
+    def _normalize_devices(raw_devices: list[dict]) -> list[dict]:
+        pids = [str(d.get("usb_pid") or "").strip() for d in raw_devices]
+        pid_counts: dict[str, int] = {}
+        for p in pids:
+            if p:
+                pid_counts[p.lower()] = pid_counts.get(p.lower(), 0) + 1
+        out: list[dict] = []
+        for idx, d in enumerate(raw_devices):
+            name = str(d.get("friendly_name") or d.get("name") or f"Nikon Camera #{idx + 1}").strip()
+            pid = str(d.get("usb_pid") or "").strip()
+            did = str(d.get("device_id") or "").strip()
+            # Prefer unique USB PID, else unique device_id, else friendly_name
+            if pid and pid_counts.get(pid.lower(), 0) == 1:
+                sel = pid
+            elif did:
+                sel = did
+            else:
+                sel = name
+            out.append({
+                "friendly_name": name,
+                "usb_pid": pid,
+                "device_id": did,
+                "select_key": sel,
+            })
+        return out
+
+    def _scan_devices(self, quiet: bool = False) -> tuple[list[dict], bool]:
+        """Return (normalized_devices, scan_succeeded)."""
         try:
-            flt_msg = f" (--device {self.device_filter})" if self.device_filter else ""
+            raw = Z5iiPtpClient.list_devices()
+            devices = self._normalize_devices(raw)
+            sig = tuple((d["friendly_name"], d["usb_pid"], d["device_id"]) for d in devices)
+            with self.lock:
+                self.available_devices = devices
+                if not self.connected and not devices:
+                    self.multi_device_prompt = False
+            if not quiet or sig != self._last_scan_sig:
+                self._last_scan_sig = sig
+                self._last_scan_err = ""
+                if devices:
+                    summary = ", ".join(
+                        f"{d['friendly_name']} ({d['usb_pid']})" if d["usb_pid"] else d["friendly_name"]
+                        for d in devices
+                    )
+                    self.log(f"检测到 {len(devices)} 台 Nikon 相机: {summary}")
+                elif not quiet:
+                    self.log("未检测到已唤醒的 Nikon 相机 (VID_04B0)")
+            return devices, True
+        except Exception as exc:
+            err = str(exc)
+            if not quiet or err != self._last_scan_err:
+                self._last_scan_err = err
+                self.log(f"设备枚举提示: {err}")
+            return [], False
+
+    def _choose_connect_target(self, devices: list[dict], scan_ok: bool) -> tuple[str | None, bool]:
+        """Pick connection filter safely: auto-connect on 1 camera, prompt on >=2 cameras unless filtered."""
+        flt = (self.device_filter or "").strip()
+        if flt:
+            if scan_ok and devices:
+                needle = flt.lower()
+                matches = [
+                    d for d in devices
+                    if needle in d["friendly_name"].lower()
+                    or (d["usb_pid"] and needle in d["usb_pid"].lower())
+                    or (d["device_id"] and needle in d["device_id"].lower())
+                    or needle == d["select_key"].lower()
+                ]
+                if len(matches) == 1:
+                    with self.lock:
+                        self.multi_device_prompt = False
+                    return matches[0]["select_key"], True
+                if len(matches) == 0:
+                    with self.lock:
+                        self.multi_device_prompt = len(devices) >= 2
+                        self.last_error = f"未找到匹配「{flt}」的相机"
+                    return None, False
+                with self.lock:
+                    self.multi_device_prompt = True
+                    self.last_error = f"多台相机匹配「{flt}」，请在界面中直接点选"
+                return None, False
+            if scan_ok and not devices:
+                with self.lock:
+                    self.multi_device_prompt = False
+                    self.last_error = "等待相机开机或轻按半快门唤醒（USB-C 已接入后将自动连接）"
+                return None, False
+            # list_devices failed (e.g. older test mock); allow direct attempt with explicit filter
+            return flt, True
+
+        if not scan_ok:
+            return None, True  # Fallback to direct Z5iiPtpClient() attempt
+        if len(devices) == 0:
+            with self.lock:
+                self.multi_device_prompt = False
+                self.last_error = "等待相机开机或轻按半快门唤醒（USB-C 已接入后将自动连接）"
+            return None, False
+        if len(devices) == 1:
+            with self.lock:
+                self.multi_device_prompt = False
+            return devices[0]["select_key"], True
+
+        # Multi-camera safety (U10): never blindly open the first body; prompt 1-click choice in UI
+        with self.lock:
+            self.multi_device_prompt = True
+            self.last_error = f"同时检测到 {len(devices)} 台 Nikon 相机，请点击下方对应机身一键连接"
+        return None, False
+
+    def _start_liveview_with_retry(self, cam: Z5iiPtpClient, attempts: int = 6) -> int:
+        try:
+            cam.device_ready(1.5)
+        except Exception:
+            pass
+        rc = 0
+        for attempt in range(attempts):
+            if self.stop_evt.is_set():
+                break
+            rc = cam.start_liveview()
+            if rc == 0x2001:
+                return rc
+            time.sleep(0.25 + 0.08 * attempt)
+        return rc
+
+    def _connect_and_start_lv(self, target_filter: str | None = None) -> Z5iiPtpClient | None:
+        eff_filter = target_filter if target_filter is not None else self.device_filter
+        cam: Z5iiPtpClient | None = None
+        with self.lock:
+            self.connecting = True
+        try:
+            flt_msg = f" ({eff_filter})" if eff_filter else ""
             self.log(f"正在连接 Nikon 相机 (Windows WPD){flt_msg}...")
-            cam = Z5iiPtpClient(device_filter=self.device_filter)
+            cam = Z5iiPtpClient(device_filter=eff_filter or None)
             with self.lock:
                 self.connected = True
+                self.connecting = False
+                self.multi_device_prompt = False
                 self.device_name = cam.hello.get("friendly_name") or "Nikon Camera"
                 self.usb_pid = cam.hello.get("usb_pid", "")
+                self.device_id = cam.hello.get("device_id", "")
                 self.last_error = ""
+                self.has_frame = False
             pid_tag = f" (04B0:{self.usb_pid})" if self.usb_pid else ""
             self.log(f"已连接 {self.device_name}{pid_tag}")
             self._poll_telemetry(cam)
             rc = 0
-            for attempt in range(3):
-                rc = cam.start_liveview()
-                if rc == 0x2001:
-                    break
-                time.sleep(0.35)
+            if self.lv_wanted:
+                rc = self._start_liveview_with_retry(cam, attempts=6)
             with self.lock:
                 self.lv_active = (rc == 0x2001)
+                self._last_lv_retry_ts = time.monotonic()
             self.log(f"StartLiveView (0x9201) -> {rc:#06x}")
             return cam
         except Exception as exc:
+            if cam is not None:
+                self._close_cam(cam)
             with self.lock:
                 self.connected = False
+                self.connecting = False
                 self.lv_active = False
+                self.has_frame = False
                 self.last_error = str(exc)
             self.log(f"等待连接: {exc}")
             return None
 
     def _close_cam(self, cam: Z5iiPtpClient | None) -> None:
-        if cam is None:
-            return
-        try:
-            if self.recording:
-                cam.nodata(0x920B)
-            if self.lv_active:
-                cam.stop_liveview()
-        except Exception:
-            pass
-        cam.close()
-        with self.lock:
+        stopped_trace = False
+        trace_err: str | None = None
+        if self.trace_rec.active:
+            try:
+                self.trace_rec.stop()
+                stopped_trace = True
+            except Exception as exc:
+                self.trace_rec.active = False
+                trace_err = str(exc)
+        if cam is not None:
+            try:
+                if self.recording:
+                    cam.nodata(0x920B)
+                if self.lv_active:
+                    cam.stop_liveview()
+            except Exception:
+                pass
+            try:
+                cam.close()
+            except Exception:
+                pass
+        with self.frame_cond:
             self.connected = False
+            self.connecting = False
             self.lv_active = False
+            self.has_frame = False
             self.recording = False
+            self.fps = 0.0
+            self.device_name = ""
+            self.usb_pid = ""
+            self.device_id = ""
+            self.last_jpg = b""
+            self.lv_meta = {}
+            self.af_trail.clear()
+            self.live_box_384 = None
+            self._last_live_384 = None
+            self.battery = None
+            self.fnumber = None
+            self.shutter = None
+            self.iso = None
+            self.photo_subject = None
+            self.video_subject = None
+            self.af_area_mode = None
+            self.focus_mode = None
+            self.frame_cond.notify_all()
+        if trace_err:
+            self.log(f"结束 AF 轨迹保存失败（已安全释放相机连接）: {trace_err}")
+        elif stopped_trace:
+            self.log("断开/切换相机前已自动结束并保存当前 AF 轨迹录制")
+
+    def _attempt_auto_connect(self, *, quiet: bool) -> Z5iiPtpClient | None:
+        self._last_probe_ts = time.monotonic()
+        devices, scan_ok = self._scan_devices(quiet=quiet)
+        target, should_connect = self._choose_connect_target(devices, scan_ok)
+        if not should_connect:
+            return None
+        return self._connect_and_start_lv(target_filter=target)
 
     def _run(self) -> None:
-        cam = self._connect_and_start_lv()
+        cam = self._attempt_auto_connect(quiet=False)
         last_tel = time.monotonic()
         fps_t0 = time.monotonic()
         fps_cnt = 0
         fail_streak = 0
+        tel_fail_streak = 0
 
         try:
             while not self.stop_evt.is_set():
@@ -638,14 +861,59 @@ class StudioCameraManager:
                         break
                     if action == "reconnect":
                         self._close_cam(cam)
-                        cam = self._connect_and_start_lv()
+                        with self.lock:
+                            self.lv_wanted = True
+                            self.multi_device_prompt = False
+                        cam = self._attempt_auto_connect(quiet=False)
                         fail_streak = 0
+                    elif action == "select_device":
+                        dev = str(arg.get("device") or "").strip()
+                        self._close_cam(cam)
+                        with self.lock:
+                            self.device_filter = dev or None
+                            self.auto_connect = True
+                            self.lv_wanted = True
+                            self.multi_device_prompt = False
+                        cam = self._attempt_auto_connect(quiet=False)
+                        fail_streak = 0
+                    elif action == "refresh_devices":
+                        quiet = bool(arg.get("quiet"))
+                        devices, scan_ok = self._scan_devices(quiet=quiet)
+                        if cam is None and self.auto_connect:
+                            target, should_connect = self._choose_connect_target(devices, scan_ok)
+                            if should_connect:
+                                cam = self._connect_and_start_lv(target_filter=target)
+                                fail_streak = 0
                     elif cam is not None:
                         self._handle_cmd(cam, action, arg)
 
                 if cam is None:
-                    time.sleep(0.25)
+                    now = time.monotonic()
+                    if self.auto_connect and (now - self._last_probe_ts >= 1.8):
+                        cam = self._attempt_auto_connect(quiet=True)
+                        fail_streak = 0
+                    else:
+                        time.sleep(0.15)
                     continue
+
+                if not self.lv_active and self.lv_wanted:
+                    now = time.monotonic()
+                    if now - self._last_lv_retry_ts >= 2.0:
+                        self._last_lv_retry_ts = now
+                        try:
+                            rc = self._start_liveview_with_retry(cam, attempts=2)
+                        except Exception as exc:
+                            self.log(f"LiveView 自动恢复异常，准备重连: {exc}")
+                            with self.lock:
+                                self.last_error = str(exc)
+                            self._close_cam(cam)
+                            cam = None
+                            continue
+                        if rc == 0x2001:
+                            with self.lock:
+                                self.lv_active = True
+                                self.has_frame = False
+                            self.log("LiveView 已自动恢复 (0x9201 -> 0x2001)")
 
                 if self.lv_active:
                     try:
@@ -661,9 +929,13 @@ class StudioCameraManager:
                                 fps_t0 = now
                             meta = parse_z5ii_lv_ex_header(hdr)
                             with self.frame_cond:
+                                first_frame = not self.has_frame
                                 self.last_jpg = jpg
                                 self.lv_meta = meta
                                 self.frame_seq += 1
+                                self.has_frame = True
+                                if first_frame:
+                                    self.stream_epoch += 1
                                 tel_snap = self._snapshot_telemetry_unlocked()
                                 sw, sh = meta.get("sensor_wh", [6048, 4032])
                                 cx, cy, bw, bh = meta.get("af_box_sensor_xywh", [0, 0, 0, 0])
@@ -706,8 +978,18 @@ class StudioCameraManager:
                 if cam is not None and (time.monotonic() - last_tel >= 1.0):
                     try:
                         self._poll_telemetry(cam)
-                    except Exception:
-                        pass
+                        tel_fail_streak = 0
+                    except Exception as exc:
+                        tel_fail_streak += 1
+                        if not self.lv_active or tel_fail_streak >= 2:
+                            self.log(f"相机遥测连接中断，准备重连: {exc}")
+                            with self.lock:
+                                self.last_error = str(exc)
+                            self._close_cam(cam)
+                            cam = None
+                            tel_fail_streak = 0
+                            last_tel = time.monotonic()
+                            continue
                     last_tel = time.monotonic()
 
                 time.sleep(0.008)
@@ -777,14 +1059,24 @@ class StudioCameraManager:
 
             elif action == "toggle_lv":
                 if not self.lv_active:
-                    rc = cam.start_liveview()
+                    with self.lock:
+                        self.lv_wanted = True
+                    rc = self._start_liveview_with_retry(cam, attempts=4)
                     with self.lock:
                         self.lv_active = (rc == 0x2001)
+                        if self.lv_active:
+                            self.has_frame = False
+                        self._last_lv_retry_ts = time.monotonic()
                     self.log(f"启动 LiveView -> {rc:#06x}")
                 else:
                     rc = cam.stop_liveview()
-                    with self.lock:
+                    with self.frame_cond:
+                        self.lv_wanted = False
                         self.lv_active = False
+                        self.has_frame = False
+                        self.last_jpg = b""
+                        self.fps = 0.0
+                        self.frame_cond.notify_all()
                     self.log(f"停止 LiveView -> {rc:#06x}")
         except Exception as exc:
             self.log(f"指令 {action} 异常: {exc}")
@@ -795,7 +1087,8 @@ class StudioCameraManager:
         self.stop_evt.set()
         with self.frame_cond:
             self.frame_cond.notify_all()
-        self.thread.join(timeout=3.0)
+        if self.thread is not None:
+            self.thread.join(timeout=3.0)
 
 
 def make_handler(mgr: StudioCameraManager, shutdown_cb):
@@ -861,17 +1154,29 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 last_seq = -1
+                with mgr.lock:
+                    pinned_epoch = mgr.stream_epoch
                 try:
                     while not mgr.stop_evt.is_set():
                         with mgr.frame_cond:
                             mgr.frame_cond.wait_for(
-                                lambda: (mgr.last_jpg and mgr.frame_seq != last_seq) or mgr.stop_evt.is_set(),
+                                lambda: (
+                                    mgr.stop_evt.is_set()
+                                    or not mgr.connected
+                                    or not mgr.lv_active
+                                    or (pinned_epoch and mgr.stream_epoch != pinned_epoch)
+                                    or (mgr.last_jpg and mgr.frame_seq != last_seq)
+                                ),
                                 timeout=1.0,
                             )
-                            if mgr.stop_evt.is_set():
+                            if mgr.stop_evt.is_set() or not mgr.connected or not mgr.lv_active:
+                                break
+                            if pinned_epoch and mgr.stream_epoch != pinned_epoch:
                                 break
                             if mgr.frame_seq == last_seq or not mgr.last_jpg:
                                 continue
+                            if not pinned_epoch:
+                                pinned_epoch = mgr.stream_epoch
                             last_seq = mgr.frame_seq
                             jpg = mgr.last_jpg
                         part = (
@@ -920,7 +1225,8 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
                 return
             act = req.pop("action", None)
             if not isinstance(act, str) or act not in {
-                "reconnect", "save_snapshot", "set_auto_sample", "toggle_af_trace",
+                "reconnect", "select_device", "refresh_devices", "set_auto_connect", "clear_logs",
+                "save_snapshot", "set_auto_sample", "toggle_af_trace",
                 "export_af_trace", "open_af_recordings", "open_captures", "set_subject",
                 "set_af_area_mode", "set_focus_mode", "af_move", "af_drive", "cancel_af",
                 "capture_card", "toggle_rec", "toggle_lv",
@@ -966,7 +1272,7 @@ def main() -> None:
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(mgr, stop_all))
     srv_box.append(srv)
     url = f"http://127.0.0.1:{srv.server_port}/" + ("?demo=1" if args.demo else "")
-    print(f"FurryKON x FPW Studio running at {url}", flush=True)
+    print(f"FurryKON × FPW Studio running at {url}", flush=True)
 
     # Prefer true native Windows WebView2 window via pywebview (single-process, zero browser-shell races)
     use_native = (not args.no_browser) and (not args.browser)

@@ -6,9 +6,9 @@
 A standalone native Windows WebView2 desktop workstation that talks directly to USB-C connected Nikon Z cameras (Z5II, Z8, Z9, Zf, Z6III, Z50II, ZR, etc. — any `VID_04B0` WPD camera) via Windows WPD/MTP (`Z5iiPtpBridge.cs`). Sensor resolution (`sensor_wh`) and LiveView metadata are read dynamically from the connected camera.
 
 ## Features
-- **High-FPS LiveView + Live Histogram**: Direct `0x9428` LiveViewEx streaming with real-time RGB/Luma histogram.
-- **Native Subject Detection & AF-Area Control**: One-click switching for `0x0001D005/0x0001D006` (including `Furry` slot `6`) and `0xD05D` AF-Area modes, plus `AF-S / AF-C / MF`.
-- **Click-to-Focus**: Accurate `6048×4032` sensor coordinate mapping (`0x9205` + `0x90C1`).
+- **Zero-Click Auto-Connect & In-UI Camera Switcher**: Automatically detects USB-C plug-in / camera wake, retries `StartLiveView` gracefully while the body initializes, and offers a 1-click camera selector directly inside the topbar & standby overlay whenever multiple Nikon bodies are attached (never blindly opens the first body).
+- **Zero-Scroll 2-Tab Optical Workspace (FPW UIKIT)**: Keeps the live RGB/Luma histogram pinned on top while separating **Shoot & AF** (subject detection, core AF modes + expandable extended area modes) from **Trace & Debug** (AF trajectory recorder, still sampler, and PTP log) so common controls stay above the fold without scrolling.
+- **High-FPS LiveView + Click-to-Focus**: Direct `0x9428` LiveViewEx streaming with sensor-space coordinate mapping (`0x9205` + `0x90C1`) and monotonic epoch-gated stream attachment.
 - **AF Telemetry Trajectory Recorder**: Records `640×424` LiveView frames + `384×256` normalized AF box coordinates (`af_trace.jsonl`), automatically counts lock rate / drops / `>=18 px` L/R eye jumps, draws jump trails, and exports clean evaluation bundles to `studio/exports/` (or `$FURRYKON_EXPORT_DIR`).
 
 ## Quick Start (Windows 10 / 11)

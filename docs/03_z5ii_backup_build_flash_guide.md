@@ -19,6 +19,11 @@
 
 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 
+> **⚠️ 上游 `ZFlashCore v0.2.1`（`a4e9eb9` / `41095cdf`）已知问题提醒（`archive=orphan`）**：
+> 上游 `0.2.1` 放开了 `check` / `install` 的固件号匹配，允许刷入声明为 `C 1.20`（`0x00010014`）的 `.zplugin`，但 `payload/history_mixed.c:29` 仍残留 `m->firmware != dev->firmware`（Z5II 内置目录为 `C 1.10` / `0x0001000a`）。因此使用 `ZFlashCore 0.2.1` 成功安装并看到 `DONE PLUGIN active` 后，首次查询 `history` 会报 `HISTORY state=orphaned revertable=no`（`detail=10` / `archive=orphan`），导致常规 `revert` 暂时不可用。
+> - **此时切勿惊慌，更不要执行 `history purge`**！若回读 NOR 完整 EG 与保护区哈希均匹配且已确认设备空闲，通常不影响正常开机（是否继续按现状使用及后续任何写入仍由你自行评估授权）；建议保留现有 NAND `SAPHIST2` 归档，等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复并发布新版 SAPP 后，先只读核验 `history` 再执行常规 `revert`。
+> - 若在上游修复前确需立即恢复原厂，请勿使用 `--force`，改用你提前切出并校验过的 `backups/stock_eg_c120.bin` 执行常规 `ZFlashCli flash eg`（覆盖完整 1,220 个 NOR 单元，默认流程成功后会清除 NAND 回滚历史，详见第五节应急恢复）。
+
 构建产物为 `out/` 下的 `SAPP-Z5II-*.bin`。核对目标机型和构建标识后，部署到卡根目录时重命名为 `SAPPLED.BIN`，只保留这一个匹配文件。
 
 本仓库严格遵守洁净室原则，不包含原厂固件或上游工具二进制。你（或你的 AI Agent）可直接从以下公开开源仓库获取上游工具（均遵循 `CC BY-NC-SA 4.0`，零尼康代码/密钥）：
@@ -160,7 +165,7 @@ ZFlashCli --tty <PORT> history
 ```bash
 # 1) 上传写入存储卡并可能覆盖同名文件，check 预检不安装插件
 # 2) 正式事务安装（install 直接引用上一步刚上传好的远端文件名；执行前可用 ZFlashCli install --help 核对当前版本语法）
-# 3) 复查 history 确认激活（先核实当前载荷兼容）
+# 3) 复查 history（注意：上游 ZFlashCore 0.2.1 存在已知 Bug 会误报 orphaned，详见本节第 3 项说明）
 ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 ZFlashCli --tty <PORT> history
@@ -176,7 +181,8 @@ ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
 ```
 
 #### 3. 刷后必看核验项
-1. 所有预期单元均回报 `status=ok`，结尾无报错且 `history` 显示插件已激活。
+1. 所有预期单元均回报 `status=ok`，结尾回报 `DONE PLUGIN active` 且无 `ERR PLUGIN`。
+   - **注意（上游 `ZFlashCore 0.2.1` 已知问题）**：若刷后查 `history` 报 `HISTORY state=orphaned revertable=no`（`detail=10`、`status 0` 显示 `archive=orphan`），系上游 `0.2.1` 的 `payload/history_mixed.c:29` 固件号校验遗漏所致（追踪见 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1)）。**请勿执行 `history purge`**；在确认 `install` 成功且设备空闲（`activity_name=idle`、`detached=false`）后再正常退出，保留 NAND 归档等待上游修复版 SAPP 只读复查。
 2. *(仅在使用 `dev_extract=1` 构建时可用；正式版 `ZFlashCore` 已刻意禁用 `nor-hash`)*：执行 `ZFlashCli --tty <PORT> nor-hash 0x0 0x160000`，确认**严格等于本机刷前 `verify-dump` 输出的 `bootloader_full_crc32`**（同机自比证明 BootLoader 与 Unit 14 DRAM 参数区 0 改动；另可抽查 `nor-hash 0x0 0xE0000`，参考机代码区为 `67d95559`）。
 
 退出前必须执行下方第 5 项中的正常空闲检查。
