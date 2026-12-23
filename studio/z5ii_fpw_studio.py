@@ -31,6 +31,13 @@ EXPORT_TRACE_DIR = pathlib.Path(os.environ.get("FURRYKON_EXPORT_DIR", str(SCRIPT
 
 FOCUS_MODES = {0: "AF-S", 1: "AF-C", 5: "AF-A", 4: "MF"}
 JUMP_THRESHOLD_384_PX = 18.0  # >=18 px jump in 384x256 space (~283 px on 6048 sensor) flags L/R eye jump
+TRACE_STORAGE_MODES = ("webp_dedup", "event_smart", "raw_dedup")
+DEFAULT_TRACE_STORAGE_MODE = "webp_dedup"
+TRACE_WEBP_QUALITY = 82
+EVENT_SMART_KEEPALIVE_S = 0.5
+EVENT_SMART_PRE_S = 1.0
+EVENT_SMART_POST_S = 1.0
+EVENT_SMART_RING_MAX = 45
 
 sys.path.insert(0, str(SCRIPTS_DIR))
 from z5ii_ptp_companion import SUBJECT_MODES, Z5iiPtpClient, parse_z5ii_lv_ex_header
@@ -66,10 +73,11 @@ class AfTraceRecorder:
         self.active = False
         self.session_id = ""
         self.tag = "general"
+        self.storage_mode = DEFAULT_TRACE_STORAGE_MODE
         self.session_dir: pathlib.Path | None = None
         self.frames_dir: pathlib.Path | None = None
         self._jsonl_fh = None
-        self._write_q: queue.Queue = queue.Queue(maxsize=256)
+        self._write_q: queue.Queue = queue.Queue(maxsize=512)
         self._writer_thread: threading.Thread | None = None
 
         self.t0 = 0.0
@@ -84,10 +92,29 @@ class AfTraceRecorder:
         self._prev_has_box = False
         self._prev_384: tuple[float, float, float, float] | None = None
         self._prev_jpg: bytes = b""
+        self._last_saved_rel: str | None = None
+        self._webp_supported = False
+        self._ring_buf: deque[tuple[float, pathlib.Path, bytes]] = deque(maxlen=EVENT_SMART_RING_MAX)
+        self._event_until_t = -1.0
+        self._last_keepalive_t = -1e9
+        self.unique_image_frames = 0
+        self.saved_image_frames = 0
+        self.dedup_skipped_frames = 0
         self._prev_hdr_extra: str = ""
         self._notable_events: list[dict] = []
         self.last_completed_dir: pathlib.Path | None = None
         self.last_summary: dict | None = None
+
+    @staticmethod
+    def _probe_webp_support() -> bool:
+        try:
+            probe = Image.new("RGB", (1, 1))
+            buf = io.BytesIO()
+            probe.save(buf, format="WEBP", quality=80)
+            data = buf.getvalue()
+            return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        except Exception:
+            return False
 
     def _reset_diagnostics(self) -> None:
         self._last_jump_idx: int | None = None
@@ -97,13 +124,17 @@ class AfTraceRecorder:
         self.selected_idx_nonzero_frames = 0
         self.focus_mode_counts: Counter[int | None] = Counter()
 
-    def start(self, tag: str = "general") -> str:
+    def start(self, tag: str = "general", storage_mode: str = DEFAULT_TRACE_STORAGE_MODE) -> str:
+        if storage_mode not in TRACE_STORAGE_MODES:
+            raise ValueError(f"Unsupported storage_mode: {storage_mode}")
         if self.active:
             self.stop()
         clean_tag = "".join(c for c in (tag or "general") if c.isalnum() or c in ("-", "_"))[:24] or "general"
         stamp = time.strftime("%Y%m%d_%H%M%S")
         self.session_id = f"rec_{stamp}_{clean_tag}"
         self.tag = clean_tag
+        self.storage_mode = storage_mode
+        self._webp_supported = (storage_mode == "webp_dedup") and self._probe_webp_support()
         self.session_dir = REC_DIR / self.session_id
         self.frames_dir = self.session_dir / "frames"
         self.frames_dir.mkdir(parents=True, exist_ok=True)
@@ -121,9 +152,16 @@ class AfTraceRecorder:
         self._prev_has_box = False
         self._prev_384 = None
         self._prev_jpg = b""
+        self._last_saved_rel = None
+        self._ring_buf.clear()
+        self._event_until_t = -1.0
+        self._last_keepalive_t = -1e9
+        self.unique_image_frames = 0
+        self.saved_image_frames = 0
+        self.dedup_skipped_frames = 0
         self._prev_hdr_extra = ""
         self._notable_events = []
-        self._write_q = queue.Queue(maxsize=256)
+        self._write_q = queue.Queue(maxsize=512)
         self.active = True
 
         self._writer_thread = threading.Thread(target=self._writer_loop, daemon=True)
@@ -135,13 +173,35 @@ class AfTraceRecorder:
             item = self._write_q.get()
             if item is None:
                 break
-            frame_path, jpg_bytes, json_line = item
+            frame_path, jpg_bytes, encode_webp, json_line = item
             try:
-                frame_path.write_bytes(jpg_bytes)
-                if self._jsonl_fh is not None:
+                if frame_path is not None and jpg_bytes is not None:
+                    if encode_webp:
+                        with Image.open(io.BytesIO(jpg_bytes)) as im:
+                            im.save(frame_path, format="WEBP", quality=TRACE_WEBP_QUALITY, method=4)
+                    else:
+                        frame_path.write_bytes(jpg_bytes)
+                if json_line is not None and self._jsonl_fh is not None:
                     self._jsonl_fh.write(json_line + "\n")
             except Exception:
                 pass
+
+    def _enqueue_write(
+        self,
+        frame_path: pathlib.Path | None,
+        jpg_bytes: bytes | None,
+        encode_webp: bool,
+        json_line: str | None,
+    ) -> None:
+        try:
+            self._write_q.put_nowait((frame_path, jpg_bytes, encode_webp, json_line))
+        except queue.Full:
+            # Never drop the JSONL telemetry row when image queue is saturated
+            if json_line is not None:
+                try:
+                    self._write_q.put_nowait((None, None, False, json_line))
+                except queue.Full:
+                    pass
 
     def record_frame(self, jpg: bytes, hdr: bytes, meta: dict, tel: dict) -> dict:
         """Analyze frame metrics immediately; offload raw JPEG + JSONL write to background writer."""
@@ -198,7 +258,63 @@ class AfTraceRecorder:
         self.focus_mode_counts[tel.get("focus_mode")] += 1
         self.frame_idx += 1
         t_rel = round(time.monotonic() - self.t0, 4)
-        rel_frame = f"frames/f_{idx:06d}.jpg"
+
+        is_dup = bool(jpg and jpg == self._prev_jpg)
+        write_path: pathlib.Path | None = None
+        write_bytes: bytes | None = None
+        encode_webp = False
+        rel_frame: str | None = None
+
+        if is_dup:
+            self.dedup_skipped_frames += 1
+            rel_frame = self._last_saved_rel
+        else:
+            if jpg:
+                self.unique_image_frames += 1
+            if self.storage_mode == "webp_dedup":
+                encode_webp = bool(jpg) and self._webp_supported
+                ext = "webp" if encode_webp else "jpg"
+                rel_frame = f"frames/f_{idx:06d}.{ext}"
+                if self.frames_dir is not None:
+                    write_path = self.frames_dir / f"f_{idx:06d}.{ext}"
+                    write_bytes = jpg
+                    self.saved_image_frames += 1
+                self._last_saved_rel = rel_frame
+            elif self.storage_mode == "raw_dedup":
+                rel_frame = f"frames/f_{idx:06d}.jpg"
+                if self.frames_dir is not None:
+                    write_path = self.frames_dir / f"f_{idx:06d}.jpg"
+                    write_bytes = jpg
+                    self.saved_image_frames += 1
+                self._last_saved_rel = rel_frame
+            else:  # event_smart: 1s pre/post ring buffer + 0.5s keepalive raw JPEG
+                if is_jump or is_drop:
+                    self._event_until_t = max(self._event_until_t, t_rel + EVENT_SMART_POST_S)
+                    cutoff = t_rel - EVENT_SMART_PRE_S
+                    while self._ring_buf:
+                        bt, bpath, bjpg = self._ring_buf.popleft()
+                        if bt >= cutoff:
+                            self.saved_image_frames += 1
+                            self._enqueue_write(bpath, bjpg, False, None)
+                should_save = (
+                    idx == 0
+                    or is_jump
+                    or is_drop
+                    or t_rel <= self._event_until_t
+                    or (t_rel - self._last_keepalive_t) >= EVENT_SMART_KEEPALIVE_S
+                )
+                if should_save:
+                    rel_frame = f"frames/f_{idx:06d}.jpg"
+                    if self.frames_dir is not None:
+                        write_path = self.frames_dir / f"f_{idx:06d}.jpg"
+                        write_bytes = jpg
+                        self.saved_image_frames += 1
+                    self._last_saved_rel = rel_frame
+                    self._last_keepalive_t = t_rel
+                else:
+                    rel_frame = None
+                    if self.frames_dir is not None and jpg:
+                        self._ring_buf.append((t_rel, self.frames_dir / f"f_{idx:06d}.jpg", jpg))
 
         # Compact dump of non-zero bytes in 0x9428 header region [0x38..0x100] only when changed
         hdr_extra = ""
@@ -215,6 +331,7 @@ class AfTraceRecorder:
             "t_rel_s": t_rel,
             "ts_unix": round(time.time(), 4),
             "frame_file": rel_frame,
+            "is_duplicate_frame": is_dup,
             "has_box": has_box,
             "sensor_wh": [sw, sh],
             "af_box_sensor_xywh": [cx, cy, bw, bh],
@@ -250,14 +367,12 @@ class AfTraceRecorder:
             })
 
         if self.frames_dir is not None:
-            try:
-                self._write_q.put_nowait((self.frames_dir / f"f_{idx:06d}.jpg", jpg, json.dumps(rec, ensure_ascii=False)))
-            except queue.Full:
-                pass
+            self._enqueue_write(write_path, write_bytes, encode_webp, json.dumps(rec, ensure_ascii=False))
 
         self._prev_has_box = has_box
         self._prev_384 = (x384, y384, w384, h384) if has_box else None
-        self._prev_jpg = jpg
+        if jpg:
+            self._prev_jpg = jpg
         return {
             "has_box": has_box,
             "nx": nx,
@@ -300,7 +415,10 @@ class AfTraceRecorder:
         if top_events:
             prev_dir.mkdir(parents=True, exist_ok=True)
             for ev in top_events:
-                src = sdir / ev["frame_file"]
+                rel = ev.get("frame_file")
+                if not rel:
+                    continue
+                src = sdir / rel
                 if not src.exists():
                     continue
                 try:
@@ -335,9 +453,13 @@ class AfTraceRecorder:
         summary = {
             "session_id": self.session_id,
             "tag": self.tag,
+            "storage_mode": self.storage_mode,
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "duration_s": duration_s,
             "total_frames": self.frame_idx,
+            "unique_image_frames": self.unique_image_frames,
+            "saved_image_frames": self.saved_image_frames,
+            "dedup_skipped_frames": self.dedup_skipped_frames,
             "avg_fps": round(self.frame_idx / duration_s, 2),
             "locked_frames": self.locked_frames,
             "lock_rate_pct": round(100.0 * self.locked_frames / max(1, self.frame_idx), 1),
@@ -383,7 +505,10 @@ class AfTraceRecorder:
             shutil.copytree(prev_src, dst / "preview_events", dirs_exist_ok=True)
         frames_src = target_src / "frames"
         if frames_src.exists():
-            all_frames = sorted(frames_src.glob("f_*.jpg"))
+            all_frames = sorted(
+                p for p in frames_src.iterdir()
+                if p.is_file() and p.name.startswith("f_") and p.suffix.lower() in (".webp", ".jpg")
+            )
             dst_frames = dst / "key_frames"
             dst_frames.mkdir(parents=True, exist_ok=True)
             step = max(1, len(all_frames) // 80)
@@ -394,12 +519,18 @@ class AfTraceRecorder:
                 try:
                     summ = json.loads(summary_path.read_text(encoding="utf-8"))
                     for ev in summ.get("notable_events", []):
+                        rel = ev.get("frame_file")
+                        if rel:
+                            efp = target_src / rel
+                            if efp.exists():
+                                chosen.add(efp)
                         idx = int(ev.get("idx", -1))
                         for k in (idx - 1, idx):
                             if k >= 0:
-                                fp = frames_src / f"f_{k:06d}.jpg"
-                                if fp.exists():
-                                    chosen.add(fp)
+                                for ext in ("webp", "jpg"):
+                                    fp = frames_src / f"f_{k:06d}.{ext}"
+                                    if fp.exists():
+                                        chosen.add(fp)
                 except Exception:
                     pass
             for fp in sorted(chosen):
@@ -411,7 +542,10 @@ class AfTraceRecorder:
             "active": self.active,
             "session_id": self.session_id,
             "tag": self.tag,
+            "storage_mode": self.storage_mode,
             "frames": self.frame_idx,
+            "saved_frames": self.saved_image_frames,
+            "dedup_skipped": self.dedup_skipped_frames,
             "locked_frames": self.locked_frames,
             "jump_events": self.jump_events,
             "drop_events": self.drop_events,
@@ -622,15 +756,18 @@ class StudioCameraManager:
             with self.lock:
                 if not self.trace_rec.active:
                     tag = str(payload.get("tag") or "general")
-                    sid = self.trace_rec.start(tag=tag)
+                    raw_sm = payload.get("storage_mode", DEFAULT_TRACE_STORAGE_MODE)
+                    if not isinstance(raw_sm, str) or raw_sm not in TRACE_STORAGE_MODES:
+                        return {"ok": False, "toast": "无效存储档位"}
+                    sid = self.trace_rec.start(tag=tag, storage_mode=raw_sm)
                     self.af_trail.clear()
-                    msg = f"开始录制 AF 轨迹: {sid}"
+                    msg = f"开始录制 AF 轨迹: {sid} [{raw_sm}]"
                     toast = f"⏺ 开始录制 ({tag})"
                 else:
                     summ = self.trace_rec.stop()
                     if summ:
                         msg = (
-                            f"AF 轨迹完成: {summ['total_frames']}帧 | 锁框{summ['lock_rate_pct']}% "
+                            f"AF 轨迹完成: {summ['total_frames']}帧 (存图{summ.get('saved_image_frames', 0)}/去重{summ.get('dedup_skipped_frames', 0)}) | 锁框{summ['lock_rate_pct']}% "
                             f"| 跳变{summ['jump_events']}次 | 丢框{summ['drop_events']}次"
                         )
                         toast = f"⏹ 已保存 {summ['total_frames']} 帧 (跳变 {summ['jump_events']})"

@@ -432,3 +432,108 @@ for (const mode of [0, 1, 5, 4, 9, null]) {
             self.assertEqual(empty["jump_pairs_le_15f"], 0)
             self.assertEqual(empty["fixed_grid_jumps"], 0)
             self.assertEqual(empty["focus_mode_counts"], {})
+
+
+class TraceStorageOptimizationTests(unittest.TestCase):
+    @staticmethod
+    def _make_jpeg(color: tuple[int, int, int]) -> bytes:
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), color).save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
+
+    def test_webp_dedup_raw_dedup_event_smart_and_export(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import importlib
+        import re
+        from PIL import Image
+
+        # Fresh import with real PIL so WebP encoding & preview rendering are exercised end-to-end
+        import studio as studio_pkg
+        sys.modules.pop("studio.z5ii_fpw_studio", None)
+        if hasattr(studio_pkg, "z5ii_fpw_studio"):
+            delattr(studio_pkg, "z5ii_fpw_studio")
+        app = importlib.import_module("studio.z5ii_fpw_studio")
+
+        jpg_a = self._make_jpeg((180, 40, 30))
+        jpg_b = self._make_jpeg((30, 140, 200))
+        jpg_c = self._make_jpeg((40, 200, 90))
+
+        # 1) webp_dedup (default): deduplicates consecutive frames + encodes unique frames as WebP + exports cleanly
+        with TemporaryDirectory() as tmp:
+            rec_root = Path(tmp) / "rec"
+            exp_root = Path(tmp) / "exp"
+            with patch.object(app, "REC_DIR", rec_root), patch.object(app, "EXPORT_TRACE_DIR", exp_root):
+                rec = app.AfTraceRecorder()
+                rec.start("dedup")
+                rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {"focus_mode": 1})
+                rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {"focus_mode": 1})
+                rec.record_frame(jpg_b, b"", {"af_box_sensor_xywh": [4000, 1000, 100, 100]}, {"focus_mode": 1})
+                rec.record_frame(jpg_b, b"", {"af_box_sensor_xywh": [4000, 1000, 100, 100]}, {"focus_mode": 1})
+                summ = rec.stop()
+                self.assertEqual(summ["storage_mode"], "webp_dedup")
+                self.assertEqual(summ["total_frames"], 4)
+                self.assertEqual(summ["unique_image_frames"], 2)
+                self.assertEqual(summ["saved_image_frames"], 2)
+                self.assertEqual(summ["dedup_skipped_frames"], 2)
+                rows = [json.loads(ln) for ln in (rec.session_dir / "af_trace.jsonl").read_text("utf-8").splitlines()]
+                self.assertEqual(len(rows), 4)
+                self.assertFalse(rows[0]["is_duplicate_frame"])
+                self.assertTrue(rows[1]["is_duplicate_frame"])
+                self.assertEqual(rows[0]["frame_file"], rows[1]["frame_file"])
+                self.assertEqual(rows[2]["frame_file"], rows[3]["frame_file"])
+                self.assertTrue(rows[0]["frame_file"].endswith(".webp"))
+                with Image.open(rec.session_dir / rows[0]["frame_file"]) as im:
+                    self.assertEqual(im.size, (64, 48))
+                self.assertEqual(len(list((rec.session_dir / "frames").iterdir())), 2)
+                self.assertEqual(len(summ["preview_files"]), 1)
+
+                ok, _ = rec.export_trace_bundle()
+                self.assertTrue(ok)
+                exported_frames = sorted((exp_root / rec.session_id / "key_frames").iterdir())
+                self.assertEqual([p.suffix for p in exported_frames], [".webp", ".webp"])
+
+                # 2) raw_dedup: preserves exact camera JPEG bytes while skipping consecutive duplicates
+                rec.start("raw", storage_mode="raw_dedup")
+                rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {})
+                rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {})
+                rec.record_frame(jpg_b, b"", {"af_box_sensor_xywh": [1020, 1000, 100, 100]}, {})
+                raw_summ = rec.stop()
+                self.assertEqual(raw_summ["storage_mode"], "raw_dedup")
+                self.assertEqual(raw_summ["saved_image_frames"], 2)
+                self.assertEqual(raw_summ["dedup_skipped_frames"], 1)
+                self.assertEqual((rec.session_dir / "frames" / "f_000000.jpg").read_bytes(), jpg_a)
+                self.assertEqual((rec.session_dir / "frames" / "f_000002.jpg").read_bytes(), jpg_b)
+
+                # 3) event_smart: buffers calm frames, flushes pre-event ring on jump, saves post-event window
+                times = iter([100.0, 100.05, 100.15, 100.25, 100.35, 102.00, 102.10, 102.20])
+                with patch.object(app.time, "monotonic", side_effect=lambda: next(times, 102.30)):
+                    rec.start("smart", storage_mode="event_smart")
+                    # idx 0 (t=0.05): initial frame saved
+                    rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {})
+                    # idx 1 (t=0.15): calm unique frame -> buffered in ring, not immediately saved
+                    rec.record_frame(jpg_b, b"", {"af_box_sensor_xywh": [1010, 1000, 100, 100]}, {})
+                    # idx 2 (t=0.25): jump -> flushes idx 1 from ring + saves idx 2
+                    rec.record_frame(jpg_c, b"", {"af_box_sensor_xywh": [4200, 1000, 100, 100]}, {})
+                    # idx 3 (t=0.35): within 1.0s post-event window -> saved
+                    rec.record_frame(jpg_a, b"", {"af_box_sensor_xywh": [4210, 1000, 100, 100]}, {})
+                    # idx 4 (t=2.00): calm past keepalive (0.5s) -> saved as keepalive
+                    rec.record_frame(jpg_b, b"", {"af_box_sensor_xywh": [4210, 1000, 100, 100]}, {})
+                    # idx 5 (t=2.10): calm within 0.5s keepalive -> buffered only, never saved
+                    rec.record_frame(jpg_c, b"", {"af_box_sensor_xywh": [4210, 1000, 100, 100]}, {})
+                    smart_summ = rec.stop()
+                self.assertEqual(smart_summ["storage_mode"], "event_smart")
+                self.assertEqual(smart_summ["total_frames"], 6)
+                self.assertEqual(smart_summ["saved_image_frames"], 5)
+                saved_names = sorted(p.name for p in (rec.session_dir / "frames").iterdir())
+                self.assertEqual(saved_names, ["f_000000.jpg", "f_000001.jpg", "f_000002.jpg", "f_000003.jpg", "f_000004.jpg"])
+
+        # 4) Reject invalid storage_mode in StudioCameraManager.enqueue and verify UI selector buttons
+        mgr = app.StudioCameraManager(start_thread=False)
+        self.assertFalse(mgr.enqueue("toggle_af_trace", {"tag": "bad", "storage_mode": "invalid_mode"})["ok"])
+        self.assertFalse(mgr.trace_rec.active)
+        html = app.HTML_PATH.read_text("utf-8")
+        seg = html.split('id="trace-storage-row"', 1)[1].split("</div>", 1)[0]
+        modes = re.findall(r'data-storage="([^"]+)"', seg)
+        self.assertEqual(modes, ["webp_dedup", "event_smart", "raw_dedup"])

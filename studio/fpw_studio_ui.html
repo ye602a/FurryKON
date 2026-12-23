@@ -732,6 +732,11 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
               <button class="tag-btn" data-tag="pan_edge">横移边缘</button>
               <button class="tag-btn" data-tag="general">通用实拍</button>
             </div>
+            <div class="tag-row" id="trace-storage-row" style="grid-template-columns:repeat(3,1fr);">
+              <button class="tag-btn active" data-storage="webp_dedup" title="零损去重 + 640×424 WebP Q82（省 ~80%+ 空间）">紧凑全帧</button>
+              <button class="tag-btn" data-storage="event_smart" title="1s 事件环形缓冲原图 + 平稳段 2 FPS 抽存（省 ~95% 空间）">事件极省</button>
+              <button class="tag-btn" data-storage="raw_dedup" title="仅去除重复帧，保留 100% 原始相机 JPEG 字节">原图去重</button>
+            </div>
             <div class="trace-metrics">
               <div class="metric-pill">
                 <span class="metric-k">录制帧数</span>
@@ -816,6 +821,7 @@ let sideTab = "shoot";
 let afMoreOpen = false;
 let lastAutoExpandedAfm = null;
 let traceTag = "lr_jump";
+let traceStorageMode = "webp_dedup";
 let opts = { clickAf: false, showAf: true, showGrid: false, showTrail: true };
 let lastState = {};
 let lastAttachedEpoch = 0;
@@ -956,13 +962,22 @@ function toggleAutoSample() {
   sendCmd("set_auto_sample", { enabled: next });
 }
 function toggleAfTrace() {
-  sendCmd("toggle_af_trace", { tag: traceTag });
+  sendCmd("toggle_af_trace", { tag: traceTag, storage_mode: traceStorageMode });
 }
 
 document.querySelectorAll("#trace-tag-row .tag-btn").forEach(b => {
   b.addEventListener("click", () => {
     traceTag = b.dataset.tag || "general";
     document.querySelectorAll("#trace-tag-row .tag-btn").forEach(x => {
+      x.classList.toggle("active", x === b);
+    });
+  });
+});
+
+document.querySelectorAll("#trace-storage-row .tag-btn").forEach(b => {
+  b.addEventListener("click", () => {
+    traceStorageMode = b.dataset.storage || "webp_dedup";
+    document.querySelectorAll("#trace-storage-row .tag-btn").forEach(x => {
       x.classList.toggle("active", x === b);
     });
   });
@@ -1472,6 +1487,7 @@ const I18N_ZH_TO_EN = [
   ["叠加实时 AF 尾迹（红线 = 跳变）", "Overlay Live AF Trail (Red = Jump)"],
   ["AF 轨迹录制仪", "AF Trace Recorder"],
   ["左右眼跳", "L/R Jump"], ["特写大眼", "Close-Up"], ["横移边缘", "Pan Edge"], ["通用实拍", "General"],
+  ["紧凑全帧", "WebP Dedup"], ["事件极省", "Event Smart"], ["原图去重", "Raw Dedup"],
   ["录制帧数", "Frames"], ["眼跳变 (≥18px)", "Jumps (≥18px)"], ["丢框次数", "Drops"],
   ["⏺ 开始录制 AF 轨迹 (T)", "⏺ Record AF Trace (T)"],
   ["📤 导出轨迹包", "📤 Export Bundle"], ["📂 轨迹目录", "📂 Traces Dir"],
