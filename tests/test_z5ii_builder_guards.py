@@ -1,12 +1,16 @@
 """Synthetic icon slots, patch geometry and offline v6 replay."""
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 import struct
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import zlib
 
+import furrykon_cli as cli
 from furrykon_cli import OutputBatch, z5ii_builder as b
 
 
@@ -77,6 +81,132 @@ class IconTests(unittest.TestCase):
 
 
 class BuilderTests(unittest.TestCase):
+    def test_bh02d_cave_delta(self):
+        c, d = b.STAGE2C_BH02C_WORDS, b.STAGE2D_BH02D_WORDS
+        start = b.STAGE2C_BH02C_CAVE_VA
+        self.assertEqual((len(c), len(d)), (1507, 1634))
+        self.assertEqual((start + 4 * len(c), start + 4 * len(d)), (0x401CC78C, 0x401CC988))
+        self.assertLessEqual(start + 4 * len(d), 0x401D0000)
+        changed = {start + 4 * i for i, (x, y) in enumerate(zip(c, d)) if x != y}
+        self.assertEqual(changed, {0x401CB510, 0x401CB600, 0x401CC61C, 0x401CC694})
+        digest = sha256(struct.pack("<1634I", *d)).hexdigest()
+        self.assertEqual(digest, "84d7fdc5d1697e7eab2f69c4de1b041970225d7948f9780fbf88c308d1fe1713")
+        self.assertEqual(digest, b.STAGE2D_BH02D_CAVE_SHA256)
+
+    def test_bh02d_rejects_corruption_before_publishing(self):
+        buf = bytearray(7 * b.NOR_UNIT)
+        d = b.STAGE2D_BH02D_WORDS
+        for words, message in ((d[:-1], "instruction count"), (d[:-1] + (0,), "hash mismatch")):
+            with patch.object(b, "STAGE2D_BH02D_WORDS", words), self.assertRaisesRegex(RuntimeError, message):
+                b.apply_stage2d_bh02d(buf)
+        # A synthetic parent has the right geometry but the wrong Unit 28 postimage.
+        with patch.object(b, "apply_stage2c_bh02c", return_value=({}, set())), \
+                self.assertRaisesRegex(RuntimeError, "post-hash mismatch on Unit 28"):
+            b.apply_stage2d_bh02d(buf)
+        self.assertFalse(any(buf))
+
+    def test_release_profiles(self):
+        for profile, suffix, rank in (
+            (None, "stage2d-bh02d", "g25_35"),
+            ("z5ii-full", "stage2d-bh02d", "g25_35"),
+            ("z5ii-full-g20_30", "stage2d-bh02d-g20_30", "g20_30"),
+            ("z5ii-bh02c", "stage2c-bh02c", "g25_35"),
+            ("z5ii-model-only", "model-only", None),
+        ):
+            flags = ["--profile", profile] if profile else []
+            argv = ["cli", "build-z5ii", "--eg", "fixture", *flags]
+            with (self.subTest(profile=profile), patch.object(sys, "argv", argv),
+                  redirect_stdout(StringIO()), patch.object(cli, "OutputBatch") as batch,
+                  patch("pcnnp_tools.assemble_release.assemble"), patch.object(b, "load_stock_eg_file"),
+                  patch.object(b, "build_zplugin", return_value={}) as build):
+                files = batch.return_value.__enter__.return_value.files
+                files.__getitem__.side_effect = lambda path: path
+                cli.main()
+                args = build.call_args.kwargs
+                self.assertEqual(args["profile"], profile or "z5ii-full")
+                self.assertEqual(args["out_path"].name, f"z5ii-fursuit-v3_3c-{suffix}-c120.zplugin")
+                table = f"_designB_valopt_{rank}" if rank else ""
+                self.assertEqual(args["rank_table_path"].name, f"rank_table_754_v3_3c{table}.bin")
+                self.assertEqual(args["stage2c_bh02c"], profile == "z5ii-bh02c")
+                self.assertEqual(args["stage2d_bh02d"], suffix.startswith("stage2d"))
+                for key in ("stage2a", "stage2b_top32", "stage2b_roi"):
+                    self.assertEqual(args[key], rank is not None)
+                if profile:
+                    sys.argv = ["builder", "--eg", "fixture", "--out", "test.zplugin", *flags]
+                    b.main()
+                    for key in ("profile", "mode", "stage2a", "stage2b_top32", "stage2b_roi",
+                                "stage2c_bh02c", "stage2d_bh02d"):
+                        self.assertEqual(build.call_args.kwargs[key], args[key])
+
+    def test_release_digests(self):
+        self.assertEqual(b.RELEASE_DIGESTS["z5ii-full"], (
+            "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed",
+            "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"))
+        self.assertEqual(b.RELEASE_DIGESTS["z5ii-full-g20_30"], (
+            "0fbe10fa3acfe133ff53d9e03417fce76d36cc1151f984b378e0478cd326185f",
+            "a738c96f346dec6bb5fa04c6913e2553e911471e1eb70f7f4f50a2124658db9b"))
+        self.assertEqual(b.RELEASE_DIGESTS["z5ii-bh02c"], (
+            "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12",
+            "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"))
+
+    def test_duplicate_profile_rejected(self):
+        for main, prefix in ((cli.main, ["cli", "build-z5ii"]), (b.main, ["builder"])):
+            for second in ("z5ii-full", "z5ii-bh02c"):
+                argv = [*prefix, "--eg", "fixture", "--out", "test.zplugin",
+                        "--profile", "z5ii-full", f"--profile={second}"]
+                with self.subTest(argv=argv), patch.object(sys, "argv", argv), redirect_stderr(StringIO()) as err:
+                    with self.assertRaises(SystemExit) as exc:
+                        main()
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertIn("--profile may only be specified once", err.getvalue())
+
+    def test_explicit_bh02d_stage(self):
+        argv = ["builder", "--eg", "fixture", "--out", "test.zplugin"]
+        flags = ["--stage2a", "--stage2b-roi", "--stage2d-bh02d"]
+        with (patch.object(sys, "argv", argv + flags), redirect_stdout(StringIO()),
+              patch.object(b, "build_zplugin", return_value={}) as build):
+            b.main()
+            args = build.call_args.kwargs
+            self.assertIsNone(args["profile"])
+            self.assertTrue(args["stage2d_bh02d"])
+            self.assertFalse(args["stage2c_bh02c"])
+        for extra in (["--mode", "full"], ["--stage2c-bh02c"], ["--stage2d-bh02d"]):
+            with (patch.object(sys, "argv", argv + ["--profile", "z5ii-full"] + extra),
+                  redirect_stderr(StringIO()), self.assertRaises(SystemExit)):
+                b.main()
+
+    def test_bh02d_profile_excludes_bh02c(self):
+        args = dict(eg_path=Path("source"), out_path=Path("test.zplugin"), mode="full",
+                    rank_table_path=Path("rank"), stage2a=True, stage2b_roi=True, stage2b_top32=True)
+        with self.assertRaisesRegex(RuntimeError, "mutually exclusive"):
+            b.build_zplugin(**args, stage2c_bh02c=True, stage2d_bh02d=True)
+        for profile in ("z5ii-full", "z5ii-full-g20_30", "z5ii-bh02c"):
+            with self.subTest(profile=profile), self.assertRaisesRegex(RuntimeError, "profile combination"):
+                b.build_zplugin(**args, profile=profile, stage2c_bh02c=profile != "z5ii-bh02c",
+                                stage2d_bh02d=profile == "z5ii-bh02c")
+
+    def test_only_default_full_and_icons_match_live_golden(self):
+        old, new = bytes(8), b"x" + bytes(7)
+        icons = [{"filename": k, "sha256": v} for k, v in b.DEFAULT_ICON_SHA256.items()]
+        with TemporaryDirectory() as folder, patch.object(b, "EG_LEN", len(old)), OutputBatch([]) as batch:
+            ref = b.audit_and_pack(old, new, Path(folder) / "reference.zplugin", {}, batch, None, {0})
+            digests = ref["eg_result_sha256"], ref["plugin_sha256"]
+            for profile in b.RELEASE_DIGESTS:
+                dest = Path(folder) / f"{profile}.zplugin"
+                meta = {} if profile == "z5ii-model-only" else {"icons": icons}
+                with self.subTest(profile=profile), patch.dict(b.RELEASE_DIGESTS, {profile: digests}):
+                    info = b.audit_and_pack(old, new, dest, meta, batch, profile, {0})
+                    self.assertTrue(info["offline_regression_verified"])
+                    self.assertEqual(info["matches_live_verified_golden_eg"], profile == "z5ii-full")
+                    self.assertEqual(info["matches_live_verified_golden_plugin"], profile == "z5ii-full")
+                    self.assertFalse(dest.exists())
+            icons[0]["sha256"] = "custom"
+            info = b.audit_and_pack(old, new, Path(folder) / "custom.zplugin",
+                                    {"icons": icons}, batch, "z5ii-full", {0})
+            self.assertFalse(info["offline_regression_verified"])
+            self.assertFalse(info["matches_live_verified_golden_eg"])
+            self.assertFalse(info["matches_live_verified_golden_plugin"])
+
     def test_stage_write_geometry(self):
         extent = b.mksappatch.resolve_extent("z5ii", "nor-eg")
         self.assertEqual((extent.base, extent.length, extent.unit_size), (b.NOR_EG_BASE, b.EG_LEN, b.NOR_UNIT))
@@ -141,12 +271,13 @@ class BuilderTests(unittest.TestCase):
 
     def test_profiles_and_stage_dependencies(self):
         paths = dict(eg_path=Path("source"), out_path=Path("result.zplugin"))
-        for flag in ("stage2a", "stage2b_top32", "stage2b_roi", "stage2c_bh02c"):
+        for flag in ("stage2a", "stage2b_top32", "stage2b_roi", "stage2c_bh02c", "stage2d_bh02d"):
             with self.assertRaisesRegex(RuntimeError, "model-only forbids"):
                 b.build_zplugin(**paths, mode="model-only", **{flag: True})
-        for missing in ("stage2a", "stage2b_roi"):
-            with self.assertRaisesRegex(ValueError, "requires"):
-                b.build_zplugin(**paths, mode="full", stage2c_bh02c=True, **{missing: True})
+        for stage in ("stage2c_bh02c", "stage2d_bh02d"):
+            for present in ("stage2a", "stage2b_roi"):
+                with self.assertRaisesRegex(ValueError, f"{stage} requires stage2a and stage2b_roi"):
+                    b.build_zplugin(**paths, mode="full", **{stage: True, present: True})
         with self.assertRaisesRegex(RuntimeError, "profile combination"):
             b.build_zplugin(**paths, mode="full", profile="z5ii-full")
 

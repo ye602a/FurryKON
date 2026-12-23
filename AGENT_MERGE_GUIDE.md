@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.0.5** 面向 Z5II C 1.20 离线构包、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
+> **v1.1.0** 面向 Z5II C 1.20 离线构包、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -156,16 +156,17 @@ python furrykon_cli.py build-z5ii \
 ```
 
 可选配置档（`--profile`）：
-- **`z5ii-full`** *（主推黄金版）*：`V3.3C` + `valopt_g25_35`（`0.25/0.35/0.80`）+ Stage 2A（模式 6 隔离防跳）+ Stage 2B（BA2 全局 Top-32 + 动态 ROI `1.5×/1.8×`）+ Stage 2C `BH-02c`（取景器原生 `< >` 切眼 + Role 1 同步 + 3 帧抗闪回 + `OK` 取消）+ `Furry`/`ケモノ` 第 2 位菜单与 1px 狼头图标；
+- **`z5ii-full`** *（主推黄金版）*：`V3.3C` + `valopt_g25_35`（`0.25/0.35/0.80`）+ Stage 2A（模式 6 隔离防跳）+ Stage 2B（BA2 全局 Top-32 + 动态 ROI `1.5×/1.8×`）+ Stage 2D `BH-02d`（双眼中点与头部几何防跳，保留原生 `< >` 切眼、`Role 1` 同步和 `OK` 取消）+ `Furry`/`ケモノ` 第 2 位菜单与 1px 狼头图标；
 - `z5ii-full-g20_30`：同满血版，但启用极限远景小眼曲线表（`0.20/0.30/0.80`）；
+- `--profile z5ii-bh02c` 复现 v1.0.5 / v1.0.6 的 Stage 2C `BH-02c`，回退包名为 `z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin`。
 - `z5ii-model-only`：0 代码改动 / 0 UI 改动，仅替换 `754` 权重 + 原厂 BA2 安全曲线表（`0.30/0.50/0.80`）；
 - 可选 `--icons-dir <目录>` 传入 4 个自定义 8-bit 灰度 PNG（构建器自动校验尺寸、字节数与 zlib `wbits`）。
 
 **按实际配置向用户展示离线输出。第 3、4 项只适用于默认 Full 和内置图标**：
 1. `offline_replay_verified == true`
-2. 内置图标的两个 Full 配置均为 45 个单元，`z5ii-model-only` 为 25 个。三者都要求 `offline_regression_verified=true`。自定义图标须单独核对改动范围，不能声明命中黄金结果。
-3. 默认图标 `z5ii-full` 下：`eg_result_sha256 == "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12"`（`matches_live_verified_golden_eg == true`）
-4. 默认图标 `z5ii-full` 下：`plugin_sha256 == "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"`（`matches_live_verified_golden_plugin == true`）
+2. 使用内置图标时，两个 Full 配置和 `z5ii-bh02c` 均修改 45 个单元，`z5ii-model-only` 修改 25 个。四者都要求 `offline_regression_verified=true`。自定义图标须单独核对改动范围，不能声明命中黄金结果。
+3. 默认图标 `z5ii-full` 下：`eg_result_sha256 == "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg == true`）
+4. 默认图标 `z5ii-full` 下：`plugin_sha256 == "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin == true`）
 
 ---
 
@@ -177,7 +178,7 @@ python furrykon_cli.py build-z5ii \
 独立 EG 的离线流程到此结束。写入前须另行核对目标机身、双读备份、载荷兼容性、历史和事务空闲状态。得到用户明确答复后，二选一执行。
 
 #### 方式 1（最省心）：图形界面 `ZFlashKit`（[anyz.cam](https://anyz.cam)）
-打开 `ZFlashKit`，选 `build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin` 点击 **Install**（若升级覆盖旧插件，先点 **Revert** 再点 **Install**）。
+打开 `ZFlashKit`，选 `build/z5ii/z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin` 点击 **Install**（若升级覆盖旧插件，先点 **Revert** 再点 **Install**）。
 
 #### 方式 2（命令行）：`ZFlashCli`（先确认当前载荷兼容）
 1. **永远先查 `history`**（**切勿**在 `state=empty` 的纯净原厂机上盲目跑 `revert`！）：
@@ -190,8 +191,8 @@ python furrykon_cli.py build-z5ii \
    ```bash
    # 上传会写存储卡并可能覆盖同名文件。预检不安装插件。
    # 因此下一条 install 只需传远端文件名（执行前可先跑 ZFlashCli install --help 核对当前 CLI 语法）
-   ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
-   ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+   ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
+   ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
    ZFlashCli --tty <PORT> history
    ```
    - **上游 `ZFlashCore 0.2.1` 异常处理**：若 `install` 已回报 `DONE PLUGIN active` 且全部 45 个单元 `status=ok`，但随后的 `history` 报 `HISTORY state=orphaned revertable=no`（`detail=10`、`archive=orphan`），此为上游 `0.2.1` `payload/history_mixed.c:29` 遗留版本比对所致（见 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1)）。**严禁执行 `history purge` 或盲试 `revert`**；核对 `status 0` / `status 3` 为 `activity_name=idle`、`detached=false` 后即可按下方步骤正常退出，保留 NAND 归档等上游修复版只读复查。
@@ -245,8 +246,8 @@ python furrykon_cli.py build-model \
 | `rank_table_754_v3_3c_designB_valopt_g25_35.bin` | `48,068` | `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821` | Z5II `z5ii-full` 主推表 (`0.25/0.35/0.80`) |
 | `rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `48,068` | `5f1ec75fccfeb16f2205ab7972aeae4f3f297339558b904a87738dffba5cbb6b` | Z5II `z5ii-full-g20_30` 极限远景表 (`0.20/0.30/0.80`) |
 | `rank_table_754_v3_3c.bin` | `48,068` | `ec141b22776d816cae8029e32c361048704a9960c539c55b845a0ad90d2dbc96` | Z5II 原厂 BA2 / `z5ii-model-only` (`0.30/0.50/0.80`) |
-| `z5ii-full` Result Patched EG | `79,915,381` | `01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12` | 实机验证黄金补丁 EG |
-| `z5ii-full` `.zplugin`（默认图标） | 确定性 | `bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308` | 实机验证黄金 SAPLUGIN v6 包 |
+| `z5ii-full` Result Patched EG | `79,915,381` | `5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed` | 实机验证黄金补丁 EG |
+| `z5ii-full` `.zplugin`（默认图标） | 确定性 | `aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0` | 实机验证黄金 SAPLUGIN v6 包 |
 
 > **关键 BA2 隔离规则**：严禁把低 Gate 表（`g25_35` / `g20_30`）配给未打补丁的原厂 BA2（`Unit 500`），否则细尺度弱候选会挤爆原厂 32 槽先到先得缓冲导致大兽头掉失。`furrykon_cli.py` 已通过 `--profile` 自动硬锁，请勿手动混搭。
 
@@ -254,12 +255,12 @@ python furrykon_cli.py build-model \
 
 ## 六、Machine-Readable Integration Contract (`JSON` · English Compact Summary)
 
-> **v1.0.4** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
+> **v1.1.0** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
 
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.0.5_V3.3C_Stage2C_BH02c_Golden",
+  "release": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},
   "anchors_px": [[11, 11], [35, 35], [90, 90], [175, 175]],
@@ -285,8 +286,8 @@ python furrykon_cli.py build-model \
     "stock_eg_sha256": "d6280b2678ec68883189520ebfb24e03f1371a5b44303c015d9ae5a5d556c44c",
     "stock_754_sha256": "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44",
     "stock_rank_table_sha256": "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32",
-    "golden_full_eg_result_sha256": "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12",
-    "golden_full_zplugin_sha256": "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308",
+    "golden_full_eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed",
+    "golden_full_zplugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0",
     "safe_nor_unit_window": [22, 1431]
   }
 }

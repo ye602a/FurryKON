@@ -8,7 +8,7 @@ Clean-Room Contract:
   enforces hard cryptographic SHA-256 verification on the entire 79,915,381 B stock Z5II C 1.20 EG
   plus all 8 stock anchor units, performs layered inspection of BootLoader Units 0..21 (excluding
   per-body DRAM training save Unit 14..15 from cross-camera equality), applies the selected FurryKON
-  model, rank-table, UI, and Stage 2A/2B/2C patches, enforces strict unit-range safety fences
+  model, rank-table, UI, and Stage 2A/2B and 2C or 2D patches, enforces strict unit-range safety fences
   (Units 22..1431 only; BootLoader 0..21 & calibration tail 1432..2047 untouched) using explicit
   runtime exceptions (immune to `python -O`), and runs full SAPLUGIN v6 offline replay verification.
 """
@@ -388,6 +388,40 @@ STAGE2C_BH02C_WORDS: tuple[int, ...] = (
     0x910103FF, 0xA8C17BF3, 0xD65F03C0,
 )
 
+# Stage 2D BH-02d Rev2 (head center +2A0, width +298). Redirect capture, session reset, single-eye guard
+# and fourth release inside the BH-02c cave. The extension starts at 0x401CC78C.
+STAGE2D_BH02D_BRANCHES = {
+    0x401CB510: 0x140004A3,
+    0x401CB600: 0x14000463,
+    0x401CC61C: 0x1400008D,
+    0x401CC694: 0x140000AB,
+}
+# Each bank stores a reference center at B+FF0+8*bank. Width uses H+298,
+# both centers use H+2A0. Invalid centers retain the original distance test.
+STAGE2D_BH02D_WORDS = tuple(
+    STAGE2D_BH02D_BRANCHES.get(STAGE2C_BH02C_CAVE_VA + 4 * i, word)
+    for i, word in enumerate(STAGE2C_BH02C_WORDS)
+) + (
+    0xF907FA3F, 0xF907FE3F, 0xA9067E3F, 0x17FFFB9B, 0xB94FC626, 0x710004DF, 0x54FF6E68, 0x8B060E26,
+    0xF907F8DF, 0xB9400029, 0x7100653F, 0x54000488, 0x9B040D2B, 0xB9429969, 0x7100093F, 0x54000408,
+    0x540000A0, 0x7100013F, 0x540000A0, 0x7981A96C, 0x14000004, 0x7984C96C, 0x14000002, 0x7984616C,
+    0x7100019F, 0x540002CD, 0xB942A169, 0x7100093F, 0x54000268, 0x540000A0, 0x7100013F, 0x540000A0,
+    0x9103416A, 0x14000004, 0x9109816A, 0x14000002, 0x9108D16A, 0x79800149, 0x7100013F, 0x5400010B,
+    0x79800549, 0x7100013F, 0x540000AB, 0xB9400149, 0xB90FF0C9, 0x52800029, 0xB90FF4C9, 0xF947BA23,
+    0x17FFFB32, 0xB9401E26, 0x710004DF, 0x54FFF328, 0x8B060E26, 0xB94FF4C9, 0x7100053F, 0x54000681,
+    0xB9411089, 0xB943F08A, 0x6B0A013F, 0x54000600, 0xB942A169, 0x7100093F, 0x540005A8, 0x540000A0,
+    0x7100013F, 0x540000A0, 0x9103416A, 0x14000004, 0x9109816A, 0x14000002, 0x9108D16A, 0x79800149,
+    0x7100013F, 0x5400044B, 0x79800549, 0x7100013F, 0x540003EB, 0x7981A0E0, 0x79800149, 0x799FE0CF,
+    0xCB0F0129, 0xCB090000, 0x7981A4EC, 0x79800549, 0x799FE4CF, 0xCB0F0129, 0xCB09018C, 0x79822089,
+    0xCB090009, 0x7982248A, 0xCB0A018A, 0x9B097D2F, 0x9B0A3D4F, 0x7987E089, 0xCB090009, 0x7987E48A,
+    0xCB0A018A, 0x9B097D30, 0x9B0A4150, 0x7100047F, 0x54000081, 0xEB1001FF, 0x54FFEB2C, 0x17FFFF53,
+    0xEB0F021F, 0x54FFEACC, 0x17FFFF50, 0xB942A0A9, 0x17FFFF39, 0x3900003F, 0xF9401626, 0x910040C6,
+    0xB94008C9, 0x7100013F, 0x54FFEA41, 0xB9400CC9, 0x51000529, 0x7100493F, 0x54FFE9C8, 0xB94010C9,
+    0x6B03013F, 0x54FFE961, 0x5280006A, 0x4B090143, 0xB90010C3, 0xF9000CDF, 0x17FFFF3C,
+)
+STAGE2D_BH02D_CAVE_SHA256 = "84d7fdc5d1697e7eab2f69c4de1b041970225d7948f9780fbf88c308d1fe1713"
+STAGE2D_BH02D_UNIT28_POST_SHA256 = "ae85ac226852cf736bf10ea389785b6762c2f79ee51389482e19bcbbd4116ec8"
+
 # UI String Table (JP/EN/ZH-CN/ZH-TW), 4-Size Icon Descriptor Table, and Photo/Video Main & i-Menu Reorder
 STR_TAB_DIR = 0x30984F0
 STR_BLOB_DIR = 0x37177C0
@@ -415,11 +449,14 @@ DEFAULT_ICON_SHA256 = {
 # EG and serialized v6 SHA-256. Only the default pair is live-verified.
 RELEASE_DIGESTS = {
     "z5ii-full": (
+        "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed",
+        "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"),
+    "z5ii-full-g20_30": (
+        "0fbe10fa3acfe133ff53d9e03417fce76d36cc1151f984b378e0478cd326185f",
+        "a738c96f346dec6bb5fa04c6913e2553e911471e1eb70f7f4f50a2124658db9b"),
+    "z5ii-bh02c": (
         "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12",
         "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"),
-    "z5ii-full-g20_30": (
-        "6cb1021d471ef0fe30f5fc126e779ff339e6ba2ac22e9b22ade78c1e9336ebb6",
-        "1f0bd0fcd0c95228fd8182e7fdbc0fb31510e94d909dc3f955ed363607425ede"),
     "z5ii-model-only": (
         "b6deb02825c5d7320329b9742b9e4bf3a5a46ee0210b957b74eef246243e867b",
         "6390742f88accdfcab1aa75bb03124eac9453ff7da72737076538623695b3225"),
@@ -925,6 +962,29 @@ def apply_stage2c_bh02c(buf: bytearray) -> tuple[dict, set[int]]:
     }, allowed
 
 
+def apply_stage2d_bh02d(buf: bytearray) -> tuple[dict, set[int]]:
+    """Build on a verified BH-02c candidate without publishing intermediate bytes."""
+    words = STAGE2D_BH02D_WORDS
+    _require(len(words) == 1634, "BH-02d instruction count mismatch")
+    cave = struct.pack("<1634I", *words)
+    off = STAGE2C_BH02C_CAVE_VA - BASE_VA
+    unit_start = 28 * NOR_UNIT - NOR_EG_BASE
+    _require(unit_start <= off and off + len(cave) <= unit_start + NOR_UNIT
+             and _sha256(cave) == STAGE2D_BH02D_CAVE_SHA256,
+             "BH-02d cave bounds or hash mismatch")
+
+    candidate = bytearray(buf)
+    info, allowed = apply_stage2c_bh02c(candidate)
+    candidate[off : off + len(cave)] = cave
+    _require(_unit_sha256(candidate, 28) == STAGE2D_BH02D_UNIT28_POST_SHA256,
+             "BH-02d post-hash mismatch on Unit 28")
+    allowed.update(range(off, off + len(cave)))
+    buf[:] = candidate
+    info.update(name="stage2d_bh02d_dual_eye_anti_ping_pong",
+                cave_instructions=len(words), cave_sha256=STAGE2D_BH02D_CAVE_SHA256)
+    return info, allowed
+
+
 def audit_and_pack(
     stock_eg: bytes,
     patched_eg: bytes,
@@ -996,6 +1056,21 @@ def audit_and_pack(
     return summary
 
 
+class ProfileOnce(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if namespace.profile is not None:
+            parser.error("--profile may only be specified once")
+        namespace.profile = values
+
+
+def release_stages(profile: str) -> dict[str, bool]:
+    _require(profile in RELEASE_DIGESTS, "Unknown release profile")
+    full = profile != "z5ii-model-only"
+    return dict(stage2a=full, stage2b_top32=full, stage2b_roi=full,
+                stage2c_bh02c=profile == "z5ii-bh02c",
+                stage2d_bh02d=profile in ("z5ii-full", "z5ii-full-g20_30"))
+
+
 def build_zplugin(
     *,
     p0_path: pathlib.Path | None = None,
@@ -1010,26 +1085,29 @@ def build_zplugin(
     stage2b_top32: bool = False,
     stage2b_roi: bool = False,
     stage2c_bh02c: bool = False,
+    stage2d_bh02d: bool = False,
     profile: str | None = None,
     batch: OutputBatch | None = None,
 ) -> dict:
     if (p0_path is None) == (eg_path is None):
         raise ValueError("Provide exactly one of p0_path or eg_path")
-    stages = (stage2a, stage2b_top32, stage2b_roi, stage2c_bh02c)
+    _require(not (stage2c_bh02c and stage2d_bh02d), "BH-02c and BH-02d are mutually exclusive")
+    stages = dict(stage2a=stage2a, stage2b_top32=stage2b_top32, stage2b_roi=stage2b_roi,
+                  stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d)
     _require(mode in ("ui", "model-only", "full"), "Unknown mode")
-    _require(mode != "model-only" or not any(stages), "model-only forbids all Stage 2 flags")
+    _require(mode != "model-only" or not any(stages.values()), "model-only forbids all Stage 2 flags")
     if profile is not None:
-        _require(profile in RELEASE_DIGESTS, "Unknown release profile")
-        model_only = profile == "z5ii-model-only"
-        _require((mode == "model-only" if model_only else mode == "full" and all(stages))
+        _require(stages == release_stages(profile)
+                 and mode == ("model-only" if profile == "z5ii-model-only" else "full")
                  and rank_table_path is not None and gates is None, "Invalid release profile combination")
+    if (stage2c_bh02c or stage2d_bh02d) and not (stage2a and stage2b_roi):
+        stage = "stage2d_bh02d" if stage2d_bh02d else "stage2c_bh02c"
+        raise ValueError(f"{stage} requires stage2a and stage2b_roi")
     _require(out_path.suffix.lower() == ".zplugin", "Output must be a .zplugin file")
     inputs = [p0_path, eg_path, model_path, rank_table_path]
     if mode != "model-only":
         inputs.extend(icons_dir / spec[2] for spec in ICON_SPECS)
     check_outputs(inputs, [out_path, out_path.with_suffix(".zplugin.json")])
-    if stage2c_bh02c and not (stage2a and stage2b_roi):
-        raise ValueError("stage2c_bh02c requires stage2a and stage2b_roi")
     boot_info: dict | None = None
     if p0_path is not None:
         stock_eg, boot_info = load_stock_eg_with_report(p0_path)
@@ -1075,7 +1153,11 @@ def build_zplugin(
     if stage2b_top32:
         meta["stage2b1_ba2_top32"] = apply_stage2b1_ba2_top32(buf)
 
-    if stage2c_bh02c:
+    if stage2d_bh02d:
+        bh_info, bh_offs = apply_stage2d_bh02d(buf)
+        meta["stage2d_bh02d"] = bh_info
+        allowed_code.update(bh_offs)
+    elif stage2c_bh02c:
         bh_info, bh_offs = apply_stage2c_bh02c(buf)
         meta["stage2c_bh02c"] = bh_info
         allowed_code.update(bh_offs)
@@ -1094,7 +1176,9 @@ def main() -> None:
     src_grp = ap.add_mutually_exclusive_group(required=True)
     src_grp.add_argument("--p0", type=pathlib.Path, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin backup")
     src_grp.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
-    ap.add_argument("--mode", choices=["ui", "model-only", "full"], default="full")
+    ap.add_argument("--profile", choices=RELEASE_DIGESTS, action=ProfileOnce,
+                    help="Use a matching model and rank table (z5ii-full: BH-02d, z5ii-bh02c: legacy)")
+    ap.add_argument("--mode", choices=["ui", "model-only", "full"])
     ap.add_argument("--model", type=pathlib.Path, default=None, help="Assembled pcnnp_754_fursuit_v3_3c.bin or Z8M1 .BIN")
     ap.add_argument("--rank-table", type=pathlib.Path, default=None, help="Assembled 48,068 B 754 rank-table .bin")
     ap.add_argument("--gates", type=str, default=None, help="Optional override of 3 FP32 gates: obj,score,sup")
@@ -1102,23 +1186,31 @@ def main() -> None:
     ap.add_argument("--stage2a", action="store_true", help="Enable Stage 2A (mode-6 extent=2 + A+ L/R eye lock)")
     ap.add_argument("--stage2b-top32", action="store_true", help="Enable Stage 2B-1 (IPU BA2 Job-754 Global Top-32)")
     ap.add_argument("--stage2b-roi", action="store_true", help="Enable Stage 2B-2 (Native Dynamic ROI 1.5x/1.8x)")
-    ap.add_argument("--stage2c-bh02c", action="store_true", help="Enable Stage 2C BH-02c (Native < > eye switching + Role-1 sync + OK cancel)")
+    eyes = ap.add_mutually_exclusive_group()
+    eyes.add_argument("--stage2c-bh02c", action="store_true", help="Legacy BH-02c (requires --stage2a and --stage2b-roi)")
+    eyes.add_argument("--stage2d-bh02d", action="store_true", help="Dual-eye anti-ping-pong (requires --stage2a and --stage2b-roi)")
     ap.add_argument("--out", type=pathlib.Path, required=True, help="Output .zplugin path")
     args = ap.parse_args()
 
+    stages = dict(stage2a=args.stage2a, stage2b_top32=args.stage2b_top32, stage2b_roi=args.stage2b_roi,
+                  stage2c_bh02c=args.stage2c_bh02c, stage2d_bh02d=args.stage2d_bh02d)
+    if args.profile:
+        if args.mode or any(stages.values()):
+            ap.error("--profile cannot be combined with --mode or individual stage flags")
+        args.mode = "model-only" if args.profile == "z5ii-model-only" else "full"
+        stages = release_stages(args.profile)
+
     summary = build_zplugin(
+        profile=args.profile,
         p0_path=args.p0,
         eg_path=args.eg,
-        mode=args.mode,
+        mode=args.mode or "full",
         out_path=args.out,
         model_path=args.model,
         rank_table_path=args.rank_table,
         gates=args.gates,
         icons_dir=args.icons_dir,
-        stage2a=args.stage2a,
-        stage2b_top32=args.stage2b_top32,
-        stage2b_roi=args.stage2b_roi,
-        stage2c_bh02c=args.stage2c_bh02c,
+        **stages,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 

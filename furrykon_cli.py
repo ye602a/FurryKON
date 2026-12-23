@@ -251,18 +251,16 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     if profile == "z5ii-model-only":
         mode = "model-only"
         rank_bin = assembled_dir / "rank_table_754_v3_3c.bin"  # Stock BA2 safe 0.30/0.50/0.80
-        stage2a = stage2b_top32 = stage2b_roi = stage2c = False
         default_name = "z5ii-fursuit-v3_3c-model-only-c120.zplugin"
-    elif profile == "z5ii-full":
+    elif profile in ("z5ii-full", "z5ii-bh02c"):
         mode = "full"
         rank_bin = assembled_dir / "rank_table_754_v3_3c_designB_valopt_g25_35.bin"
-        stage2a = stage2b_top32 = stage2b_roi = stage2c = True
-        default_name = "z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin"
+        stage = "stage2c-bh02c" if profile == "z5ii-bh02c" else "stage2d-bh02d"
+        default_name = f"z5ii-fursuit-v3_3c-{stage}-c120.zplugin"
     elif profile == "z5ii-full-g20_30":
         mode = "full"
         rank_bin = assembled_dir / "rank_table_754_v3_3c_designB_valopt_g20_30.bin"
-        stage2a = stage2b_top32 = stage2b_roi = stage2c = True
-        default_name = "z5ii-fursuit-v3_3c-stage2c-bh02c-g20_30-c120.zplugin"
+        default_name = "z5ii-fursuit-v3_3c-stage2d-bh02d-g20_30-c120.zplugin"
     else:
         raise ValueError(f"Unknown profile: {profile}")
 
@@ -283,8 +281,7 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
             p0_path=p0_path, eg_path=eg_path, mode=mode, out_path=out_plugin,
             model_path=batch.files[model_bin], rank_table_path=batch.files[rank_bin],
             icons_dir=args.icons_dir.resolve(), profile=profile, batch=batch,
-            stage2a=stage2a, stage2b_top32=stage2b_top32,
-            stage2b_roi=stage2b_roi, stage2c_bh02c=stage2c,
+            **z5ii_builder.release_stages(profile),
         )
         batch.publish()
 
@@ -327,9 +324,11 @@ def main() -> None:
     z5_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
     p_z5.add_argument(
         "--profile",
-        choices=["z5ii-full", "z5ii-full-g20_30", "z5ii-model-only"],
-        default="z5ii-full",
-        help="z5ii-full (Recommended: V3.3C + Stage 2A/2B/2C BH-02c + UI), z5ii-full-g20_30 (max distant eye), or z5ii-model-only (0 code/UI edits)",
+        choices=z5ii_builder.RELEASE_DIGESTS,
+        action=z5ii_builder.ProfileOnce,
+        help="z5ii-full (default: V3.3C + Stage 2A/2B/2D BH-02d + UI), "
+             "z5ii-bh02c (legacy Stage 2C rollback), "
+             "z5ii-full-g20_30 (max distant eye), or z5ii-model-only (0 code/UI edits)",
     )
     p_z5.add_argument("--icons-dir", type=pathlib.Path, default=DEFAULT_ICONS_DIR, help="Optional custom 4-PNG icons directory")
     p_z5.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/z5ii"), help="Build output directory")
@@ -337,6 +336,8 @@ def main() -> None:
     p_z5.set_defaults(func=cmd_build_z5ii)
 
     args = ap.parse_args()
+    if args.cmd == "build-z5ii" and args.profile is None:
+        args.profile = "z5ii-full"
     if args.cmd == "verify-dump" and args.eg is not None and args.p0_second is not None:
         ap.error("--p0-second requires --p0 and cannot be used with --eg")
     args.func(args)

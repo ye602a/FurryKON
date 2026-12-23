@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.0.6 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.1.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -148,9 +148,11 @@
 
 附带独立 Windows 原生 WebView2 桌面工作站（`studio/`）：通过开源 C# WPD/MTP 桥接直连 USB-C（**无需 Zadig / WinUSB 换驱动**），开放支持所有尼康 WPD 相机（`VID_04B0`，如 Z5II / Z8 / Z9 / Zf / Z6III / Z50II / ZR 等，多机直连时支持 `--device <机型或PID>` 指定目标机身），自动读取相机真实传感器分辨率与主体/AF 枚举，内置实时光学直方图、点击 1:1 对焦、`中 / EN` 实时双语切换及 **AF 实机轨迹与左右眼跳变录制仪**。
 
+AF 轨迹录制对连续重复帧做字节级去重，逐帧遥测仍完整保留。三档存储可选 `WebP Dedup`（默认，压缩保存）、`Event Smart`（重点保留跳眼或掉框前后的原始 JPEG）和 `Raw Dedup`（去重后保留原始 JPEG）。
+
 #### 如何用 `FurryKON × FPW Studio` 录制对焦调试视频与轨迹（免采集卡 · 零刷机）
 1. **直连取景**：相机通过 USB-C 连接电脑（无需刷机、无需 HDMI 采集卡），运行 `studio\Launch_FurryKON_Studio.vbs` 或 `python studio\z5ii_fpw_studio.py` 启动实时取景与对焦框/直方图叠层。
-2. **一键录制 AF 遥测轨迹**：在右侧面板切换好主体检测模式与 AF 区域，填写场景标签（如 `pan_edge` / `wide_24mm`）后点击 **开始录制（Record）**，即可同步记录连续 `640×424` LiveView 帧序列、`af_trace.jsonl`（逐帧 `384×256` 归一化对焦框、锁眼/断连/跳变状态）与实时统计。
+2. **一键录制 AF 遥测轨迹**：在右侧面板切换好主体检测模式与 AF 区域，填写场景标签（如 `pan_edge` / `wide_24mm`）后点击 **开始录制（Record）**，即可按所选模式保存 `640×424` LiveView 画面、`af_trace.jsonl`（逐帧 `384×256` 归一化对焦框、锁眼/断连/跳变状态）与实时统计。
 3. **自动出片复盘 & 录屏留档**：停止录制后自动生成 `session_summary.json`（锁眼率、掉框率、跳眼频率）以及带红/橙跳变轨迹标注的 `preview_events/` 关键错帧，并支持一键导出调试包（`studio/exports/`），用于复盘漏检/跳眼成因或抽取实机域困难帧；配合系统录屏（如 `Win+G` / OBS 捕获 Studio 窗口）即可直接输出带实时对焦框与遥测 HUD 的**可视化对焦调试视频**。
 
 > **界面设计系统署名**：FurryKON × FPW Studio 界面采用 **FPW UIKIT（作者：折纸千野）**（暗房红黑 Obsidian / 棉纸奶白 Paper / 星夜暗红 Astro 三套光学主题 + Liquid Glass 悬浮灵动栏），已获授权使用。
@@ -205,16 +207,20 @@ pip install -r requirements.txt
 # 同机双读比较全部字节。单独使用 --eg 仅允许离线构包。
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 
-# 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2C BH-02c + 图标菜单 + SAPLUGIN v6 离线回放校验
+# 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2D BH-02d + 图标菜单 + SAPLUGIN v6 离线回放校验
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 
 # 可选：切出原厂 EG 并核对 SHA-256。默认 flash eg 成功后会清除 NAND 回滚历史。
 python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_eg_c120.bin
 ```
+
+默认的 **Stage 2D `BH-02d` Rev2** 结合双眼中点、头部中心（`+2A0`）和头宽（`+298`），消除单眼检测时隐时现引起的高频左右跳眼。仍可用原生 `< >` 切眼，主眼 `Role 1` 同步更新，按 `OK` 取消。
+
 | `--profile` 配置档 | 包含特性 | 适用场景 |
 | :--- | :--- | :--- |
-| **`z5ii-full`** *(推荐)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2C `BH-02c` 原生 `< >` 切眼** + 狼头图标 & 第 2 位菜单 | **当前实机黄金满血版**（默认图标 EG `01c26570...ce12` / `.zplugin` `bbd544c1...9308` 双锁死） |
+| **`z5ii-full`** *(默认)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2D `BH-02d` 双眼防跳** + 狼头图标 & 第 2 位菜单 | **当前实机黄金基线**（默认图标 EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`） |
 | `z5ii-full-g20_30` | 同上，启用极限远景小眼曲线表（`0.20/0.30/0.80`） | 极远距离广角小兽眼极限压榨 |
+| `z5ii-bh02c` | `valopt_g25_35` + Stage 2A/2B + Stage 2C `BH-02c` | 回退到 v1.0.5 / v1.0.6 的完整配置 |
 | `z5ii-model-only` | 仅替换 `PCNNP 754` + 原厂 BA2 兼容表（`0.30/0.50/0.80`），0 代码/0 UI 改动 | 最小化尝鲜 |
 
 > 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整上游制卡（MBR+FAT32、机身 **已核实的 SD 槽**）、双读备份、首次安装 vs 升级刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -313,9 +319,9 @@ FurryKON/
   2. **Stage 2B-1 (IPU BA2 Design B)**: Upgrades the Job-754-only 512 KiB BA2 decoder from first-come 32-slot truncation to **Global Rank Top-32**.
   3. **Stage 2B-2 (Native Dynamic ROI)**: Activates hardware `1.5× / 1.8×` Dynamic ROI zooming — locking **`7×7~9×7 px`** distant eyes continuously.
   4. **Stage 2A**: Mode-6-isolated `extent=2` (keeping shared `750` Vehicle at stock `8`) + `A+` spatial L/R eye continuity lock.
-  5. **Stage 2C (`BH-02c`)**: Native EVF/LCD **`< >` eye-switching arrows**, durable multi-selector / joystick / Wide-area `Fn` switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
+  5. **Stage 2D (`BH-02d` Rev2)** uses the paired-eye midpoint, head center (`+2A0`) and width (`+298`) to eliminate rapid left/right ping-pong when one eye flickers in and out of detection. Native `< >` eye switching, `Role 1` sync and `OK` cancel remain available.
 - **Live Camera Results (`14,752` Frames)**: Outer-ring whip-pan **`91.08%`** AI lock / **`82.42%`** giant-eye lock (**`1.59%`** drops, down from `19.81%`); 24–120mm sweep **`99.85%`** continuous mid-range lock (20s, 0 drops); L/R eye ping-pong reduced from **`195/min → 0/min`**.
-- **FurryKON × FPW Studio (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and capture-card-free AF debugging video & telemetry trajectory recorder (`frames/` + `af_trace.jsonl` + annotated jump/drop `preview_events/` + one-click export bundle) powered by **FPW UIKIT（作者：折纸千野）** (used with permission).
+- **FurryKON × FPW Studio (`studio/`)**: Native Windows WebView2 LiveView, click-to-focus, RGB histogram, bilingual `ZH / EN` switch, and capture-card-free AF debugging video & telemetry trajectory recorder (`frames/` + `af_trace.jsonl` + annotated jump/drop `preview_events/` + one-click export bundle) powered by **FPW UIKIT（作者：折纸千野）** (used with permission). Byte-level deduplication of consecutive frames preserves all telemetry. Choose `WebP Dedup` (default), `Event Smart` (original JPEGs around jumps and drops) or `Raw Dedup` (original JPEGs after deduplication).
 
 ### Quick Start (Zero PyTorch · Cross-Platform CLI · Zero Vendor Bytes in Git)
 ```bash
@@ -332,6 +338,14 @@ python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 ```
+
+| Z5II `--profile` (v1.1.0) | Configuration |
+| :--- | :--- |
+| **`z5ii-full`** (default) | V3.3C + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. Live-verified with default icons (EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). |
+| `z5ii-full-g20_30` | Same Stage 2D stack with `valopt_g20_30` for distant eyes. |
+| `z5ii-bh02c` | Legacy rollback to the v1.0.5 / v1.0.6 full build with `valopt_g25_35` and Stage 2C `BH-02c`. |
+| `z5ii-model-only` | PCNNP 754 and the stock BA2-compatible table only. No code or UI changes. |
+
 Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.

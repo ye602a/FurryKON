@@ -1,6 +1,6 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **v1.0.4 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
+> **v1.1.0 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
 > 在继续前请务必确认：
 > 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡** 使用充满电的电池或稳定的受控供电。备份存储卡并确认 MBR Entry 0 与 FAT32。刷写有导致设备无法启动的风险。
@@ -108,9 +108,9 @@ python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 
 ## 四、本地洁净组装与全量离线完整性校验（Tier 1）
 
-v1.0.4 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.1.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 
-在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2C `BH-02c` 补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放完整性校验」（全程不接触相机）：
+在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2D `BH-02d` 双眼防跳补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放完整性校验」（全程不接触相机）：
 
 ```bash
 # 路径 A（使用 --p0）：
@@ -126,12 +126,14 @@ python furrykon_cli.py build-z5ii \
   --out-dir build/z5ii
 ```
 
+如需复现 v1.0.5 / v1.0.6 的 Stage 2C `BH-02c`，将上述参数替换为 `--profile z5ii-bh02c`。回退包名为 `z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin`，下文安装示例使用默认的 `BH-02d` 包。
+
 **成功核验标准**：
 - `"offline_replay_verified": true`
-- 内置图标下，两种 Full 配置修改 45 个单元，`z5ii-model-only` 修改 25 个单元。三者要求 `offline_regression_verified=true`。自定义图标按内容识别，须独立复核变化范围。
-- 仅默认 `z5ii-full` 搭配原版四枚图标要求命中实机双黄金摘要。另外两套标准配置只核验各自的离线基线。自定义图标不应用标准摘要，报告中 `offline_regression_verified=false`。
-  - `"eg_result_sha256": "01c26570de9395290796f884e7930d1771d9098bd90e365abb6d943d1989ce12"`（`matches_live_verified_golden_eg: true`）
-  - `"plugin_sha256": "bbd544c1cb81236ee8d43be96efe760b325f1cbac0d42a83d9c056ed5f4e9308"`（`matches_live_verified_golden_plugin: true`）
+- 内置图标下，两种 Full 配置和 `z5ii-bh02c` 均修改 45 个单元，`z5ii-model-only` 修改 25 个单元。四者要求 `offline_regression_verified=true`。自定义图标按内容识别，须独立复核变化范围。
+- 仅默认 `z5ii-full` 搭配原版四枚图标要求命中实机双黄金摘要。另外三套标准配置只核验各自的离线基线。自定义图标不应用标准摘要，报告中 `offline_regression_verified=false`。
+  - `"eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg: true`）
+  - `"plugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin: true`）
 
 ### 可选：使用自定义图标（`--icons-dir`）
 默认使用内置 1px 细描边狼头图标。如需更换，准备包含以下 4 个 **8-bit 灰度 PNG** 的目录并通过 `--icons-dir <目录>` 传入（构建器自动强制校验尺寸、zlib `wbits` 与原厂字节上限）：
@@ -148,7 +150,7 @@ python furrykon_cli.py build-z5ii \
 
 ### 方式 1（最省心）：使用 `ZFlashKit` 图形界面
 进入 SAPP 模式连接 USB-C 后，打开 [ZFlashKit](https://anyz.cam)：
-- **首次安装**：直接选择 `build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin`，点击 **Install**；
+- **首次安装**：直接选择 `build/z5ii/z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin`，点击 **Install**；
 - **升级覆盖**：先点 **Revert** 还原原厂，再选新版 `.zplugin` 点 **Install**；
 - **卸载**：确认历史可用且事务空闲后点 **Revert**，再复查结果。
 
@@ -166,8 +168,8 @@ ZFlashCli --tty <PORT> history
 # 1) 上传写入存储卡并可能覆盖同名文件，check 预检不安装插件
 # 2) 正式事务安装（install 直接引用上一步刚上传好的远端文件名；执行前可用 ZFlashCli install --help 核对当前版本语法）
 # 3) 复查 history（注意：上游 ZFlashCore 0.2.1 存在已知 Bug 会误报 orphaned，详见本节第 3 项说明）
-ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
-ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
+ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
 ZFlashCli --tty <PORT> history
 ```
 
@@ -176,8 +178,8 @@ ZFlashCli --tty <PORT> history
 # 先还原旧插件并确认 state=empty，再 check + install 新包
 ZFlashCli --tty <PORT> revert
 ZFlashCli --tty <PORT> history
-ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
-ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin
+ZFlashCli --tty <PORT> check --upload --in build/z5ii/z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
+ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
 ```
 
 #### 3. 刷后必看核验项
