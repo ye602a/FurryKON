@@ -537,3 +537,122 @@ class TraceStorageOptimizationTests(unittest.TestCase):
         seg = html.split('id="trace-storage-row"', 1)[1].split("</div>", 1)[0]
         modes = re.findall(r'data-storage="([^"]+)"', seg)
         self.assertEqual(modes, ["webp_dedup", "event_smart", "raw_dedup"])
+
+    def test_backpressure_keeps_all_jsonl_ordered_and_isolated_across_sessions(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import importlib
+        import threading
+
+        import studio as studio_pkg
+        sys.modules.pop("studio.z5ii_fpw_studio", None)
+        if hasattr(studio_pkg, "z5ii_fpw_studio"):
+            delattr(studio_pkg, "z5ii_fpw_studio")
+        app = importlib.import_module("studio.z5ii_fpw_studio")
+
+        jpgs = [self._make_jpeg((i * 11 % 255, i * 29 % 255, i * 47 % 255)) for i in range(12)]
+
+        # 1) Backpressure: saturated image queue must NEVER drop/reorder JSONL rows and must report exact counts
+        with TemporaryDirectory() as tmp:
+            rec_root = Path(tmp) / "rec"
+            gate = threading.Event()
+            entered = threading.Event()
+            orig_loop = app.AfTraceRecorder._image_writer_loop
+
+            def gated_loop(img_q):
+                entered.set()
+                gate.wait(timeout=3.0)
+                orig_loop(img_q)
+
+            with patch.object(app, "REC_DIR", rec_root), \
+                 patch.object(app, "TRACE_IMAGE_QUEUE_MAX", 2), \
+                 patch.object(app, "TRACE_IMAGE_WORKERS", 1), \
+                 patch.object(app.AfTraceRecorder, "_image_writer_loop", staticmethod(gated_loop)):
+                rec = app.AfTraceRecorder()
+                rec.start("bp", storage_mode="webp_dedup")
+                entered.wait(timeout=1.0)
+                for i in range(10):
+                    # Each unique frame followed by a duplicate -> 20 total frames, 10 unique
+                    rec.record_frame(jpgs[i], b"", {"af_box_sensor_xywh": [1000 + i * 50, 1000, 100, 100]}, {"focus_mode": 1})
+                    rec.record_frame(jpgs[i], b"", {"af_box_sensor_xywh": [1000 + i * 50, 1000, 100, 100]}, {"focus_mode": 1})
+                gate.set()
+                summ = rec.stop()
+                rows = [json.loads(ln) for ln in (rec.session_dir / "af_trace.jsonl").read_text("utf-8").splitlines()]
+                self.assertEqual(len(rows), 20)
+                self.assertEqual([r["idx"] for r in rows], list(range(20)))
+                self.assertEqual(summ["total_frames"], 20)
+                self.assertEqual(summ["unique_image_frames"], 10)
+                self.assertEqual(summ["dedup_skipped_frames"], 10)
+                self.assertGreater(summ["dropped_image_frames"], 0)
+                self.assertEqual(summ["saved_image_frames"] + summ["dropped_image_frames"], 10)
+                disk_files = list((rec.session_dir / "frames").iterdir())
+                self.assertEqual(len(disk_files), summ["saved_image_frames"])
+                for r in rows:
+                    if r["frame_file"] is not None:
+                        self.assertTrue((rec.session_dir / r["frame_file"]).exists(), r["frame_file"])
+
+        # 2) Cross-session isolation: even if session 1 stop() times out with a stalled worker,
+        # session 2 must never receive session 1 rows, never race on the new queue, and get a distinct dir
+        with TemporaryDirectory() as tmp:
+            rec_root = Path(tmp) / "rec"
+            stall_gate = threading.Event()
+            first_session_loop_started = threading.Event()
+            call_num = {"n": 0}
+            orig_loop = app.AfTraceRecorder._image_writer_loop
+
+            def selective_stall_loop(img_q):
+                call_num["n"] += 1
+                if call_num["n"] == 1:
+                    first_session_loop_started.set()
+                    stall_gate.wait(timeout=3.0)
+                orig_loop(img_q)
+
+            with patch.object(app, "REC_DIR", rec_root), \
+                 patch.object(app, "TRACE_IMAGE_WORKERS", 1), \
+                 patch.object(app, "TRACE_STOP_DRAIN_TIMEOUT_S", 0.05), \
+                 patch.object(app.AfTraceRecorder, "_image_writer_loop", staticmethod(selective_stall_loop)):
+                rec = app.AfTraceRecorder()
+                s1_id = rec.start("general", storage_mode="webp_dedup")
+                first_session_loop_started.wait(timeout=1.0)
+                for i in range(4):
+                    rec.record_frame(jpgs[i], b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {"focus_mode": 1})
+                rec.stop()  # times out while worker 1 is still stalled on s1's local queue
+                s1_dir = rec.session_dir
+
+                s2_id = rec.start("general", storage_mode="webp_dedup")
+                self.assertNotEqual(s2_id, s1_id)
+                stall_gate.set()  # release s1's old worker WHILE s2 is actively recording!
+                for i in range(6):
+                    rec.record_frame(jpgs[i + 4], b"", {"af_box_sensor_xywh": [2000, 1000, 100, 100]}, {"focus_mode": 1})
+                    rec.record_frame(jpgs[i + 4], b"", {"af_box_sensor_xywh": [2000, 1000, 100, 100]}, {"focus_mode": 1})
+                s2_summ = rec.stop()
+                s2_dir = rec.session_dir
+
+                s2_rows = [json.loads(ln) for ln in (s2_dir / "af_trace.jsonl").read_text("utf-8").splitlines()]
+                self.assertEqual(len(s2_rows), 12)
+                self.assertEqual([r["idx"] for r in s2_rows], list(range(12)))
+                self.assertEqual(s2_summ["saved_image_frames"], 6)
+                self.assertEqual(s2_summ["dropped_image_frames"], 0)
+                for r in s2_rows:
+                    self.assertTrue((s2_dir / r["frame_file"]).exists())
+                # Give s1's released daemon worker a moment to finish draining s1's own isolated queue
+                s1_rows = [json.loads(ln) for ln in (s1_dir / "af_trace.jsonl").read_text("utf-8").splitlines()]
+                self.assertEqual([r["idx"] for r in s1_rows], [0, 1, 2, 3])
+
+        # 3) High-throughput multi-worker webp_dedup burst: 60 frames (30 unique + 30 dup), 0 drops, strict order
+        with TemporaryDirectory() as tmp:
+            rec_root = Path(tmp) / "rec"
+            with patch.object(app, "REC_DIR", rec_root):
+                rec = app.AfTraceRecorder()
+                rec.start("burst", storage_mode="webp_dedup")
+                for i in range(30):
+                    j = jpgs[i % len(jpgs)] if i == 0 or (i % len(jpgs)) != ((i - 1) % len(jpgs)) else jpgs[(i + 1) % len(jpgs)]
+                    rec.record_frame(j, b"", {"af_box_sensor_xywh": [1200, 1200, 120, 120]}, {"focus_mode": 1})
+                    rec.record_frame(j, b"", {"af_box_sensor_xywh": [1200, 1200, 120, 120]}, {"focus_mode": 1})
+                summ = rec.stop()
+                rows = [json.loads(ln) for ln in (rec.session_dir / "af_trace.jsonl").read_text("utf-8").splitlines()]
+                self.assertEqual(len(rows), 60)
+                self.assertEqual([r["idx"] for r in rows], list(range(60)))
+                self.assertEqual(summ["dropped_image_frames"], 0)
+                self.assertEqual(summ["saved_image_frames"], 30)
+                self.assertEqual(len(list((rec.session_dir / "frames").iterdir())), 30)

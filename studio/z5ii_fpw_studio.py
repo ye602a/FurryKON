@@ -34,6 +34,10 @@ JUMP_THRESHOLD_384_PX = 18.0  # >=18 px jump in 384x256 space (~283 px on 6048 s
 TRACE_STORAGE_MODES = ("webp_dedup", "event_smart", "raw_dedup")
 DEFAULT_TRACE_STORAGE_MODE = "webp_dedup"
 TRACE_WEBP_QUALITY = 82
+TRACE_WEBP_METHOD = 0  # Fast libwebp preset (~70 fps/thread at 640x424 vs ~19 fps at method=4)
+TRACE_IMAGE_WORKERS = 2
+TRACE_IMAGE_QUEUE_MAX = 512
+TRACE_STOP_DRAIN_TIMEOUT_S = 15.0
 EVENT_SMART_KEEPALIVE_S = 0.5
 EVENT_SMART_PRE_S = 1.0
 EVENT_SMART_POST_S = 1.0
@@ -77,8 +81,8 @@ class AfTraceRecorder:
         self.session_dir: pathlib.Path | None = None
         self.frames_dir: pathlib.Path | None = None
         self._jsonl_fh = None
-        self._write_q: queue.Queue = queue.Queue(maxsize=512)
-        self._writer_thread: threading.Thread | None = None
+        self._write_q: queue.Queue | None = None
+        self._writer_threads: list[threading.Thread] = []
 
         self.t0 = 0.0
         self.frame_idx = 0
@@ -99,6 +103,7 @@ class AfTraceRecorder:
         self._last_keepalive_t = -1e9
         self.unique_image_frames = 0
         self.saved_image_frames = 0
+        self.dropped_image_frames = 0
         self.dedup_skipped_frames = 0
         self._prev_hdr_extra: str = ""
         self._notable_events: list[dict] = []
@@ -131,7 +136,13 @@ class AfTraceRecorder:
             self.stop()
         clean_tag = "".join(c for c in (tag or "general") if c.isalnum() or c in ("-", "_"))[:24] or "general"
         stamp = time.strftime("%Y%m%d_%H%M%S")
-        self.session_id = f"rec_{stamp}_{clean_tag}"
+        base_session_id = f"rec_{stamp}_{clean_tag}"
+        session_id = base_session_id
+        suffix = 2
+        while (REC_DIR / session_id).exists():
+            session_id = f"{base_session_id}_{suffix:02d}"
+            suffix += 1
+        self.session_id = session_id
         self.tag = clean_tag
         self.storage_mode = storage_mode
         self._webp_supported = (storage_mode == "webp_dedup") and self._probe_webp_support()
@@ -158,50 +169,63 @@ class AfTraceRecorder:
         self._last_keepalive_t = -1e9
         self.unique_image_frames = 0
         self.saved_image_frames = 0
+        self.dropped_image_frames = 0
         self.dedup_skipped_frames = 0
         self._prev_hdr_extra = ""
         self._notable_events = []
-        self._write_q = queue.Queue(maxsize=512)
+        img_q: queue.Queue = queue.Queue(maxsize=TRACE_IMAGE_QUEUE_MAX)
+        self._write_q = img_q
         self.active = True
 
-        self._writer_thread = threading.Thread(target=self._writer_loop, daemon=True)
-        self._writer_thread.start()
+        worker_count = TRACE_IMAGE_WORKERS if self._webp_supported else 1
+        self._writer_threads = []
+        for idx_w in range(worker_count):
+            th = threading.Thread(
+                target=self._image_writer_loop,
+                args=(img_q,),
+                name=f"trace-img-{self.session_id}-{idx_w}",
+                daemon=True,
+            )
+            th.start()
+            self._writer_threads.append(th)
         return self.session_id
 
-    def _writer_loop(self) -> None:
+    @staticmethod
+    def _image_writer_loop(img_q: queue.Queue) -> None:
         while True:
-            item = self._write_q.get()
+            item = img_q.get()
             if item is None:
                 break
-            frame_path, jpg_bytes, encode_webp, json_line = item
+            frame_path, jpg_bytes, encode_webp = item
             try:
                 if frame_path is not None and jpg_bytes is not None:
                     if encode_webp:
                         with Image.open(io.BytesIO(jpg_bytes)) as im:
-                            im.save(frame_path, format="WEBP", quality=TRACE_WEBP_QUALITY, method=4)
+                            im.save(
+                                frame_path,
+                                format="WEBP",
+                                quality=TRACE_WEBP_QUALITY,
+                                method=TRACE_WEBP_METHOD,
+                            )
                     else:
                         frame_path.write_bytes(jpg_bytes)
-                if json_line is not None and self._jsonl_fh is not None:
-                    self._jsonl_fh.write(json_line + "\n")
             except Exception:
                 pass
 
-    def _enqueue_write(
+    def _enqueue_image(
         self,
         frame_path: pathlib.Path | None,
         jpg_bytes: bytes | None,
         encode_webp: bool,
-        json_line: str | None,
-    ) -> None:
+    ) -> bool:
+        img_q = self._write_q
+        if img_q is None or frame_path is None or jpg_bytes is None:
+            return False
         try:
-            self._write_q.put_nowait((frame_path, jpg_bytes, encode_webp, json_line))
+            img_q.put_nowait((frame_path, jpg_bytes, encode_webp))
+            return True
         except queue.Full:
-            # Never drop the JSONL telemetry row when image queue is saturated
-            if json_line is not None:
-                try:
-                    self._write_q.put_nowait((None, None, False, json_line))
-                except queue.Full:
-                    pass
+            return False
 
     def record_frame(self, jpg: bytes, hdr: bytes, meta: dict, tel: dict) -> dict:
         """Analyze frame metrics immediately; offload raw JPEG + JSONL write to background writer."""
@@ -278,15 +302,29 @@ class AfTraceRecorder:
                 if self.frames_dir is not None:
                     write_path = self.frames_dir / f"f_{idx:06d}.{ext}"
                     write_bytes = jpg
-                    self.saved_image_frames += 1
-                self._last_saved_rel = rel_frame
+                    if self._enqueue_image(write_path, write_bytes, encode_webp):
+                        self.saved_image_frames += 1
+                        self._last_saved_rel = rel_frame
+                    else:
+                        self.dropped_image_frames += 1
+                        rel_frame = None
+                        self._last_saved_rel = None
+                else:
+                    self._last_saved_rel = rel_frame
             elif self.storage_mode == "raw_dedup":
                 rel_frame = f"frames/f_{idx:06d}.jpg"
                 if self.frames_dir is not None:
                     write_path = self.frames_dir / f"f_{idx:06d}.jpg"
                     write_bytes = jpg
-                    self.saved_image_frames += 1
-                self._last_saved_rel = rel_frame
+                    if self._enqueue_image(write_path, write_bytes, False):
+                        self.saved_image_frames += 1
+                        self._last_saved_rel = rel_frame
+                    else:
+                        self.dropped_image_frames += 1
+                        rel_frame = None
+                        self._last_saved_rel = None
+                else:
+                    self._last_saved_rel = rel_frame
             else:  # event_smart: 1s pre/post ring buffer + 0.5s keepalive raw JPEG
                 if is_jump or is_drop:
                     self._event_until_t = max(self._event_until_t, t_rel + EVENT_SMART_POST_S)
@@ -294,8 +332,10 @@ class AfTraceRecorder:
                     while self._ring_buf:
                         bt, bpath, bjpg = self._ring_buf.popleft()
                         if bt >= cutoff:
-                            self.saved_image_frames += 1
-                            self._enqueue_write(bpath, bjpg, False, None)
+                            if self._enqueue_image(bpath, bjpg, False):
+                                self.saved_image_frames += 1
+                            else:
+                                self.dropped_image_frames += 1
                 should_save = (
                     idx == 0
                     or is_jump
@@ -308,8 +348,15 @@ class AfTraceRecorder:
                     if self.frames_dir is not None:
                         write_path = self.frames_dir / f"f_{idx:06d}.jpg"
                         write_bytes = jpg
-                        self.saved_image_frames += 1
-                    self._last_saved_rel = rel_frame
+                        if self._enqueue_image(write_path, write_bytes, False):
+                            self.saved_image_frames += 1
+                            self._last_saved_rel = rel_frame
+                        else:
+                            self.dropped_image_frames += 1
+                            rel_frame = None
+                            self._last_saved_rel = None
+                    else:
+                        self._last_saved_rel = rel_frame
                     self._last_keepalive_t = t_rel
                 else:
                     rel_frame = None
@@ -366,8 +413,10 @@ class AfTraceRecorder:
                 "frame_file": rel_frame,
             })
 
-        if self.frames_dir is not None:
-            self._enqueue_write(write_path, write_bytes, encode_webp, json.dumps(rec, ensure_ascii=False))
+        # Always write JSONL synchronously on the single recorder thread:
+        # guarantees zero dropped telemetry rows, strict idx ordering, and zero cross-session bleed.
+        if self._jsonl_fh is not None:
+            self._jsonl_fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
         self._prev_has_box = has_box
         self._prev_384 = (x384, y384, w384, h384) if has_box else None
@@ -389,10 +438,6 @@ class AfTraceRecorder:
             return self.last_summary
         self.active = False
         duration_s = max(0.001, round(time.monotonic() - self.t0, 3))
-        if self._writer_thread is not None:
-            self._write_q.put(None)
-            self._writer_thread.join(timeout=5.0)
-            self._writer_thread = None
         if self._jsonl_fh is not None:
             try:
                 self._jsonl_fh.flush()
@@ -400,6 +445,24 @@ class AfTraceRecorder:
             except Exception:
                 pass
             self._jsonl_fh = None
+
+        img_q = self._write_q
+        threads = list(self._writer_threads)
+        self._write_q = None
+        self._writer_threads = []
+        if img_q is not None and threads:
+            deadline = time.monotonic() + TRACE_STOP_DRAIN_TIMEOUT_S
+            for _ in threads:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    break
+                try:
+                    img_q.put(None, timeout=rem)
+                except queue.Full:
+                    break
+            for th in threads:
+                rem = max(0.0, deadline - time.monotonic())
+                th.join(timeout=rem)
 
         sdir = self.session_dir
         if sdir is None:
@@ -459,6 +522,7 @@ class AfTraceRecorder:
             "total_frames": self.frame_idx,
             "unique_image_frames": self.unique_image_frames,
             "saved_image_frames": self.saved_image_frames,
+            "dropped_image_frames": self.dropped_image_frames,
             "dedup_skipped_frames": self.dedup_skipped_frames,
             "avg_fps": round(self.frame_idx / duration_s, 2),
             "locked_frames": self.locked_frames,
@@ -545,6 +609,7 @@ class AfTraceRecorder:
             "storage_mode": self.storage_mode,
             "frames": self.frame_idx,
             "saved_frames": self.saved_image_frames,
+            "dropped_frames": self.dropped_image_frames,
             "dedup_skipped": self.dedup_skipped_frames,
             "locked_frames": self.locked_frames,
             "jump_events": self.jump_events,
