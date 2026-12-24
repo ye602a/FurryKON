@@ -11,7 +11,7 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
 - **Photo focus mode** (Z5II C 1.20, `0xD061`) — `0=AF-S / 1=AF-C / 5=AF-A / 4=MF`. Unknown values leave all four buttons unselected.
 - **High-FPS LiveView + Click-to-Focus**: Direct `0x9428` LiveViewEx streaming with sensor-space coordinate mapping (`0x9205` + `0x90C1`) and monotonic epoch-gated stream attachment.
 - **AF Telemetry Trajectory Recorder**: Records `640×424` LiveView frames + `384×256` normalized AF box coordinates (`af_trace.jsonl`), automatically counts lock rate / drops / `>=18 px` L/R eye jumps, draws jump trails, and exports clean evaluation bundles to `studio/exports/` (or `$FURRYKON_EXPORT_DIR`). Built-in consecutive-frame byte deduplication eliminates ~55% duplicate LiveView polling frames with zero telemetry loss, with 3 selectable storage profiles:
-  - **WebP Dedup (`webp_dedup`, default)**: Byte-deduplicated full-resolution `640×424` WebP (Q82), typically ~6–9× smaller than raw JPEG sequences;
+  - **WebP Dedup (`webp_dedup`, default)**: Byte-deduplicated full-resolution `640×424` WebP (Q82, fast `method=0` with dual background encoder workers and synchronous ordered JSONL logging — live-verified 0-drop at `65–67 fps` across 3,000–5,800 frame Z5II sessions), typically ~6–9× smaller than raw JPEG sequences;
   - **Event Smart (`event_smart`)**: 0.5s keepalive + ±1.0s raw JPEG ring buffer around every jump/drop event (~15–35× smaller while keeping exact camera JPEG bytes around anomalies);
   - **Raw Dedup (`raw_dedup`)**: Byte-deduplicated original camera JPEG frames (~2.3× smaller).
 
@@ -45,6 +45,7 @@ No HDMI capture card or firmware modification is required:
      - For `0x9428`, Studio reads the box count at `+0x2C` and the zero-based index at `+0x2D` before filtering empty slots. This keeps an area box inserted ahead of the selected box from causing false jumps. An invalid index or empty selection falls back to the first valid box. A zero count still permits a legacy box at `+0x30`.
      - Each row retains `af_slot0_sensor_xywh`, `af_box_count`, `af_selected_idx` and the six raw bytes `lv_af_flags_29_2e` in hex. Rows with multiple valid boxes include `af_boxes_sensor_xywh` in wire order.
    - `session_summary.json` & `preview_events/`: Automated lock-rate/drop-rate/jump-rate metrics plus up to 10 annotated jump/drop preview frames with trail vectors.
+     - `dropped_image_frames` reports any unique frames whose image write was dropped under extreme disk stall (telemetry rows in `af_trace.jsonl` are always written synchronously in strict `idx` order and never dropped; healthy sessions report `dropped_image_frames: 0`).
      - `jump_pairs_le_15f` counts consecutive jump pairs up to 15 frames apart. Three closely spaced jumps count as two pairs.
      - `selected_idx_nonzero_frames` counts frames in which a valid nonzero index selected a box beyond slot zero. Fallbacks are excluded.
      - `fixed_grid_jumps` counts each jump once if either sensor box measures exactly 254×286 pixels. Both diagnostics leave the original jump total unchanged.

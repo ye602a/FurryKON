@@ -263,7 +263,16 @@ python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --for
 
 ---
 
-### 🤝 突破当前瓶颈：我们需要你的共创助力
+### 🤝 突破当前瓶颈：我们的 4 个真实困境与你的共创助力
+
+> **深度实证复盘**：关于 12,706 帧 Z5II `v1.1.0` 多兽头自动区域实测、为什么我们克制地选择不强行魔改自动区域粘滞、Issue #5 深嵌兽眼 PDAF 机理，以及完整的 4 大现实瓶颈拆解，请阅读专题长文 **[docs/05_auto_area_multi_fursuit_and_bottlenecks.md](docs/05_auto_area_multi_fursuit_and_bottlenecks.md)**。
+
+| 当前真实困境 | 卡在哪里？ | 最需要你的帮助 |
+| :--- | :--- | :--- |
+| **1. 跨场次数据不足（核心瓶颈）** | Z5II 固件层 5 层协同已逼近安全天花板，远景 `10–13 px` 小眼抖动、微糊与 Kig/写实/新兽设泛化只能靠 **V4 数据与模型** 治本 | 通过 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data)（[60 秒说明](https://github.com/ye602a/OpenFurryAF-Data/blob/main/docs/FAQ_for_fursuiters.md)）或 QQ 群 **`1138899741`** 贡献中远景/困难光线/新兽设样片与 Studio 调试包 |
+| **2. 自动区域多人固件安全边界** | 离线算法已验证可大幅压降跨头跳，但现有安全工作页已满且缺全流程真机并发验证，坚持安全优先不冒险硬刷（多人合照推荐用原厂 **`AF-C + 3D 跟踪 + Furry`**） | 欢迎熟悉 EXPEED 7 RTOS 内存/多核仿真与底层诊断的开发者交流共建 |
+| **3. 深嵌兽眼 PDAF 缺成对 RAW** | [Issue #5](https://github.com/ye602a/FurryKON/issues/5) 机理已锁定，但缺同机位“单点准焦 vs 主体侦测前焦”的成对 `.NEF` RAW | 遇到深嵌眼片前焦的摄影师在 [Issue #5](https://github.com/ye602a/FurryKON/issues/5) 协助提供成对对比样本 |
+| **4. 跨机型缺物理机身实测** | 无物理 Z6III / Z50II / Z7 II / Z6 II 机身，绝不盲发未验证刷机包 | Z6III (`C 2.01`) / Z50II (`C 1.11`) 机主跑只读 `probe-expeed7` 到 [Discussion #6](https://github.com/ye602a/FurryKON/discussions/6) 贴 `probe_report.json`（禁传 `.bin`）；Z7 II / Z6 II 机主到 [Discussion #4](https://github.com/ye602a/FurryKON/discussions/4) 共测 |
 
 **Z6III / Z50II 机主**可按[只读指南](docs/04_z6iii_z50ii_seed_testing_guide.md)参与。请只在 GitHub Discussions 分享 `probe-expeed7` 生成的 `probe_report.json` 文本，所有 `.bin` 均留在本机。
 
@@ -308,7 +317,8 @@ FurryKON/
     ├── 01_model_training_retrospective.md       # 精品长文 #1：模型训练演进、129 点 LUT 消融与 10 大踩坑复盘
     ├── 02_z5ii_expeed7_firmware_architecture.md # 精品长文 #2：EXPEED 7 五层协同逆向与 Stage 2A/2B/2C 工程全景
     ├── 03_z5ii_backup_build_flash_guide.md      # 精品长文 #3：Z5II C 1.20 零密钥备份、安全构包、刷写与一键回滚手册
-    └── 04_z6iii_z50ii_seed_testing_guide.md     # probe-expeed7 · Z6III / Z50II 只读双读与报告分享
+    ├── 04_z6iii_z50ii_seed_testing_guide.md     # probe-expeed7 · Z6III / Z50II 只读双读与报告分享
+    └── 05_auto_area_multi_fursuit_and_bottlenecks.md # 精品长文 #5：12,706 帧多兽头实证复盘、PDAF 机理与当前四大瓶颈
 ```
 
 ---
@@ -387,7 +397,14 @@ python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --for
 
 ---
 
-### 🤝 Breaking the Data Bottleneck: How You Can Help
+### 🤝 Breaking the Data Bottleneck: 4 Real Bottlenecks & How You Can Help
+
+> **Full Research Retrospective**: See **[docs/05_auto_area_multi_fursuit_and_bottlenecks.md](docs/05_auto_area_multi_fursuit_and_bottlenecks.md)** for our 12,706-frame live Z5II `v1.1.0` multi-fursuit benchmark, why we chose engineering restraint over Auto-Area sticky firmware patches, recessed eye-mesh PDAF findings, and all four current bottlenecks.
+
+- **1. Cross-venue data bottleneck (top priority for V4)**: Firmware-level EXPEED 7 co-design has reached its practical safety ceiling on Z5II `v1.1.0`; stabilizing distant `10–13 px` small eyes, slight blur, and Kig/realistic/new fursuit designs requires cross-venue data via [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) / QQ Group **`1138899741`**.
+- **2. Safe working-RAM & concurrency limits for Auto-Area multi-subject firmware**: Offline first-principles utility hysteresis (`M3+M4`) cut cross-head jumps by `65.6%` with `0` exit stale-hold, but we refuse to risk tracker/PDAF split-brain or unverified RAM expansion (use native **`AF-C + 3D-Tracking + Furry`** for 3+ group shots). EXPEED 7 RTOS / emulator researchers are welcome to collaborate.
+- **3. Paired `.NEF` RAWs for [Issue #5](https://github.com/ye602a/FurryKON/issues/5)**: Need same-tripod Single-Point (sharp eye mesh) vs Subject-Detection (front-focus on rim/nose) `.NEF` pairs before touching PDAF selection weights.
+- **4. Physical multi-body hardware**: Need read-only `probe_report.json` text from Z6III (`C 2.01`) / Z50II (`C 1.11`) owners in [Discussion #6](https://github.com/ye602a/FurryKON/discussions/6) (never upload `.bin` files) and Dual EXPEED 6 testing in [Discussion #4](https://github.com/ye602a/FurryKON/discussions/4).
 
 **Z6III and Z50II owners** can share the text of `probe_report.json` from [`probe-expeed7`](docs/04_z6iii_z50ii_seed_testing_guide.md) in GitHub Discussions. Keep every `.bin` file private.
 
