@@ -16,6 +16,15 @@
 - [x] **FurryKON × FPW Studio**：免换驱动 Windows 原生 WebView2 实时取景、单机自动直连/多机一键切换、零滚动双标签工作区、点击对焦与 AF 遥测轨迹录制工作站（FPW UIKIT（作者：折纸千野））。录制支持连续帧字节级去重和三档存储（`WebP Dedup` / `Event Smart` / `Raw Dedup`）。
 - [x] **Tier 0 + Tier 1 洁净室发布与防回归底座**：跨平台本地确定性组装 CLI（`furrykon_cli.py`，支持 `build-model --weights` / `--weights-sha256` 独立权重包挂载与 5,681 指令骨架强门禁）、全仓 80 项双模式（`python` / `python -O`）防回归单测与中文主版冷启动落地协议（`AGENT_MERGE_GUIDE.md`）。
 
+### 当前待解决问题与专项攻关（Known Open Issues & Active Research）
+- [ ] **双兽头同框大跨度跳头与短断（Stage 2E · [Issue #3](https://github.com/ye602a/FurryKON/issues/3) 续项）** — *正在推进*
+  - `v1.1.0` 的 `BH-02d` 已解决单兽头高频左右眼乒乓跳；当画面内同时出现两颗高分兽头时，仍可能出现跨头抢主或短暂空窗。
+  - 当前按证据纪律推进 **Stage 2E 双兽头防抢主设计**：先核清自动竞争与手动/指定选组事件来源及独立安全工作内存，再经只读影子观测与真机 `AF-C` 验收，在绝不干扰方向键/Fn/OK/半按人工切目标的前提下，为原主头引入短时黏性与体量/中心快让权。
+- [ ] **深嵌兽眼片前焦 / 鼻头与眼眶抢焦（EXPEED 7 PDAF 选格 · [Issue #5](https://github.com/ye602a/FurryKON/issues/5)）** — *机理已定位，待对照 RAW 与离线对照*
+  - **现象**：部分立体深嵌眼片兽头在单点 AF 下 100% 精准，而在宽区域或主体侦测开启时偶尔稳定合焦在更靠前的鼻头、眼眶或脸颊。
+  - **底层实证与社区交叉印证**：离线反汇编与公开社区 EXPEED 7 对焦机理研究（[Tony-Liu217/Nikon-Z8-Expeed7-AF-Research-and-Optimization](https://github.com/Tony-Liu217/Nikon-Z8-Expeed7-AF-Research-and-Optimization)、[KFusen/expeed7-NeuralAEAF](https://github.com/KFusen/expeed7-NeuralAEAF)）共同指向同一机制——显示眼框与实际 PDAF 测距眼槽分路，窄眼框（水平跨 `≤4` 列）在精细网格下因相邻测距窗水平交叠而拉入外围前景，并走**无权重最小值（谁近听谁）**投票；同时存在头眼差退头与竖拍眼高门槛，盲目把眼框固定缩到 50% 或硬缩成单格反而容易触发极小值抢焦、跳眼退头或远景漏焦。
+  - **规划解法**：结合实拍对照 RAW 核实命中路径，以 **「V4 紧贴可见眼片去外眶标注」×「仅对 `Furry` 有效眼启用的眼心距离加权多格融合（独立洁净室实现）」** 做 2×2 消融验证，不采用无条件硬缩框。
+
 ### 中长期技术演进方向（按最新实证审计与消融实验更新）
 1. **「双引擎底层离线工具链（PCNNP + NeuPro-S）」** — *已初步建成，持续补充硬件夹具*
    - **PCNNP `754` 逐比特 FP16 离线仿真 + BA2 `Design B` 联合验证链（Gate A）**：基于 EXPEED 7 IPU 实证算术规则（`u8/256` 输入、16-lane RTZ/FTZ 平衡归约树），已完成同源 `744` 公开物理夹具 0-bit 对齐、Z5II `754` 离线软件回归、以及全量 800 帧实拍轨迹回放与 `--weights` 外部权重诊断管线（同输入 Z5II `754` 实机原始头部夹具仍待补充）。
@@ -50,6 +59,15 @@
 - [x] **Stage 2D (`BH-02d`)** uses the paired-eye midpoint, head center (`+2A0`) and width (`+298`) to eliminate rapid eye switching caused by single-eye flicker. `z5ii-bh02c` retains the previous behavior.
 - [x] **FurryKON × FPW Studio**: Driver-free Windows WPD/MTP LiveView, zero-click auto-connect / in-UI multi-camera switcher, zero-scroll 2-tab workspace, click-to-focus, and AF trajectory telemetry workstation (FPW UIKIT（作者：折纸千野）). Recording supports byte-level deduplication of consecutive frames and three storage modes (`WebP Dedup` / `Event Smart` / `Raw Dedup`).
 - [x] **Tier 0 + Tier 1 Clean-Room Release & Regression Suite**: Unified deterministic local assembler (`furrykon_cli.py`, including `build-model --weights` / `--weights-sha256` external weight-pack support with strict 5,681-command skeleton locking), 80-test dual-mode (`python` / `python -O`) clean-room regression suite, and end-to-end AI Agent guide (`AGENT_MERGE_GUIDE.md`).
+
+### Known Open Issues & Active Research
+- [ ] **Dual-Fursuit Same-Frame Head Hijacking & Short Drops (Stage 2E · [Issue #3](https://github.com/ye602a/FurryKON/issues/3) Follow-Up)** — *In Progress*
+  - `v1.1.0` (`BH-02d`) addresses single-head high-frequency L/R eye ping-pong; when two high-scoring fursuit heads share the frame, cross-head primary hijacking and brief tracking dropouts can still occur.
+  - Engineering work is advancing on **Stage 2E Dual-Head Sticky Arbitration**: verifying exact automatic-vs-manual/explicit event provenance and isolated writable working RAM first, followed by read-only shadow telemetry and live `AF-C` validation — adding short-horizon primary stickiness with area/center fast-yield while strictly preserving manual multi-selector, `Fn`, `OK`, and half-press responsiveness.
+- [ ] **Recessed Eye-Mesh Front-Focus onto Nose / Eye-Rim / Cheek (EXPEED 7 PDAF Cell Selection · [Issue #5](https://github.com/ye602a/FurryKON/issues/5))** — *Root Cause Mapped, Pending Contrast RAWs & Controlled Ablation*
+  - **Symptom**: On deep-recessed fursuit eyes, Single-Point AF hits the eye mesh reliably, whereas Wide-area AF or Subject Detection can consistently bias focus onto the closer nose tip, eye rim, or cheek.
+  - **Empirical & Community Cross-Verification**: Offline disassembly and public EXPEED 7 AF research ([Tony-Liu217/Nikon-Z8-Expeed7-AF-Research-and-Optimization](https://github.com/Tony-Liu217/Nikon-Z8-Expeed7-AF-Research-and-Optimization), [KFusen/expeed7-NeuralAEAF](https://github.com/KFusen/expeed7-NeuralAEAF)) converge on the same underlying behavior — display eye boxes and actual PDAF eye slots follow separate pipelines, and narrow eye boxes (`≤4` spanned columns) pull in overlapping horizontal strips and fall into **unweighted minimum (closest-cell) selection**, alongside head-eye delta fallback and vertical eye-height gates. Naive fixed-percentage box shrinking or forcing a single cell backfires (triggering outlier min-cell capture, eye-height skipping, or background misses).
+  - **Planned Path**: Confirm active paths on contrast NEF RAWs, then run a 2×2 ablation combining **tighter V4 visible-eye-mesh labeling (trimming rim/fur)** with a clean-room **eye-center distance-weighted multi-cell fusion** scoped strictly to valid `Furry` eye detections.
 
 ### Mid-to-Long-Term Research Tracks (Updated After Empirical Audits & Ablations)
 1. **Dual-Engine Offline Toolchains (PCNNP + NeuPro-S)** — *Core Offline Infrastructure Built*
