@@ -609,14 +609,14 @@ class TraceStorageOptimizationTests(unittest.TestCase):
 
             with patch.object(app, "REC_DIR", rec_root), \
                  patch.object(app, "TRACE_IMAGE_WORKERS", 1), \
-                 patch.object(app, "TRACE_STOP_DRAIN_TIMEOUT_S", 0.05), \
                  patch.object(app.AfTraceRecorder, "_image_writer_loop", staticmethod(selective_stall_loop)):
                 rec = app.AfTraceRecorder()
                 s1_id = rec.start("general", storage_mode="webp_dedup")
                 first_session_loop_started.wait(timeout=1.0)
                 for i in range(4):
                     rec.record_frame(jpgs[i], b"", {"af_box_sensor_xywh": [1000, 1000, 100, 100]}, {"focus_mode": 1})
-                rec.stop()  # times out while worker 1 is still stalled on s1's local queue
+                with patch.object(app, "TRACE_STOP_DRAIN_TIMEOUT_S", 0.05):
+                    rec.stop()  # times out while worker 1 is still stalled on s1's local queue
                 s1_dir = rec.session_dir
 
                 s2_id = rec.start("general", storage_mode="webp_dedup")

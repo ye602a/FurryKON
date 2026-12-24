@@ -5,6 +5,7 @@ Zero PyTorch required (Python 3.10+ & NumPy only).
 Zero Nikon firmware bytes or decryption keys stored in this repository.
 
 Subcommands:
+  probe-expeed7  Inspect local EXPEED 7 P0 reads or a standalone EG and print shareable JSON.
   verify-dump  Verify a user-supplied 128 MiB Nikon Z5II C 1.20 P0_read1.bin backup
                via B+ layered gates (hard EG SHA-256 + anchor unit hashes + BootLoader
                code/DRAM-parameter inspection; ignores per-body Unit 14 DRAM training save
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import ntpath
 import os
 import pathlib
 import sys
@@ -35,6 +37,7 @@ sys.path.insert(0, str(REPO_ROOT / "z5ii"))
 import build_z5ii_zplugin as z5ii_builder  # noqa: E402
 
 from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
+from pcnnp_tools.expeed7_probe import EXPEED7_NOR_PROFILES, probe  # noqa: E402
 
 GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
@@ -195,6 +198,66 @@ def cmd_verify_dump(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
+def _windows_path_key(path: pathlib.PurePath) -> pathlib.PureWindowsPath:
+    """Compare DOS, UNC and extended-length spellings in one namespace."""
+    value = ntpath.normcase(ntpath.normpath(path))
+    if value.startswith("\\\\?\\unc\\"):
+        value = "\\\\" + value[8:]
+    else:
+        value = value.removeprefix("\\\\?\\")
+    return pathlib.PureWindowsPath(value)
+
+
+def _is_repo_output(path: pathlib.Path) -> bool:
+    resolved = path.resolve()
+    if os.name == "nt":
+        root = _windows_path_key(REPO_ROOT)
+        if any(_windows_path_key(p).is_relative_to(root) for p in (path.absolute(), resolved)):
+            return True
+    elif resolved.is_relative_to(REPO_ROOT):
+        return True
+    # A drive alias or junction may still have a different canonical spelling.
+    # Compare identities up to the volume root, including for new directories.
+    for ancestor in (resolved, *resolved.parents):
+        try:
+            if os.path.samefile(ancestor, REPO_ROOT):
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
+def cmd_probe_expeed7(args: argparse.Namespace) -> None:
+    inputs = [args.p0, args.p0_second, args.eg]
+    outputs = [p for p in (args.out_report, args.out_eg, args.out_stock_754) if p is not None]
+    try:
+        if any(_is_repo_output(path) for path in outputs):
+            raise ValueError("All probe outputs must be outside the repository")
+        check_outputs(inputs, outputs)
+        report, data, full_crc = probe(args.model, p0=args.p0, p0_second=args.p0_second, eg=args.eg)
+        profile = EXPEED7_NOR_PROFILES[args.model]
+        if args.out_eg and len(data) > profile.eg_max_end - profile.eg_base:
+            raise ValueError("Cannot export a standalone EG exceeding the safe window")
+        encoded = json.dumps(report, indent=2, allow_nan=False) + "\n"
+        with OutputBatch(inputs) as batch:
+            if args.out_stock_754:
+                matches = [c for c in report["pcnnp_containers"] if c["compatible_with_v33c_weights"]]
+                if len(matches) != 1:
+                    raise ValueError(f"Expected one compatible PCNNP 754, found {len(matches)}")
+                offset = int(matches[0]["eg_offset_hex"], 16)
+                batch.stage(args.out_stock_754).write_bytes(data[offset:offset + matches[0]["total_bytes"]])
+            if args.out_eg:
+                batch.stage(args.out_eg).write_bytes(data)
+            if args.out_report:
+                batch.stage(args.out_report).write_bytes(encoded.encode("utf-8"))
+            batch.publish()
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"probe-expeed7: {exc}") from None
+    if full_crc is not None:
+        print(f"local_only_do_not_share_raw_dump: bootloader_full_crc32={full_crc}", file=sys.stderr)
+    sys.stdout.write(encoded)
+
+
 def cmd_extract_eg(args: argparse.Namespace) -> None:
     p0_path: pathlib.Path = args.p0.resolve()
     out_path = args.out.absolute()
@@ -290,9 +353,27 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
 
 
+class _StoreOnce(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} may only be specified once")
+        setattr(namespace, self.dest, values)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_probe = sub.add_parser("probe-expeed7", help="Inspect local EXPEED 7 backups and print shareable JSON")
+    p_probe.add_argument("--model", required=True, choices=tuple(EXPEED7_NOR_PROFILES), action=_StoreOnce)
+    probe_src = p_probe.add_mutually_exclusive_group(required=True)
+    probe_src.add_argument("--p0", type=pathlib.Path, help="First 128 MiB P0 read")
+    probe_src.add_argument("--eg", type=pathlib.Path, help="Already isolated plaintext EG")
+    p_probe.add_argument("--p0-second", type=pathlib.Path, help="Independent second P0 read")
+    p_probe.add_argument("--out-eg", type=pathlib.Path, help="Private EG outside this repository")
+    p_probe.add_argument("--out-stock-754", type=pathlib.Path, help="Unique compatible model, private and outside this repository")
+    p_probe.add_argument("--out-report", type=pathlib.Path, help="Shareable JSON outside this repository")
+    p_probe.set_defaults(func=cmd_probe_expeed7)
 
     p_ver = sub.add_parser("verify-dump", help="Verify your 128 MiB Z5II C 1.20 P0_read1.bin backup or standalone stock EG")
     ver_src = p_ver.add_mutually_exclusive_group(required=True)
@@ -325,7 +406,7 @@ def main() -> None:
     p_z5.add_argument(
         "--profile",
         choices=z5ii_builder.RELEASE_DIGESTS,
-        action=z5ii_builder.ProfileOnce,
+        action=_StoreOnce,
         help="z5ii-full (default: V3.3C + Stage 2A/2B/2D BH-02d + UI), "
              "z5ii-bh02c (legacy Stage 2C rollback), "
              "z5ii-full-g20_30 (max distant eye), or z5ii-model-only (0 code/UI edits)",
@@ -338,7 +419,7 @@ def main() -> None:
     args = ap.parse_args()
     if args.cmd == "build-z5ii" and args.profile is None:
         args.profile = "z5ii-full"
-    if args.cmd == "verify-dump" and args.eg is not None and args.p0_second is not None:
+    if args.cmd in ("verify-dump", "probe-expeed7") and args.eg is not None and args.p0_second is not None:
         ap.error("--p0-second requires --p0 and cannot be used with --eg")
     args.func(args)
 
