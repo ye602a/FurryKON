@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.2.1 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -187,7 +187,7 @@ AF 轨迹录制对连续重复帧做字节级去重，逐帧遥测仍完整保�
 
 #### 🤖 懒人推荐：交给你的 AI Agent 从 0 到 1 引导落地
 如果你使用 **Antigravity / Claude Code / OpenAI Codex / Cursor**，把本仓库交给你的 Agent 并附一句话：
-> 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **已核实的 SD 槽** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验，最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
+> 请先完整阅读本仓库的 `AGENT_MERGE_GUIDE.md` 和 `docs/03_z5ii_backup_build_flash_guide.md`，一步步指导我确认 Z5II 固件为 `C 1.20`、准备上游开源 `AnyZcam` 工具链（含 `ZFlashCore` / `ZFlashCli` / `cardtool` 或 `ZFlashKit`）并在机身 **已核实的 SD 槽** 完成双读备份（或使用我本地原厂 `EG`），然后运行 `furrykon_cli.py` 完成洁净组装与全部 SHA-256 / 离线回放校验（如果我需要叠加其他社区 `.zplugin` / `patched.eg`，请一并按 `v1.2` 叠加与冲突分诊流程执行，未经确认不开启实验低页选项），最后给出刷写与回滚步骤（未经我明确确认绝不向相机写入任何字节）。
 
 #### 方式 A（Tier 0 · 跨机型 EXPEED 7 模型组装）：`build-model`（兼容别名 `build-z8`）
 
@@ -234,25 +234,25 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 > USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
 
-#### Z5II v1.2.0 · 离线叠加与代码重定位
+#### Z5II v1.2 · 离线叠加与代码重定位
 
-保留 v1.1.0 四套原厂输出。始终提供纯原厂 `--p0` 或 `--eg`，再任选一个第三方输入。以下两条命令各自独立。
+保留 v1.1.0 四套原厂输出。始终提供纯原厂 `--p0` 或 `--eg`，再任选一个第三方输入。以下两条命令各自独立（建议把备份与第三方输入放在仓库外或 `backups/` 目录，切勿提交到 Git）。
 
 ```bash
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
 python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
 ```
 
-构建器按[补丁契约](z5ii/patch_manifest.json)核对目标字节，在可执行区寻找空位，最终生成一个从原厂到组合结果的插件。有可用安装历史时，`revert` 一次撤销两层。请先审查第三方来源，离线回放无法验证对焦行为。
+构建器按[补丁契约](z5ii/patch_manifest.json)核对目标字节，在可执行区寻找空位，最终生成一个从原厂到组合结果的插件（默认命名为 `<profile>-custom-c120.zplugin`，如 `z5ii-full-custom-c120.zplugin`；在同一目录测试多种组合时建议加 `--out <自定义文件名.zplugin>` 避免互相覆盖）。有可用安装历史时，`revert` 一次撤销两层（若当前使用上游 `ZFlashCore 0.2.1` 遇 `archive=orphan`，请先备妥 `stock_eg_c120.bin` 按手册第五节处理）。请先审查第三方来源，离线回放无法验证对焦行为。
 
 | 冲突位置 | 处理办法 |
 | --- | --- |
-| 字符串、图标或菜单 | `--no-ui` 保留第三方界面 |
+| 字符串、图标或菜单 | `--no-ui` 保留第三方界面（机内 754 槽将显示原厂「飞机」或第三方 UI，不会出现 `Furry`/狼头） |
 | BA2 解码区 | `--no-ba2` 跳过 Top-32 并自动改用 0.30/0.50/0.80 曲线 |
 | AF 钩子或启动栈 | `--no-af-hooks` 跳过全部 AF 代码和 BSS 分配。仅在独立实验中显式用 `--allow-low-bss-page` 尝试低页 |
 | 模型或排序表 | 停止构建，换用未占用该槽的输入 |
 
-`z5ii-model-only` 拒绝冗余跳过参数。发生冲突请按报错的层名、VA、EG 偏移、NOR 单元和摘要定位，详见[操作手册](docs/03_z5ii_backup_build_flash_guide.md)。叠加或跳过模块的结果不沿用实机黄金标记。
+`z5ii-model-only` 拒绝冗余跳过参数。发生冲突请按报错的层名、VA、EG 偏移、NOR 单元、摘要与附带重试提示定位，详见[操作手册](docs/03_z5ii_backup_build_flash_guide.md)。叠加或跳过模块的结果不沿用实机黄金标记。
 
 ---
 
@@ -395,7 +395,7 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
 
-### Z5II stacking and relocation (v1.2.0)
+### Z5II stacking and relocation (v1.2)
 
 Keep the v1.1.0 stock profiles reproducible. Supply verified stock with `--p0` or `--eg`, then choose one of the following independent examples.
 
@@ -404,9 +404,9 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin othe
 python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
 ```
 
-The [patch contract](z5ii/patch_manifest.json) describes local guards, executable caves and the boot stack ceiling. With a usable installation history, one revert removes both layers. Review third-party provenance separately. Replay cannot establish AF compatibility.
+The [patch contract](z5ii/patch_manifest.json) describes local guards, executable caves and the boot stack ceiling. Stacked or module-skipped builds write `<profile>-custom-c120.zplugin` (e.g., `z5ii-full-custom-c120.zplugin`) by default — pass `--out` or a dedicated `--out-dir` when comparing multiple combinations. With a usable installation history, one revert removes both layers (on upstream `ZFlashCore 0.2.1` where `archive=orphan` applies, keep `stock_eg_c120.bin` ready per the safety guide). Review third-party provenance separately. Replay cannot establish AF compatibility.
 
-On a conflict, check the layer, VA, EG offset, NOR unit and both hashes. Use `--no-ui` for UI conflicts, `--no-ba2` for decoder conflicts (automatic 0.30/0.50/0.80 gates), or `--no-af-hooks` for AF or BSS conflicts. Only opt into `--allow-low-bss-page` for an experimental low page when upward allocation would overlap the stack. Model and rank conflicts require a different input. The model-only profile rejects redundant skips. Stacked and skipped builds never inherit the hardware golden flags.
+On a conflict, check the layer, VA, EG offset, NOR unit, both hashes and the printed retry hint. Use `--no-ui` for UI conflicts (slot 754 keeps stock Airplane or third-party menu labels/icons instead of `Furry`/wolf), `--no-ba2` for decoder conflicts (automatic 0.30/0.50/0.80 gates), or `--no-af-hooks` for AF or BSS conflicts. Only opt into `--allow-low-bss-page` for an experimental low page when upward allocation would overlap the stack. Model and rank conflicts require a different input. The model-only profile rejects redundant skips. Stacked and skipped builds never inherit the hardware golden flags.
 
 ---
 

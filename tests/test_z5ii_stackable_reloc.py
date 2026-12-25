@@ -233,11 +233,18 @@ class StackTests(unittest.TestCase):
         summary = b.build_zplugin(**self.args, stack_zplugin=third)
         self.assertTrue(summary["stacked"])
         self.assertFalse(summary["matches_live_verified_golden_plugin"])
+        self.assertEqual(summary["stack_input_name"], third.name)
+        self.assertEqual(summary["stack_input_sha256"], sha256(third.read_bytes()).hexdigest())
+        self.assertEqual(summary["third_party_touched_phys_nor_units"], [22])
+        self.assertIn(28, summary["furrykon_touched_phys_nor_units"])
         self.assertEqual(summary["third_party_changed_bytes"], 1)
         self.assertEqual(summary["changed_bytes"], summary["furrykon_changed_bytes"] + 1)
         composed = b.replay_zplugin(self.out, stock)
         self.assertEqual(composed[0x1234], data[0x1234])
-        self.assertEqual(b.build_zplugin(**self.args, base_eg=self.base)["plugin_sha256"], summary["plugin_sha256"])
+        base_summary = b.build_zplugin(**self.args, base_eg=self.base)
+        self.assertEqual(base_summary["plugin_sha256"], summary["plugin_sha256"])
+        self.assertEqual(base_summary["stack_input_name"], self.base.name)
+        self.assertEqual(base_summary["stack_input_sha256"], sha256(self.base.read_bytes()).hexdigest())
         with self.assertRaisesRegex(ValueError, "original installed"):
             b.replay_zplugin(self.out, bytes(data))
 
@@ -439,3 +446,63 @@ class StackTests(unittest.TestCase):
             args = build.call_args.kwargs
             self.assertTrue(args["no_ba2"] and args["no_af_hooks"] and args["no_ui"])
             self.assertEqual(args["rank_table_path"].name, "rank_table_754_v3_3c.bin")
+
+    def test_conflict_hints_fail_fast_and_cli_summary(self):
+        # 1) Conflict hints per module
+        stock = bytes(b.EG_LEN)
+        for off, flag in ((b.PCNNP754_EG_OFF + 4, "slot 754 is occupied"),
+                          (0x1DE3576, "--no-ba2"),
+                          (0x40FC7934 - b.BASE_VA, "--no-af-hooks")):
+            base = bytearray(stock)
+            base[off] = 1
+            with self.subTest(flag=flag), self.assertRaisesRegex(b.PatchConflictError, flag):
+                b.guard_targets(stock, base, ui=False, model=True, rank=True, **b.release_stages("z5ii-full"))
+        # 2) v5 header format hint
+        bad_v5 = self.dir / "v5.zplugin"
+        bad_v5.write_bytes(b"SAPLUGIN" + struct.pack("<I", 5) + bytes(64))
+        with self.assertRaisesRegex(ValueError, "SAPLUGIN v6 nor-eg"):
+            b.replay_zplugin(bad_v5, bytes(64))
+        # 3) CLI fail-fast before staging model + PatchConflictError tag
+        data = self.synthetic()
+        data[0x40FC4544 - b.BASE_VA] ^= 1
+        self.base.write_bytes(data)
+        argv = ["cli", "build-z5ii", "--eg", str(self.stock), "--base-eg", str(self.base), "--out-dir", str(self.dir / "o")]
+        with (patch.object(sys, "argv", argv), redirect_stdout(StringIO()) as out,
+              patch("pcnnp_tools.assemble_release.assemble") as mock_assemble,
+              self.assertRaises(SystemExit) as exc):
+            cli.main()
+        mock_assemble.assert_not_called()
+        self.assertNotIn("[1/2]", out.getvalue())
+        self.assertIn("REFUSED: PatchConflictError:", str(exc.exception))
+        self.assertIn("--no-af-hooks", str(exc.exception))
+        # 4) No double REFUSED: prefix when loader raises REFUSED:
+        argv2 = ["cli", "build-z5ii", "--eg", str(self.base), "--out-dir", str(self.dir / "o2")]
+        with patch.object(sys, "argv", argv2), redirect_stdout(StringIO()), self.assertRaises(SystemExit) as exc2:
+            cli.main()
+        self.assertTrue(str(exc2.exception).startswith("REFUSED: "))
+        self.assertFalse(str(exc2.exception).startswith("REFUSED: REFUSED:"))
+        # 5) Terminal summary includes non-golden & --no-ui note
+        fake_summary = {
+            "plugin_sha256": "a" * 64,
+            "plugin_bytes": 1234,
+            "matches_live_verified_golden_plugin": False,
+            "stacked": True,
+            "stack_source": "stack-zplugin",
+            "stack_input_name": "other.zplugin",
+            "third_party_touched_phys_nor_units": [28, 774],
+            "furrykon_touched_phys_nor_units": [22, 25],
+            "touched_unit_count": 4,
+            "skipped_modules": ["ui"],
+            "relocated_caves": {"stage2a_patch2": {"preferred_va": "0x401c8c00", "cave_va": "0x40196000"}},
+            "bss_allocation": {"bss_allocation_mode": "upward", "page_va": "0xa04e1e000"},
+        }
+        argv3 = ["cli", "build-z5ii", "--eg", "stock", "--no-ui"]
+        with (patch.object(sys, "argv", argv3), redirect_stdout(StringIO()) as out3,
+              patch.object(cli, "OutputBatch") as batch, patch("pcnnp_tools.assemble_release.assemble"),
+              patch.object(b, "load_stock_eg_file"), patch.object(b, "build_zplugin", return_value=fake_summary)):
+            batch.return_value.__enter__.return_value.files.__getitem__.side_effect = lambda path: path
+            cli.main()
+        text = out3.getvalue()
+        self.assertIn("NON-GOLDEN (offline-verified only)", text)
+        self.assertIn("0x401c8c00->0x40196000", text)
+        self.assertIn("UI Note:", text)

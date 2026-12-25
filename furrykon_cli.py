@@ -13,10 +13,12 @@ Subcommands:
   extract-eg   Extract and SHA-256-verify the stock 79,915,381 B EG slice from your
                P0_read1.bin for emergency ZFlashCli `flash eg` recovery (never
                touches BootLoader Units 0..21 or calibration tail Units 1432..2047).
-  build-z8     Tier 0: Assemble Z8 C 3.11 Z8M1 offline PCNNP754_FURSUIT_V3_3C.BIN
-               from user-supplied stock pcnnp_754_airplane.bin (zero ROM writes).
-  build-z5ii   Tier 1: End-to-end clean-room assembly + Z5II C 1.20 .zplugin build
-               & full SAPLUGIN v6 offline replay verification from --p0 or --eg.
+  build-model  Tier 0: Assemble cross-camera EXPEED 7 PCNNP 754 & Z8M1 offline
+               PCNNP754_FURSUIT_V3_3C.BIN from user-supplied stock pcnnp_754_airplane.bin
+               (alias: build-z8; zero ROM writes).
+  build-z5ii   Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin build (stock or
+               stackable/relocatable with --stack-zplugin / --base-eg) & full
+               SAPLUGIN v6 offline replay verification from --p0 or --eg.
 """
 from __future__ import annotations
 
@@ -335,23 +337,62 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     check_outputs(inputs, [out_plugin, out_plugin.with_suffix(".zplugin.json")])
     print("[0/2] Checking stock C 1.20 image...")
     if p0_path:
-        z5ii_builder.load_stock_eg_with_report(p0_path)
+        res = z5ii_builder.load_stock_eg_with_report(p0_path)
+        stock_eg = res[0] if isinstance(res, tuple) and res else None
     else:
-        z5ii_builder.load_stock_eg_file(eg_path)
+        stock_eg = z5ii_builder.load_stock_eg_file(eg_path)
+    stages = z5ii_builder.release_stages(profile)
+    if (args.stack_zplugin or args.base_eg) and isinstance(stock_eg, (bytes, bytearray)):
+        print("[0/2] Pre-checking third-party base & target conflicts...")
+        pre_base, _ = z5ii_builder.load_base(stock_eg, args.stack_zplugin, args.base_eg)
+        z5ii_builder.guard_targets(
+            stock_eg,
+            pre_base,
+            ui=(mode != "model-only" and not args.no_ui),
+            model=True,
+            rank=True,
+            stage2a=stages["stage2a"] and not args.no_af_hooks,
+            stage2b_top32=stages["stage2b_top32"] and not args.no_ba2,
+            stage2b_roi=stages["stage2b_roi"] and not args.no_af_hooks,
+            stage2c_bh02c=stages["stage2c_bh02c"] and not args.no_af_hooks,
+            stage2d_bh02d=stages["stage2d_bh02d"] and not args.no_af_hooks,
+        )
     with OutputBatch(inputs) as batch:
         print("[1/2] Staging model and rank tables...")
         assemble(model_args, batch)
-        print(f"[2/2] Verifying {profile} -> {out_plugin.name} ...")
+        print(f"[2/2] Building & verifying {profile} -> {out_plugin.name} ...")
         summary = z5ii_builder.build_zplugin(
             p0_path=p0_path, eg_path=eg_path, mode=mode, out_path=out_plugin,
             model_path=batch.files[model_bin], rank_table_path=batch.files[rank_bin],
             icons_dir=args.icons_dir.resolve(), profile=profile, batch=batch,
-            **z5ii_builder.stack_options(args), **z5ii_builder.release_stages(profile),
+            **z5ii_builder.stack_options(args), **stages,
         )
         batch.publish()
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print("\n[DONE] Offline SAPLUGIN v6 replay PASSED. No camera NOR was modified.")
+    if summary.get("plugin_sha256"):
+        status = "LIVE-VERIFIED GOLDEN" if summary.get("matches_live_verified_golden_plugin") else "NON-GOLDEN (offline-verified only)"
+        print(f"       Output : {out_plugin} ({summary.get('plugin_bytes', 0):,} B, sha256={summary['plugin_sha256'][:16]}...) [{status}]")
+        if summary.get("stacked") or summary.get("skipped_modules"):
+            moved = [
+                f"{k}:{v['preferred_va']}->{v['cave_va']}"
+                for k, v in (summary.get("relocated_caves") or {}).items()
+                if v.get("cave_va") != v.get("preferred_va")
+            ]
+            bss = summary.get("bss_allocation") or {}
+            bss_desc = f"{bss.get('bss_allocation_mode')}@{bss.get('page_va')}" if bss else "none"
+            print(
+                f"       Compose: source={summary.get('stack_source') or 'stock'}"
+                + (f" ({summary.get('stack_input_name')})" if summary.get("stack_input_name") else "")
+                + f", units(3p={len(summary.get('third_party_touched_phys_nor_units') or [])}, "
+                + f"fk={len(summary.get('furrykon_touched_phys_nor_units') or [])}, "
+                + f"total={summary.get('touched_unit_count')}), "
+                + f"skipped={summary.get('skipped_modules') or []}, "
+                + f"caves={' '.join(moved) if moved else 'preferred'}, bss={bss_desc}"
+            )
+        if "ui" in (summary.get("skipped_modules") or []) or profile == "z5ii-model-only":
+            print("       UI Note: UI edits skipped; slot 754 keeps stock Airplane (or third-party) menu label & icon (no Furry/wolf icon).")
     print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
 
 
@@ -427,7 +468,10 @@ def main() -> None:
         try:
             args.func(args)
         except (ValueError, RuntimeError, OSError) as exc:
-            sys.exit(f"REFUSED: {exc}")
+            msg = str(exc)
+            prefix = "" if msg.startswith("REFUSED:") else "REFUSED: "
+            tag = "PatchConflictError: " if isinstance(exc, z5ii_builder.PatchConflictError) else ""
+            sys.exit(f"{prefix}{tag}{msg}")
     else:
         args.func(args)
 

@@ -18,6 +18,9 @@ studio/bridge/*.exe
 studio/bridge/*.dll
 
 # STRICT CLEAN-ROOM FENCE: NEVER commit Nikon firmware, dumps, keys, or assembled .zplugin files!
+backups/
+*.eg
+*.EG
 *.zplugin
 *.zplugin.json
 P0_*.bin

@@ -1,6 +1,6 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **v1.2.0 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
+> **v1.2.1 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
 > 在继续前请务必确认：
 > 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡** 使用充满电的电池或稳定的受控供电。备份存储卡并确认 MBR Entry 0 与 FAT32。刷写有导致设备无法启动的风险。
@@ -108,7 +108,7 @@ python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 
 ## 四、本地洁净组装与全量离线完整性校验（Tier 1）
 
-v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.2.1 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 
 在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2D `BH-02d` 双眼防跳补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放完整性校验」（全程不接触相机）：
 
@@ -135,21 +135,21 @@ python furrykon_cli.py build-z5ii \
   - `"eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg: true`）
   - `"plugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin: true`）
 
-### v1.2.0 · 叠加第三方修改（仅离线）
+### v1.2 · 叠加第三方修改（仅离线）
 
 1. 保留第三节校验过的**纯原厂**输入。查明第三方插件或已修改 EG 的作者、版本和来源。两者任选其一，不要把已修改 EG 传给 `--eg`。
-2. 第一个示例先校验 SAPLUGIN v6 的机型、版本、原厂摘要、记录与 CRC，再在内存回放。第二个示例读入 79,915,381 字节 EG，可带额外两字节未验证尾部，并保留已有 UI。裸 EG 缺少插件的来源校验，须自行核实与同一原厂版本的关系。
+2. 第一个示例先在 `[0/2]` 预检阶段校验 SAPLUGIN v6 的机型、版本、原厂摘要、记录与 CRC（不支持 v5 或 v7 多成员 bundle），再在内存回放。第二个示例读入 79,915,381 字节 EG，可带额外两字节未验证尾部，并保留已有 UI。裸 EG 缺少插件的来源校验，须自行核实与同一原厂版本的关系。
 
 ```bash
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
 python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
 ```
 
-3. 打开输出的 `.zplugin.json`，核对 `stack_source`、两层各自的变化字节数、`relocated_caves`、`bss_allocation`、`skipped_modules` 和 `offline_replay_verified`。叠加和跳过模块的包都不应命中实机黄金标记。
-4. 对照[契约](../z5ii/patch_manifest.json)和冲突信息定位首个差异字节。保留第三方 UI 用 `--no-ui`。保留其 BA2 用 `--no-ba2`，主 CLI 会自动选 `rank_table_754_v3_3c.bin`（0.30/0.50/0.80）。AF 钩子被占用可用 `--no-af-hooks`。模型或排序表已修改则换输入。三个跳过选项均不可与 `z5ii-model-only` 并用。
+3. 叠加或跳过模块时，默认输出文件名为 `<profile>-custom-c120.zplugin`（如 `z5ii-full-custom-c120.zplugin`）及同名 `.zplugin.json`；在同一 `--out-dir` 试不同组合时建议传入 `--out <自定义文件名.zplugin>` 避免静默覆盖。打开 `.zplugin.json`，核对 `stack_source`、`stack_input_name`、`stack_input_sha256`、两层各自的变化字节数与 `third_party_touched_phys_nor_units` / `furrykon_touched_phys_nor_units`、`relocated_caves`、`bss_allocation`、`skipped_modules` 和 `offline_replay_verified`。叠加和跳过模块的包均不会命中实机黄金标记（`offline_regression_verified=false`，`--no-ui` 时 `default_icons=null`）。
+4. 对照[契约](../z5ii/patch_manifest.json)、冲突报错（`REFUSED: PatchConflictError: ...`）及附带重试提示定位首个差异字节。保留第三方 UI 用 `--no-ui`。保留其 BA2 用 `--no-ba2`，主 CLI 会自动选 `rank_table_754_v3_3c.bin`（0.30/0.50/0.80）。AF 钩子被占用可用 `--no-af-hooks`。模型或排序表已修改则换输入。三个跳过选项均不可与 `z5ii-model-only` 并用。
 5. 遇到启动栈冲突优先停用 AF 钩子。若第三方已把 BSS 扩到 `0x0220A000`，继续向上扩会与启动栈重叠 `0x3000` 字节。仅在独立验证环境显式添加 `--allow-low-bss-page`，尝试 `0xA02C14000`。该实验页仍受启动栈上限约束，无法保证其他模块或设备不会使用它。
 
-**回滚语义**　构包固定使用 `original=stock_eg`、`patched=composed_eg`。两层共用一次安装事务，有有效历史时 `revert` 原子恢复纯原厂 EG，也会撤销第三方修改。不要在已安装第三方包的机身上直接叠装。离线校验不代表实机兼容，历史异常按第五节处理。
+**回滚语义**　构包固定使用 `original=stock_eg`、`patched=composed_eg`。两层共用一次安装事务，有有效历史时 `revert` 原子恢复纯原厂 EG，也会撤销第三方修改。**注意**：若当前使用上游 `ZFlashCore 0.2.1`，受前述 `archive=orphan` 已知问题影响，刷后常规 `revert` 暂不可用——切勿执行 `history purge`，务必提前保留第三节切出的 `backups/stock_eg_c120.bin` 以便急需恢复时按第五节应急流程处理。不要在已安装第三方包的机身上直接叠装。离线校验不代表实机兼容。
 
 ### 可选：使用自定义图标（`--icons-dir`）
 默认使用内置 1px 细描边狼头图标。如需更换，准备包含以下 4 个 **8-bit 灰度 PNG** 的目录并通过 `--icons-dir <目录>` 传入（构建器自动强制校验尺寸、zlib `wbits` 与原厂字节上限）：
@@ -229,7 +229,7 @@ ZFlashCli --tty <PORT> history   # 确认回到 state=empty
 
 ## 六、实机验收与机内必查设置
 
-1. **菜单与图标** Full 配置下检查照片、视频与 i 菜单的第二项。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。
+1. **菜单与图标** Full 配置（未加 `--no-ui`）下检查照片、视频与 i 菜单的第二项。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。**若本次构包启用了 `--no-ui` 或 `z5ii-model-only`，机内菜单不会出现 `Furry` 和狼头图标，请在拍摄对象侦测中选择原厂「飞机 / Airplanes」（或第三方保留的 754 槽位入口）进行对焦验收，切勿误以为刷写未生效。**
 2. **激活主体侦测的推荐对焦设置（新手最容易漏掉！）**：
    - 尼康原厂逻辑下，**单点 AF（`[  ]`）不会运行主体侦测**；同时请显式将对焦模式设为 **`AF-C`**（避免停在 `AF-A`），主体侦测选为 **`Furry`**。
    - **单兽头 / 移动跟拍**：使用 **自动区域 AF** 或 **宽区域 AF（S/L/C1/C2）**，默认 `BH-02d` 可稳锁兽眼、避免单眼闪烁引发的高频左右跳眼。

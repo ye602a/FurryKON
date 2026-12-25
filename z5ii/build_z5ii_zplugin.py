@@ -654,8 +654,17 @@ class PatchConflictError(RuntimeError):
 
 def replay_zplugin(path: pathlib.Path, stock_eg: bytes) -> bytes:
     """Use the same strict v6 verifier as the packer, then materialize its verified result."""
-    verified = mksappatch.verify_patch(path, "z5ii", "nor-eg", bytes(32), stock_eg,
-                                      fw_version=FW_C120, vendor="Nikon")
+    try:
+        verified = mksappatch.verify_patch(path, "z5ii", "nor-eg", bytes(32), stock_eg,
+                                          fw_version=FW_C120, vendor="Nikon")
+    except ValueError as exc:
+        msg = str(exc)
+        if any(k in msg for k in ("truncated patch header", "invalid v6 header", "organizational region id mismatch")):
+            raise ValueError(
+                f"{msg} (requires a Z5II C 1.20 SAPLUGIN v6 nor-eg .zplugin; "
+                "v5 plugins and v7 multi-member bundles are not supported)"
+            ) from None
+        raise
     _require(verified.records > 0, "Empty stack plugin")
     base = bytearray(stock_eg)
     record = mksappatch.RECORD
@@ -697,6 +706,18 @@ def load_base(stock_eg, stack_zplugin, base_eg):
     return stock_eg, None
 
 
+def _conflict_hint(layer: str) -> str:
+    if layer.startswith("ui_"):
+        return "; retry with --no-ui to keep third-party UI"
+    if layer == "stage2b1_ba2_top32":
+        return "; retry with --no-ba2 to skip BA2 Top-32 and use stock-safe rank gates"
+    if layer.startswith(("stage2a_", "stage2b2_", "stage2c_", "stage2d_", "bss_allocation")):
+        return "; retry with --no-af-hooks to skip AF code hooks and BSS allocation"
+    if layer in ("model_754", "rank_table_754"):
+        return "; slot 754 is occupied, use a third-party input that leaves model/rank 754 untouched"
+    return ""
+
+
 def _guard(buf, layer, off, expected):
     actual = buf[off:off + len(expected)]
     if expected != actual:
@@ -705,7 +726,8 @@ def _guard(buf, layer, off, expected):
         raise PatchConflictError(
             f"{layer}: VA {BASE_VA + at:#x} EG+{at:#x} NOR unit {22 + at // NOR_UNIT} "
             f"(slot VA {BASE_VA + off:#x} EG+{off:#x}, {len(expected)} B) "
-            f"expected pre-hash {_sha256(expected)}, actual pre-hash {_sha256(actual)}")
+            f"expected pre-hash {_sha256(expected)}, actual pre-hash {_sha256(actual)}"
+            f"{_conflict_hint(layer)}")
 
 
 def ui_targets(stock):
@@ -1208,11 +1230,17 @@ def audit_and_pack(
     _require(len(base) == len(stock_eg) == len(patched_eg) == EG_LEN, "SAFETY VIOLATION: EG length mismatch during pack")
     allowed_code = allowed_code_offsets or set()
     changed_units: set[int] = set()
+    third_party_units: set[int] = set()
+    furrykon_units: set[int] = set()
     bss_shared_offsets = _shared_bss_offsets(stock_eg, base, patched_eg, audit_meta.get("bss_allocation"))
-    third_party = sum(end - start for start, end in mksappatch.changed_runs(stock_eg, base))
+    third_party = 0
+    for start, end in mksappatch.changed_runs(stock_eg, base):
+        third_party += end - start
+        third_party_units.update(range(start // NOR_UNIT, (end - 1) // NOR_UNIT + 1))
     own = changed_bytes = changed_code_bytes = 0
     for start, end in mksappatch.changed_runs(base, patched_eg):
         own += end - start
+        furrykon_units.update(range(start // NOR_UNIT, (end - 1) // NOR_UNIT + 1))
         # Check own runs even when the final value happens to restore a stock byte.
         if third_party and stock_eg[start:end] != base[start:end]:
             for i in range(start, end):
@@ -1226,6 +1254,8 @@ def audit_and_pack(
         changed_units.update(range(start // NOR_UNIT, (end - 1) // NOR_UNIT + 1))
 
     phys_units = sorted(22 + u for u in changed_units)
+    tp_phys_units = sorted(22 + u for u in third_party_units)
+    fk_phys_units = sorted(22 + u for u in furrykon_units)
     for pu in phys_units:
         _require(22 <= pu < 1432, f"SAFETY VIOLATION: NOR unit {pu} outside safe EG window 22..1431!")
 
@@ -1258,12 +1288,16 @@ def audit_and_pack(
         "eg_base_sha256": _sha256(base),
         "stacked": bool(audit_meta.get("stack_source") or third_party),
         "stack_source": audit_meta.get("stack_source"),
+        "stack_input_name": audit_meta.get("stack_input_name"),
+        "stack_input_sha256": audit_meta.get("stack_input_sha256"),
         "relocated_caves": audit_meta.get("relocated_caves", {}),
         "bss_allocation": audit_meta.get("bss_allocation"),
         "skipped_modules": audit_meta.get("skipped_modules", []),
         "changed_code_bytes": changed_code_bytes,
         "touched_unit_count": len(phys_units),
         "touched_phys_nor_units": phys_units,
+        "third_party_touched_phys_nor_units": tp_phys_units,
+        "furrykon_touched_phys_nor_units": fk_phys_units,
         "offline_replay_verified": True,
         "details": audit_meta,
     }
@@ -1388,12 +1422,20 @@ def build_zplugin(
     else:
         stock_eg = load_stock_eg_file(eg_path)
     base, source = load_base(stock_eg, stack_zplugin, base_eg)
+    src_file = stack_zplugin if stack_zplugin is not None else base_eg
     guard_targets(stock_eg, base, ui=ui, model=mode != "ui", rank=rank_table_path is not None or gates is not None,
                   stage2a=stage2a, stage2b_top32=stage2b_top32, stage2b_roi=stage2b_roi,
                   stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d)
     buf = bytearray(base)
     skipped = [name for name, skip in (("ui", no_ui), ("ba2", no_ba2), ("af_hooks", no_af_hooks)) if skip]
-    meta: dict = {"mode": mode, "stack_source": source, "skipped_modules": skipped, "relocated_caves": {}}
+    meta: dict = {
+        "mode": mode,
+        "stack_source": source,
+        "stack_input_name": src_file.name if src_file is not None else None,
+        "stack_input_sha256": _sha256(src_file.read_bytes()) if src_file is not None else None,
+        "skipped_modules": skipped,
+        "relocated_caves": {},
+    }
     reserve: list[tuple[int, int]] = []
     if boot_info is not None:
         meta["bootloader_inspection"] = boot_info

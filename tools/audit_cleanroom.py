@@ -18,7 +18,7 @@ import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-FORBIDDEN_EXTS = {".bin", ".zplugin", ".exe", ".dll", ".key", ".pem", ".pfx", ".p12", ".pyc"}
+FORBIDDEN_EXTS = {".bin", ".eg", ".zplugin", ".exe", ".dll", ".key", ".pem", ".pfx", ".p12", ".pyc"}
 FORBIDDEN_NAME_PATS = [
     re.compile(r"^P0_.*\.bin$", re.I),
     re.compile(r"^Z_\d+.*\.bin$", re.I),

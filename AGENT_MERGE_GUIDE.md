@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.2.0** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
+> **v1.2.1** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -168,18 +168,19 @@ python furrykon_cli.py build-z5ii \
 3. 默认图标 `z5ii-full` 下：`eg_result_sha256 == "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg == true`）
 4. 默认图标 `z5ii-full` 下：`plugin_sha256 == "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin == true`）
 
-#### v1.2.0 叠加构建与分诊
+#### v1.2 叠加构建与分诊
 
-读 [z5ii/patch_manifest.json](z5ii/patch_manifest.json) 后，保留独立的原厂输入，按来源二选一。插件须为同一原厂 C 1.20 的 SAPLUGIN v6，已修改 EG 须独立确认来源和摘要。
+读 [z5ii/patch_manifest.json](z5ii/patch_manifest.json) 后，保留独立的原厂输入，按来源二选一。插件须为同一原厂 C 1.20 的 SAPLUGIN v6（不支持 v5 或 v7 多成员 bundle），已修改 EG 须独立确认来源和摘要。
 
 ```bash
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
 python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
 ```
 
-- 确认 `offline_replay_verified=true`，分别报告 `third_party_changed_bytes`、`furrykon_changed_bytes`、`relocated_caves`、`bss_allocation`、`skipped_modules`。叠加或跳过模块时，两项 `matches_live_verified_golden_*` 均须为假。
-- `PatchConflictError` 时停止，记录层、VA、EG 偏移、NOR 单元与前像摘要。可选 `--no-ui`、`--no-ba2`（主 CLI 自动换用安全曲线）或 `--no-af-hooks`。模型或排序表冲突需更换第三方输入。禁止自动开启实验性 `--allow-low-bss-page`。
-- 仅交付从纯原厂回放的单个组合插件。回滚依赖可用历史，恢复目标是纯原厂。第三方兼容性和实机验收单列，保留阶段 4 人工确认。
+- 默认输出名为 `<profile>-custom-c120.zplugin`（例如 `z5ii-full-custom-c120.zplugin`）及同名 `.zplugin.json`。在同一输出目录测试多种组合时务必指定 `--out <自定义名.zplugin>` 或独立 `--out-dir`，防止互相覆盖。
+- 确认 `offline_replay_verified=true`，分别报告 `stack_source`、`stack_input_name`、`stack_input_sha256`、`third_party_changed_bytes`、`furrykon_changed_bytes`、`third_party_touched_phys_nor_units`、`furrykon_touched_phys_nor_units`、`relocated_caves`、`bss_allocation`、`skipped_modules`。叠加或跳过模块时，两项 `matches_live_verified_golden_*` 与 `offline_regression_verified` 均为 `false`（且 `--no-ui` 下 `default_icons` 为 `null`），均属正常预期。
+- 遇到 `REFUSED: PatchConflictError: ...` 时立即停止（构建器会在 `[0/2]` 预检阶段提前拦截），记录层、VA、EG 偏移、NOR 单元、前像摘要与附带重试提示。可选 `--no-ui`、`--no-ba2`（主 CLI 自动换用安全曲线）或 `--no-af-hooks`。模型或排序表冲突需更换第三方输入。禁止自动开启实验性 `--allow-low-bss-page`。
+- 仅交付从纯原厂回放的单个组合插件。回滚依赖可用历史，恢复目标是纯原厂；**注意上游 `ZFlashCore 0.2.1` 当前存在 `archive=orphan` 已知问题**，若在修复前刷入叠加包且急需恢复，须使用提前校验好的 `backups/stock_eg_c120.bin` 按阶段 4 应急流程恢复（勿盲跑 `history purge`）。第三方兼容性和实机验收单列，保留阶段 4 人工确认。
 
 ---
 
@@ -228,7 +229,7 @@ python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patch
 ### 阶段 5：安全退出 SAPP 与实机验收清单
 
 1. 仅在完成上述正常空闲退出检查后移除 SAPP 卡，恢复常规启动。
-2. Full 配置检查照片、视频和 i 菜单第二项。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。
+2. Full 配置（未加 `--no-ui`）检查照片、视频和 i 菜单第二项。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。**若本次构包启用了 `--no-ui` 或 `z5ii-model-only`，机内不会出现 `Furry` 文案与狼头图标，请在拍摄对象侦测中选择原厂「飞机 / Airplanes」（或第三方改写后的 754 槽位入口）进行验收，切勿误判为刷写失败。**
 3. **新手必设的对焦区域（极重要！）**：
    - 尼康原厂**单点 AF** 不运行主体侦测！
    - 引导用户将机身切到 **`AF-C`** + **宽区域 AF（S/L/C1/C2）/ 3D 跟踪 / 自动区域 AF**，主体侦测选 **`Furry`**；
@@ -270,12 +271,12 @@ python furrykon_cli.py build-model \
 
 ## 六、Machine-Readable Integration Contract (`JSON` · English Compact Summary)
 
-> **v1.2.0** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
+> **v1.2.1** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
 
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.2.0_V3.3C_Stage2D_BH02d_Stackable",
+  "release": "v1.2.1_V3.3C_Stage2D_BH02d_Stackable",
   "stock_golden_baseline": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
   "patch_contract": "z5ii/patch_manifest.json",
   "stack_inputs_one_of": ["--stack-zplugin", "--base-eg"],
