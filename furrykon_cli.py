@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FurryKON Unified Clean-Room CLI (Tier 0 Z8M1 Offline + Tier 1 Z5II C 1.20 Builder).
+"""FurryKON Unified Clean-Room CLI (Z8M1 offline and Z5II / Z8 plugin builders).
 
 Zero PyTorch required (Python 3.10+ & NumPy only).
 Zero Nikon firmware bytes or decryption keys stored in this repository.
@@ -19,6 +19,7 @@ Subcommands:
   build-z5ii   Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin build (stock or
                stackable/relocatable with --stack-zplugin / --base-eg) & full
                SAPLUGIN v6 offline replay verification from --p0 or --eg.
+  build-z8-plugin  Stackable Z8 C 3.11 model, rank, BA2, AF hooks and UI.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import ntpath
 import os
 import pathlib
 import sys
+import tempfile
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
 WEIGHTS_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_weights_fp16.npz"
@@ -37,6 +39,7 @@ DEFAULT_ICONS_DIR = REPO_ROOT / "z5ii" / "assets" / "icons"
 
 sys.path.insert(0, str(REPO_ROOT / "z5ii"))
 import build_z5ii_zplugin as z5ii_builder  # noqa: E402
+from z8 import build_z8_zplugin as z8_builder  # noqa: E402
 
 from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
 from pcnnp_tools.expeed7_probe import EXPEED7_NOR_PROFILES, probe  # noqa: E402
@@ -396,7 +399,60 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
 
 
-def main() -> None:
+def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
+    from pcnnp_tools.assemble_release import assemble
+
+    profile = args.profile or "z8-full"
+    icons_dir = args.icons_dir or z8_builder.DEFAULT_ICONS_DIR
+    out_dir = args.out_dir or pathlib.Path("build/z8")
+    ui, ba2, af = z8_builder.check_options(profile, args.no_ui, args.no_ba2, args.no_af_hooks)
+    custom = args.stack_zplugin or args.base_eg or args.no_ui or args.no_ba2 or args.no_af_hooks
+    name = f"{profile}{'-custom' if custom else ''}-c311.zplugin"
+    out = (args.out or out_dir / name).absolute()
+    inputs = [args.p0, args.eg, args.stack_zplugin, args.base_eg, WEIGHTS_NPZ, CURVES_JSON,
+              z8_builder.MANIFEST_PATH]
+    if ui:
+        inputs.extend(icons_dir / i["filename"] for i in z8_builder.LAYERS["ui_icons"]["icons"])
+    check_outputs(inputs, [out, out.with_suffix(".zplugin.json")])
+    print("[0/2] Checking Z8 C 3.11 stock MAIN and stack targets...")
+    stock = z8_builder.load_stock_eg(p0_path=args.p0, eg_path=args.eg)
+    base, provenance = z8_builder.load_base(stock, args.stack_zplugin, args.base_eg)
+    z8_builder.guard_targets(base, ui=ui, ba2=ba2)
+    if af:
+        z8_builder.plan_af(stock, base)
+
+    # The shared assembler's EG/P0 options use Z5II offsets. Stage only the
+    # verified Z8 templates, keeping all intermediate binaries private.
+    with tempfile.TemporaryDirectory() as tmp, OutputBatch(inputs) as batch:
+        print("[1/2] Staging Z8 model and rank tables...")
+        stage = pathlib.Path(tmp)
+        model_args = _model_args(stage, stock=stage / "model.bin")
+        model_args.stock_rank_table = stage / "rank.bin"
+        model_args.curves = CURVES_JSON
+        for path, key in ((model_args.stock_model, "model_754"), (model_args.stock_rank_table, "rank_table_754")):
+            path.write_bytes(stock[z8_builder._span(z8_builder.LAYERS[key])])
+        with OutputBatch([model_args.stock_model, model_args.stock_rank_table, WEIGHTS_NPZ, CURVES_JSON]) as assembly:
+            assemble(model_args, assembly)
+            print(f"[2/2] Building and verifying {profile}...")
+            summary = z8_builder.build_zplugin(
+                stock=stock, base=base, provenance=provenance, out_path=out, batch=batch,
+                model_path=assembly.files[stage / "pcnnp_754_fursuit_v3_3c.bin"],
+                rank_table_path=assembly.files[stage / z8_builder.rank_filename(profile, args.no_ba2)],
+                profile=profile, icons_dir=icons_dir, no_ui=args.no_ui, no_ba2=args.no_ba2,
+                no_af_hooks=args.no_af_hooks,
+            )
+            batch.publish()
+    print("[DONE] Offline SAPLUGIN v6 replay passed. Z8 hardware unverified.")
+    print(f"       Output: {out} ({summary['plugin_bytes']:,} B, sha256={summary['plugin_sha256']})")
+    print(f"       Compose: {summary['stack_source'] or 'stock'}, "
+          f"units(3p={len(summary['third_party_touched_phys_nor_units'])}, "
+          f"fk={len(summary['furrykon_touched_phys_nor_units'])}, total={summary['touched_unit_count']}), "
+          f"skipped={summary['skipped_modules']}")
+    if not ui:
+        print("       UI Note: Slot 754 keeps the stock Airplane or third-party label and icon.")
+
+
+def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -431,7 +487,7 @@ def main() -> None:
     p_mod.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
     p_mod.add_argument("--weights", type=pathlib.Path, default=WEIGHTS_NPZ, help="Clean-room PCNNP 754 FP16 .npz (default: bundled V3.3C)")
     p_mod.add_argument("--weights-sha256", help="Independently published SHA-256 of the .npz (64 hex digits)")
-    p_mod.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 bodies whose 176 B header differs if the 5,681-command immutable skeleton matches 100%")
+    p_mod.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 bodies whose 176 B header differs if the 5,681-command immutable skeleton matches 100%%")
     p_mod.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/model"), help="Output directory")
     p_mod.set_defaults(func=cmd_build_model)
 
@@ -453,7 +509,11 @@ def main() -> None:
     z5ii_builder.add_stack_options(p_z5)
     p_z5.set_defaults(func=cmd_build_z5ii)
 
-    args = ap.parse_args()
+    p_z8 = sub.add_parser("build-z8-plugin", help="Build and replay an offline Z8 C 3.11 SAPLUGIN v6")
+    z8_builder.add_arguments(p_z8)
+    p_z8.set_defaults(func=cmd_build_z8_plugin)
+
+    args = ap.parse_args(argv)
     if args.cmd == "build-z5ii" and args.profile is None:
         args.profile = "z5ii-full"
     if args.cmd in ("verify-dump", "probe-expeed7") and args.eg is not None and args.p0_second is not None:
@@ -465,6 +525,7 @@ def main() -> None:
                                        **z5ii_builder.stack_options(args))
         except ValueError as exc:
             ap.error(str(exc))
+    if args.cmd in ("build-z5ii", "build-z8-plugin"):
         try:
             args.func(args)
         except (ValueError, RuntimeError, OSError) as exc:

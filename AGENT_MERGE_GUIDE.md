@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.2.1** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
+> **v1.3.0** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、Z8 C 3.11 完整六层离线构包（含双 bank 多头 `BH-02d`，已完成 Unicorn + QEMU 11.1.1 验证，待实体 Z8 实机验收）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -15,6 +15,7 @@
 | **Nikon Z5II** | **低于 `C 1.20`**（如 `1.00 / 1.01 / 1.10`） | 先官方升级 → 再走 **路径 A / B** | 引导用户去尼康官网下载**精确版本号 `C 1.20`** 的官方固件包（注意：若未来官网默认挂出 `C 1.30+`，**切勿误升超过 `1.20`**），按官方 SD 卡方式升级至 `C 1.20` 后继续。 |
 | **Nikon Z5II** | **C 1.20** | 路径 A 优先 | 只接受完整 EG SHA-256 匹配的原厂输入。区域名称与固件版本号本身不足以判定兼容性。 |
 | **Nikon Z5II** | **高于 `C 1.20`**（未来 `C 1.30+`） | **⛔ 立即止损** | 严禁强刷本仓库 `C 1.20` 补丁，也不要盲目强行降级。等待社区针对新版本重对齐地址偏移（架构原理见 `docs/02_z5ii_expeed7_firmware_architecture.md`）。 |
+| **Nikon Z8 六层插件** | **C 3.11** | 第四节离线构包 | 用 `build-z8-plugin` 校验原厂 MAIN 和回放结果。Z8 实机未验收，不套用 Z5II 刷写和回退步骤。 |
 | **Nikon Z8 / 其他 EXPEED 7 机型** | `C 3.11` / 同骨架 `754` | 通用模型离线组装（第四节） | 用 `build-model`（兼容别名 `build-z8`）输出 `PCNNP 754` 与 `Z8M1` 容器（仅容器头不同的同骨架机型可加 `--allow-compatible-header`）；运行时另行验证。 |
 
 ---
@@ -237,11 +238,23 @@ python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patch
 
 ---
 
-## 四、Nikon Z8 `C 3.11` 及其他 EXPEED 7 机型通用模型离线组装
+## 四、Z8 插件与跨机型模型组装
+
+### Z8 C 3.11 六层插件
+
+```bash
+python furrykon_cli.py build-z8-plugin --eg stock_z8_c311_main.bin --profile z8-full --out-dir ../z8-build
+```
+
+- `--eg` 和 `--p0` 二选一。按 [Z8 清单](z8/patch_manifest.json) 校验原厂 MAIN。默认 `z8-full` 使用 `valopt_g25_35`，`z8-full-g20_30` 切换阈值，`z8-core` 保留模型、排序表、BA2 和 UI，`z8-model-only` 只写模型与原厂兼容排序表。
+- 另选 `--base-eg` 或 `--stack-zplugin` 叠加。检查 JSON 的输入摘要、双方 NOR 单元、`relocated_caves`、`bss_allocation` 与回放状态。可用 `--no-ui`、`--no-ba2`（回到 0.30/0.50/0.80）或 `--no-af-hooks`（跳过三层 AF 和扩页）。Z8 只向上分配，原厂起共两页。模型或排序表冲突须更换底包。
+- 四种配置均通过离线回放。Unicorn 已验证 AF 指令路径，QEMU 已验证 `z8-full` 两种布局的冷启动、实时取景与菜单。两个实机黄金标志始终为 `false`。Z8 实机 AF 和 CFexpress SAPP 回退仍待验证。
+
+### 通用模型离线组装
 
 自训 `V3.3C` 权重为纯 FP16 数值参数，无单机型硬件绑定。Z8 `C 3.11` 原厂 `754` 与 Z5II `C 1.20` 逐字节一致；若其他 EXPEED 7 机型（如 Zf / Z6III / Z9 / Z50II / ZR）仅 176 B 容器头不同但拥有完全一致的 `5,681` 条不可变指令图骨架（SHA-256 `fb4d6dce...e8c2`），可附加 `--allow-compatible-header` 安全装配。
 
-**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。先确认所用版本支持 754 槽及 Z8M1 容器，再将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`，旧目录为 `FENESTRA/`。零刷写仅指已装兼容运行时后的权重更换。上游目录说明未列出该文件，本项目只验证了离线组装。完整 Z8 集成列入 [Phase 2](ROADMAP.md)。
+**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。先确认所用版本支持 754 槽及 Z8M1 容器，再将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`，旧目录为 `FENESTRA/`。零刷写仅指已装兼容运行时后的权重更换。上游目录说明未列出该文件，该路径只验证了离线组装。与上游协调的 `--with-furrykon` 外部适配器仍在 [Phase 2.3 计划](ROADMAP.md)中。
 
 ```bash
 python furrykon_cli.py build-model \
@@ -283,6 +296,12 @@ python furrykon_cli.py build-model \
   "module_skips": ["--no-ui", "--no-ba2", "--no-af-hooks"],
   "allow_low_bss_page_by_default": false,
   "rollback_target": "pure stock C 1.20",
+  "z8_c311": {
+    "command": "build-z8-plugin",
+    "patch_contract": "z8/patch_manifest.json",
+    "profiles": ["z8-full", "z8-full-g20_30", "z8-core", "z8-model-only"],
+    "physical_camera_verified": false
+  },
   "z8_weights_candidate": "FWEXT/PCNNP754.BIN",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},

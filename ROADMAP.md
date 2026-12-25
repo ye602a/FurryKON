@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **v1.2.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2D `BH-02d` 双眼防跳与原生 `< >` 切眼）与 `v1.1.0` 实机黄金逐字节一致，并新增可叠加、可重定位、带机器契约的解耦构包架构；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连；Z8 C 3.11 / `z8-extended` C 4.71 等其他机身实机加载仍需另行验证的兼容运行时。
+> **v1.3.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full` 与 `v1.1.0` 实机黄金逐字节一致并支持可叠加、可重定位与机器契约构包；**Nikon Z8 (`C 3.11`) 完整六层（含双 bank + 多头筛选 `BH-02d`）已落地并通过 Unicorn 满覆盖与 `z8-qemu 11.1.1` 双布局冷启动/页表/DMA清零/菜单与三洞实跑验证（物理 Z8 实机 AF 与 CFexpress SAPP 回滚待验收）**；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连。
 
 ---
 
@@ -9,7 +9,8 @@
 ### 三阶段计划
 
 1. **Phase 1 · Z5II `v1.2.0`（已完成离线与 QEMU 验证）**　保留 `v1.1.0` 纯原厂黄金输出，按[补丁契约](z5ii/patch_manifest.json)支持第三方叠加、分层跳过并重定位代码。已通过原厂回放、启动栈边界与 WSL2 QEMU 映射验证，组合包与实验低址页另做实机验收。
-2. **Phase 2 · Z8 完整集成**　与 [YCX81/z8-extended](https://github.com/YCX81/z8-extended) 对接，先验证 C 4.71 的卡上 754 权重加载，再评估 UI、排序表和 AF 的机型适配。
+2. **Phase 2 · Z8 完整集成**　M2.2 已实现 `build-z8-plugin` 和 [Z8 C 3.11 六层清单](z8/patch_manifest.json)，`BH-02d` 已升级为完整双 bank 乒乓缓冲与多头按 ID 筛选（与 Z5II Rev2 核心决策一致）。`z8-full`、`z8-full-g20_30`、`z8-core` 和 `z8-model-only` 均通过离线回放。Unicorn 已双布局满覆盖核对 AF 代码，QEMU 已验证 `z8-full` 原位及重定位叠加版的冷启动、EL1 页表 RX/RW 权限、启动 DMA 扩页清零、实时取景和菜单，以及 `z8-extended` 下 `FWEXT/PCNNP754.BIN` 加载提交。物理实机 AF、实体切眼按键和 CFexpress SAPP 回退待验证。
+   - **Phase 2.3**　与 [YCX81/z8-extended](https://github.com/YCX81/z8-extended) 协调 `compat/furrykon/`（`--with-furrykon` 非 Fork 外部适配、共享 `0x4103C954` 分发入口与独立 ROM bank）。
 3. **Phase 3 · Z5II Core 2 副 NPU 研究**　先验证调度、内存和资源隔离，再评估模型与实时对焦负载。
 
 ### 已通关里程碑（Nikon Z5II `C 1.20` 实机验证）
@@ -55,12 +56,13 @@
 
 ## English Roadmap
 
-> **v1.2.0 current baseline** on Nikon Z5II C 1.20 preserves byte-identical stock `z5ii-full` outputs (`v1.1.0` live-verified golden with V3.3C, `valopt_g25_35`, Stage 2A, Stage 2B Top-32 & Dynamic ROI, and Stage 2D `BH-02d`) while adding contract-driven stacking, optional layer switches, and RX code relocation.
+> **v1.3.0 current baseline** preserves byte-identical Nikon Z5II `C 1.20` live-verified golden outputs (`v1.1.0` / `v1.2.1` stackable & relocatable) and adds full six-layer Nikon Z8 `C 3.11` composition (including full dual-bank + multi-head `BH-02d`), verified in Unicorn and `z8-qemu 11.1.1` (physical Z8 live AF & CFexpress SAPP revert pending).
 
 ### Three phases
 
 1. **Phase 1 · Z5II `v1.2.0` (offline & QEMU verified)** preserves `v1.1.0` stock outputs and adds contract-driven stacking, optional layers, and RX relocation with boot-stack collision guards (third-party stacked bundles and experimental low-BSS builds still require separate hardware validation).
-2. **Phase 2 · Full Z8 integration** with [YCX81/z8-extended](https://github.com/YCX81/z8-extended) begins with C 4.71 card-based 754 loading and proceeds to camera-specific UI, ranking and AF evaluation.
+2. **Phase 2 · Full Z8 integration** covers the [six-layer C 3.11 builder](z8/patch_manifest.json) in M2.2, including full dual-bank + multi-head `BH-02d`. All four profiles passed offline replay. Unicorn verified full dual-layout AF code paths, and QEMU verified cold boot, EL1 page-table RX/RW mappings, boot DMA `.bss` zero-init, Live View, and menus on both layouts, plus `FWEXT/PCNNP754.BIN` loader commit under compiled `z8-extended`. Physical AF, eye-switch key binding, and CFexpress SAPP revert are pending.
+   - **Phase 2.3** will coordinate a non-fork external `compat/furrykon/` (`--with-furrykon`) adapter, shared `0x4103C954` dispatcher, and ROM bank with [YCX81/z8-extended](https://github.com/YCX81/z8-extended).
 3. **Phase 3 · Z5II Core 2 sub-NPU research** examines scheduling, memory isolation and real-time AF load before considering deployment.
 
 ### Completed Milestones (Live-Verified on Nikon Z5II `C 1.20`)

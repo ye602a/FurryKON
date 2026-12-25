@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
-  <img src="https://img.shields.io/badge/Nikon_Z8-C_4.71_Weights-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 4.71 (from C 3.11)" />
+  <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_6--Layer_QEMU_Verified-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11 6-Layer QEMU Verified" />
   <img src="https://img.shields.io/badge/Dual_EXPEED_6-Z7II_%2F_Z6II_Experimental-8A5A2B?style=flat-square&labelColor=17171A" alt="Dual EXPEED 6 Experimental" />
   <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
   <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.2.1 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.3.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -193,7 +193,7 @@ AF 轨迹录制对连续重复帧做字节级去重，逐帧遥测仍完整保�
 
 自训 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。
 
-**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。先确认所用版本支持 754 槽及 Z8M1 容器，再将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`，旧目录为 `FENESTRA/`。零刷写仅指已装兼容运行时后的权重更换。上游目录说明未列出该文件，本项目只验证了离线组装。完整 Z8 集成列入 [Phase 2](ROADMAP.md)。
+**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`（旧目录 `FENESTRA/`）并在扩展菜单开启 AI AF 策略开关（离线 QEMU 11.1.1 已验证卡加载器提交 `COMMITTED` 且载荷 CRC 一致，实机 IPU 识别待验收）。零刷写仅指已装兼容运行时后的权重更换。与上游协调的 `compat/furrykon/`（`--with-furrykon`）外部适配器见 [Phase 2.3 计划](ROADMAP.md)。
 
 ```bash
 pip install -r requirements.txt
@@ -253,6 +253,25 @@ python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patch
 | 模型或排序表 | 停止构建，换用未占用该槽的输入 |
 
 `z5ii-model-only` 拒绝冗余跳过参数。发生冲突请按报错的层名、VA、EG 偏移、NOR 单元、摘要与附带重试提示定位，详见[操作手册](docs/03_z5ii_backup_build_flash_guide.md)。叠加或跳过模块的结果不沿用实机黄金标记。
+
+#### 方式 C（Z8 C 3.11 离线构包）
+
+```bash
+python furrykon_cli.py build-z8-plugin --eg stock_z8_c311_main.bin --profile z8-full --out-dir ../z8-build
+```
+
+也可用 `--p0` 提供 128 MiB 备份。构建器校验原厂 MAIN，按 [Z8 清单](z8/patch_manifest.json) 生成 `.zplugin` 和 JSON 报告，并针对原厂输入回放 SAPLUGIN v6。
+
+| 配置 | 写入内容 |
+| --- | --- |
+| `z8-full`（默认） | V3.3C 与 `valopt_g25_35` 排序表、BA2 Top-32（单元 499）、动态 ROI、Stage 2A、BH-02d 和 Z8 界面 |
+| `z8-full-g20_30` | 六层相同，排序表改用 `valopt_g20_30` |
+| `z8-core` | 仅模型与排序表、BA2 和界面，保留 AF 代码与 `.bss` |
+| `z8-model-only` | 仅模型与原厂兼容排序表（0.30/0.50/0.80） |
+
+叠加时另选 `--stack-zplugin` 或 `--base-eg`。冲突时可用 `--no-ui` 保留界面，`--no-ba2` 恢复原厂兼容阈值，或 `--no-af-hooks` 跳过 AF 代码和扩页。代码区可重定位，`.bss` 从原厂长度起共可向上扩两页，第三页会触及启动栈。核心版拒绝重复跳过 AF，仅模型版拒绝所有跳过开关。
+
+**验证范围**　四种配置均通过离线回放。Unicorn 验证了 AF 指令路径，QEMU 11.1.1 验证了 `z8-full` 首选地址与重定位两种布局的冷启动、实时取景和照片菜单第二行的狼头与 `ケモノ`。Z8 实机 AF 和 CFexpress SAPP 回退仍待验收。
 
 ---
 
@@ -314,7 +333,7 @@ python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --for
 
 ### 7. 计划线路图（Roadmap）
 
-Z5II C 1.20 已有实机验证记录。Z8 当前限纯权重方案，实机加载待验证。后续计划见 [ROADMAP.md](ROADMAP.md)。
+Z5II C 1.20 已有实机验证记录。Z8 C 3.11 六层构包已通过离线与模拟验证，实机验收待完成。后续计划见 [ROADMAP.md](ROADMAP.md)。
 
 | 阶段 / 方向 | 优先级 | 核心目标与技术路径 |
 | :--- | :---: | :--- |
@@ -350,7 +369,7 @@ FurryKON/
 
 ## English
 
-**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying `PCNNP754_FURSUIT_V3_3C.BIN` to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified and full Z8 integration is planned for [Phase 2](ROADMAP.md).
+**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying `PCNNP754_FURSUIT_V3_3C.BIN` to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified. The external `--with-furrykon` adapter is planned for [Phase 2.3](ROADMAP.md).
 
 ### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
 - **Zero Regression to Stock AF**: Reuses the stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
@@ -407,6 +426,16 @@ python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patch
 The [patch contract](z5ii/patch_manifest.json) describes local guards, executable caves and the boot stack ceiling. Stacked or module-skipped builds write `<profile>-custom-c120.zplugin` (e.g., `z5ii-full-custom-c120.zplugin`) by default — pass `--out` or a dedicated `--out-dir` when comparing multiple combinations. With a usable installation history, one revert removes both layers (on upstream `ZFlashCore 0.2.1` where `archive=orphan` applies, keep `stock_eg_c120.bin` ready per the safety guide). Review third-party provenance separately. Replay cannot establish AF compatibility.
 
 On a conflict, check the layer, VA, EG offset, NOR unit, both hashes and the printed retry hint. Use `--no-ui` for UI conflicts (slot 754 keeps stock Airplane or third-party menu labels/icons instead of `Furry`/wolf), `--no-ba2` for decoder conflicts (automatic 0.30/0.50/0.80 gates), or `--no-af-hooks` for AF or BSS conflicts. Only opt into `--allow-low-bss-page` for an experimental low page when upward allocation would overlap the stack. Model and rank conflicts require a different input. The model-only profile rejects redundant skips. Stacked and skipped builds never inherit the hardware golden flags.
+
+### Z8 C 3.11 offline plugin
+
+```bash
+python furrykon_cli.py build-z8-plugin --eg stock_z8_c311_main.bin --profile z8-full --out-dir ../z8-build
+```
+
+The [Z8 manifest](z8/patch_manifest.json) covers six layers. The default `z8-full` combines V3.3C and `valopt_g25_35`, BA2 Top-32, dynamic ROI, Stage 2A, BH-02d and UI. Choose `z8-full-g20_30` for the alternate gates, `z8-core` to omit AF hooks and BSS growth, or `z8-model-only` for the model and stock-compatible ranking table.
+
+Supply stock MAIN or `--p0`, optionally with one of `--stack-zplugin` and `--base-eg`. AF code relocates to guarded RX space. Use `--no-ui`, `--no-ba2` (stock-compatible gates) or `--no-af-hooks` (also skips BSS allocation) for conflicts. All four profiles passed offline v6 replay. Unicorn covered AF instruction paths. QEMU verified cold boot, Live View and the photo menu for both preferred and relocated `z8-full` builds. **Physical Z8 AF and CFexpress SAPP revert remain unverified.**
 
 ---
 

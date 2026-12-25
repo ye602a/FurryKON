@@ -1,0 +1,776 @@
+{
+  "schema_version": 1,
+  "target": {
+    "model": "Z8",
+    "firmware": "C 3.11",
+    "fw_version": "0x0003000b",
+    "eg_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
+  },
+  "nor": {
+    "unit_size": 65536,
+    "eg_base": "0x160000",
+    "eg_bytes": 81807709,
+    "eg_va": "0x40160000",
+    "safe_units_inclusive": [
+      22,
+      1431
+    ]
+  },
+  "rx_text": {
+    "boot_fields": [
+      "0x40168098",
+      "0x401680a0",
+      "0x401680a8"
+    ],
+    "va": "0x40168000",
+    "scan_start": "0x40196000",
+    "end_limit_exclusive": "0x41647000",
+    "verified_rx_start": "0x40196000",
+    "pxn_avoided_page": "0x40195000",
+    "alignment": 256,
+    "guard": 64,
+    "branch_range_bytes": 134217728,
+    "offset": "0x8000",
+    "length": "0x14defe4"
+  },
+  "bss": {
+    "fields": [
+      "0x401680e0",
+      "0x401680e8",
+      "0x401680f0"
+    ],
+    "ram_base": "0xa02800000",
+    "root_len": "0x4000",
+    "root_va": "0xa04b8c000",
+    "pool_len": "0xc0000",
+    "pool_va": "0xa04b90000",
+    "stack0_va": "0xa04c51000",
+    "page_size": 4096,
+    "rule": "ram_base + align_up(new_bss_off + new_bss_len + 4096, 16384) + root_len + pool_len <= stack0_va",
+    "upward": "bss_va + bss_len",
+    "boot_fields": {
+      "ram_base": "0x40168150",
+      "root_len": "0x40168100",
+      "root_va": "0x40168108",
+      "pool_len": "0x40168118",
+      "pool_va": "0x40168120",
+      "stack0_va": "0x40168008"
+    },
+    "stock_off": "0x2fb000",
+    "stock_len": "0x208e000",
+    "stock_va": "0xa02afb000",
+    "upward_headroom": "0x2000",
+    "upward_pages": 2
+  },
+  "boot_anchors": {
+    "entry": {
+      "eg_offset": "0x0",
+      "va": "0x40160000",
+      "size": 8192,
+      "stock_sha256": "c909b8467f3be05e75c4889be4f354d743d5da3e6017544c5adfe82ffe713dca"
+    },
+    "mmu_bss": {
+      "eg_offset": "0x8000",
+      "va": "0x40168000",
+      "size": 352,
+      "stock_sha256": "ed3428b6de19b742d48b455851cfc030556f29b55bcf087322852fb76b30d740"
+    }
+  },
+  "data": {
+    "eg_offset": "0x4b13000",
+    "va": "0xa02808000",
+    "size": 2805760
+  },
+  "layers": {
+    "model_754": {
+      "eg_offset": "0x2450000",
+      "va": "0x425b0000",
+      "size": 1540736,
+      "stock_sha256": "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44",
+      "units": [
+        603,
+        604,
+        605,
+        606,
+        607,
+        608,
+        609,
+        610,
+        611,
+        612,
+        613,
+        614,
+        615,
+        616,
+        617,
+        618,
+        619,
+        620,
+        621,
+        622,
+        623,
+        624,
+        625,
+        626
+      ],
+      "result_sha256": "7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f"
+    },
+    "rank_table_754": {
+      "eg_offset": "0x1e16fa8",
+      "va": "0x41f76fa8",
+      "size": 48068,
+      "stock_sha256": "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32",
+      "guard_units": [
+        503,
+        504
+      ],
+      "units": [
+        503,
+        504
+      ]
+    },
+    "stage2b1_ba2_top32": {
+      "units": [
+        499
+      ],
+      "unit_stock_sha256": "1cc238583124ab323aa23d41d4b7015eec90a90d03995881b28b1a8c9622ae2f",
+      "unit_post_sha256": "0287f987ad316ac21c7044312826dfffe57d66c2252da0edb3b029365b0c09d5",
+      "decoder": {
+        "eg_offset": "0x1dd3576",
+        "va": "0x41f33576",
+        "size": 2638,
+        "stock_sha256": "c3abb9f3d743f0b5ecafe4ef23abc31253bfe119994ba78b9485cd09216dbeb3"
+      },
+      "decoder_post_sha256": "a25eaf6c64a8d58c003e53a943e6eb1e8c2340eed5453167065d1e6ab47a7c58",
+      "slices": [
+        {
+          "eg_offset": "0x1dd3816",
+          "va": "0x41f33816",
+          "size": 4,
+          "pre_sha256": "f64cb69cfbfd94b1c6525dc03ea86aac259900b111f9256df692b2b0d3376a72"
+        },
+        {
+          "eg_offset": "0x1dd381e",
+          "va": "0x41f3381e",
+          "size": 4,
+          "pre_sha256": "d645d42192325cef571d257388c865c6587ac558afae8415092d25c2c933b3f2"
+        },
+        {
+          "eg_offset": "0x1dd3826",
+          "va": "0x41f33826",
+          "size": 4,
+          "pre_sha256": "c524ae188ed547cff0cb67b51dc975e053ae7bc5ad1ea5bad4ff6e1611d1902d"
+        },
+        {
+          "eg_offset": "0x1dd382e",
+          "va": "0x41f3382e",
+          "size": 4,
+          "pre_sha256": "1b48bd2fd0af2c758552e9d4dbb3fb680825bc5056323941579f5948966c4d87"
+        },
+        {
+          "eg_offset": "0x1dd3836",
+          "va": "0x41f33836",
+          "size": 4,
+          "pre_sha256": "45ea40dca6025fc5afe5673ca63a870d11f2efcc671a2f4c2e03f747f0dfd629"
+        },
+        {
+          "eg_offset": "0x1dd383e",
+          "va": "0x41f3383e",
+          "size": 4,
+          "pre_sha256": "37342135f8b275bdce753e26067c62ea040b27a76c7d1807e210bbc325743c6f"
+        },
+        {
+          "eg_offset": "0x1dd3846",
+          "va": "0x41f33846",
+          "size": 4,
+          "pre_sha256": "373c85ffada60085b431fbeacfb0453d320a7a3593e18f8620b4a93d1ef138a7"
+        },
+        {
+          "eg_offset": "0x1dd384e",
+          "va": "0x41f3384e",
+          "size": 4,
+          "pre_sha256": "950d623cc72ab2219448318fbfc7ada5ea75a854d079086f0d344ccca5191d77"
+        },
+        {
+          "eg_offset": "0x1dd3856",
+          "va": "0x41f33856",
+          "size": 4,
+          "pre_sha256": "902efeddee12b1ac2ad09495579afefefa9d690fac639939762600193d45a18a"
+        },
+        {
+          "eg_offset": "0x1dd385e",
+          "va": "0x41f3385e",
+          "size": 4,
+          "pre_sha256": "c482aed4f50071e577746c514f61eb21393d8ae5c255b0bb0616788fd4048764"
+        },
+        {
+          "eg_offset": "0x1dd38db",
+          "va": "0x41f338db",
+          "size": 3,
+          "pre_sha256": "d8f524227e17b89c77b7e04dee5deae3fbb3106fbba16b20993457f896091b03"
+        },
+        {
+          "eg_offset": "0x1dd3ab8",
+          "va": "0x41f33ab8",
+          "size": 9,
+          "pre_sha256": "7c59512da70a356e561f70915969f0bd087f43ed8cd326f13cdd2719346f08dd"
+        },
+        {
+          "eg_offset": "0x1dd3b1a",
+          "va": "0x41f33b1a",
+          "size": 3,
+          "pre_sha256": "c2579c78556cc6f6938d6711b6ff63898f06896be607cc990a93e2ac9e89196a"
+        },
+        {
+          "eg_offset": "0x1dd3e4e",
+          "va": "0x41f33e4e",
+          "size": 146,
+          "pre_sha256": "dce0f2e00871770f0efe254ec7867437f638051f8f532e6570ed8a118af77ad0"
+        }
+      ],
+      "decoder_range": [
+        "0x3576",
+        "0x3fc4"
+      ]
+    },
+    "ui_strings": {
+      "units": [
+        801,
+        802,
+        808,
+        811,
+        838,
+        840
+      ],
+      "languages": [
+        0,
+        1,
+        8,
+        9
+      ],
+      "sid": 2210,
+      "tab_dir": {
+        "eg_offset": "0x311c5a0",
+        "va": "0x4327c5a0",
+        "size": 80,
+        "stock_sha256": "e8e9391cdd12a79d00551d7faaeb4c6b3607aca67e18e6142440de16ccb7a81c"
+      },
+      "blob_dir": {
+        "eg_offset": "0x387af58",
+        "va": "0x439daf58",
+        "size": 80,
+        "stock_sha256": "b421cfc50b6e4b178ad45ba8afb25dce8c3d33b67927ecfb39d6779bcbe2c48a"
+      },
+      "windows": [
+        {
+          "lang": 0,
+          "replacement": "ケモノ",
+          "borrow_sids": [],
+          "index": {
+            "eg_offset": "0x30b0394",
+            "va": "0x43210394",
+            "size": 8,
+            "stock_sha256": "14b767fa762a8c86b537a60c9698831611c8dae1aeec6ccdb4555ae9dca73a1c"
+          },
+          "text": {
+            "eg_offset": "0x312c7b6",
+            "va": "0x4328c7b6",
+            "size": 6,
+            "stock_sha256": "e4fccc9eb678d7e85e0618fb5fe65616e0d5aacf5d7d3121bc09858f103b33e6"
+          }
+        },
+        {
+          "lang": 1,
+          "replacement": "Furry",
+          "borrow_sids": [
+            2047,
+            2048,
+            2051,
+            2052
+          ],
+          "index": {
+            "eg_offset": "0x30b320c",
+            "va": "0x4321320c",
+            "size": 660,
+            "stock_sha256": "09ecb1fab93398b1e7ef9821fa8b084fc53cafc8763495a015a14686e8f7fb25"
+          },
+          "text": {
+            "eg_offset": "0x31566a8",
+            "va": "0x432b66a8",
+            "size": 4608,
+            "stock_sha256": "480286e123f23e5d9d91b1dc9c39975ab62bf37d48a10931a8c87bd628111b5a"
+          }
+        },
+        {
+          "lang": 8,
+          "replacement": "Furry",
+          "borrow_sids": [
+            2048,
+            2051,
+            2052
+          ],
+          "index": {
+            "eg_offset": "0x30c892c",
+            "va": "0x4322892c",
+            "size": 656,
+            "stock_sha256": "01d58fbef8fe4e7a3e19605a25d19c21bcdf5a191062de50cda6c1193398fec9"
+          },
+          "text": {
+            "eg_offset": "0x330d548",
+            "va": "0x4346d548",
+            "size": 2422,
+            "stock_sha256": "0f8d31c555c2abb0dee19284a8fcd9c68abfd8c984374f3fa2e66689dd11ff39"
+          }
+        },
+        {
+          "lang": 9,
+          "replacement": "Furry",
+          "borrow_sids": [
+            2048,
+            2051,
+            2052
+          ],
+          "index": {
+            "eg_offset": "0x30cba30",
+            "va": "0x4322ba30",
+            "size": 656,
+            "stock_sha256": "7913eec24655e340261620cc82e0f7810b1483b49dd10bd2839bc1fbcbbfc55b"
+          },
+          "text": {
+            "eg_offset": "0x3322a84",
+            "va": "0x43482a84",
+            "size": 2606,
+            "stock_sha256": "3fa0a8d0c4542532faca59b792701b29df9720c15a1aa3490a7bdb4407f44fce"
+          }
+        }
+      ]
+    },
+    "ui_icons": {
+      "units": [
+        789,
+        799
+      ],
+      "table": "0x30796d0",
+      "icons": [
+        {
+          "id": "0x1681",
+          "filename": "paw_1693_72x36.png",
+          "width": 72,
+          "height": 36,
+          "wbits": 12,
+          "record": {
+            "eg_offset": "0x309b2e8",
+            "va": "0x431fb2e8",
+            "size": 24,
+            "stock_sha256": "ade64847d42a9fb5f6a3f6edbf9a90e451a67c0e2c7ed5e48096fa05fafdfde7"
+          },
+          "png": {
+            "eg_offset": "0x2ff3131",
+            "va": "0x43153131",
+            "size": 394,
+            "stock_sha256": "451f27ef242f55dcedcdb23c67648609ab7bce150928bfbef3fd0a08c5746aed"
+          },
+          "default_sha256": "395a956e2ceb115f71e7f89c4e4377abc4e7fccfd9e4350aa1522b70411c0443"
+        },
+        {
+          "id": "0x168f",
+          "filename": "paw_16a1_64x32.png",
+          "width": 64,
+          "height": 32,
+          "wbits": 12,
+          "record": {
+            "eg_offset": "0x309b438",
+            "va": "0x431fb438",
+            "size": 24,
+            "stock_sha256": "381c9ea141c1a1f267d09bf6d968b7292e3c8fe1062a9a24cd74fb435232b23e"
+          },
+          "png": {
+            "eg_offset": "0x2ff41fa",
+            "va": "0x431541fa",
+            "size": 367,
+            "stock_sha256": "6def1d36c6e9e9b9b67c1412c71e61d3610f0d76eb53b7b22565fa8554afa819"
+          },
+          "default_sha256": "f25fb9483898677506144163d668a66e362a17f1a3f5742ae44d0d303e62e0ed"
+        },
+        {
+          "id": "0x168d",
+          "filename": "paw_169f_24x32.png",
+          "width": 24,
+          "height": 32,
+          "wbits": 10,
+          "record": {
+            "eg_offset": "0x309b408",
+            "va": "0x431fb408",
+            "size": 24,
+            "stock_sha256": "0fa4db7e0278ab4ff2bb92527f700912aeb72941dfbcc9b9bafb4b89e6de1eac"
+          },
+          "png": {
+            "eg_offset": "0x2ff3f9d",
+            "va": "0x43153f9d",
+            "size": 244,
+            "stock_sha256": "fef7ba474e806204b4d1c5efbe8b1afc1ba3727fff3091d52e7bad6e4110384b"
+          },
+          "default_sha256": "83496297bb6acbd1a363b106ab0a54b01e60393418bfb6204065db672a48b835"
+        },
+        {
+          "id": "0x168e",
+          "filename": "paw_16a0_28x36.png",
+          "width": 28,
+          "height": 36,
+          "wbits": 11,
+          "record": {
+            "eg_offset": "0x309b420",
+            "va": "0x431fb420",
+            "size": 24,
+            "stock_sha256": "1189d207852816da6b7e27e7d56d80bcbf7ca6cf4f405463eae5382929b68293"
+          },
+          "png": {
+            "eg_offset": "0x2ff4091",
+            "va": "0x43154091",
+            "size": 361,
+            "stock_sha256": "b7944e5cf252c1f162adc5e652976ce4f72890594313d4aa3cf72cd348ddace4"
+          },
+          "default_sha256": "e11b318b6dbbd773ede5f05504248bdee8212ba72629b6ae40d841977bd0ff55"
+        }
+      ]
+    },
+    "ui_menus": {
+      "units": [
+        961,
+        990
+      ],
+      "order": [
+        0,
+        5,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ],
+      "tables": [
+        {
+          "name": "Photo",
+          "rows": {
+            "eg_offset": "0x3c8fab8",
+            "va": "0x43defab8",
+            "size": 352,
+            "stock_sha256": "4b5927a3ac0c73dfe40538a75aa941d32d4dba9af407794b20f8f724c15a1e74"
+          },
+          "events": {
+            "eg_offset": "0x3c8fc18",
+            "va": "0x43defc18",
+            "size": 64,
+            "stock_sha256": "17c9b7877fe1c119983bab2d681b816e89e93330a48f9b12540b64ede253c347"
+          },
+          "page_path": [
+            "0x19",
+            "0x8c"
+          ]
+        },
+        {
+          "name": "Video",
+          "rows": {
+            "eg_offset": "0x3abeb34",
+            "va": "0x43c1eb34",
+            "size": 352,
+            "stock_sha256": "adaec379feebb0a398d6c8eb64b8bde1dd01ff22300aacd33963c9ab98e4513f"
+          },
+          "events": {
+            "eg_offset": "0x3abec98",
+            "va": "0x43c1ec98",
+            "size": 64,
+            "stock_sha256": "c42b21ab13661bdab37d3a455b0bfe5db09f35310485041917fadb4bcf637596"
+          },
+          "page_path": [
+            "0xfe",
+            "0x155",
+            "0x156"
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "name": "Recall shooting functions / hold",
+          "page_path": [
+            "0x221",
+            "0x23e",
+            "0x24c"
+          ],
+          "rows_eg_offset": "0x3968b08"
+        },
+        {
+          "name": "Assign remote (WR) Fn button / Recall shooting functions",
+          "page_path": [
+            "0x297",
+            "0x2d7",
+            "0x2f8",
+            "0x306"
+          ],
+          "rows_eg_offset": "0x3c13564"
+        }
+      ]
+    },
+    "ui_imenu": {
+      "units": [
+        929,
+        1230,
+        1232,
+        1234
+      ],
+      "order": [
+        0,
+        5,
+        1,
+        2,
+        3,
+        4,
+        6
+      ],
+      "strips": [
+        {
+          "name": "Photo",
+          "enum_slot": {
+            "eg_offset": "0x38ba2a8",
+            "va": "0x43a1a2a8",
+            "size": 56,
+            "stock_sha256": "59d173efcc43d1cc3a337f23c67bd70bd2fd8a697c84f05049976521615479fc"
+          },
+          "icons": {
+            "eg_offset": "0x4bc1be8",
+            "va": "0xa028b6be8",
+            "size": 14,
+            "stock_sha256": "aec2187406530b695e6fc871ba092b5f11bc1100b884dc3df3e785dd8631abba"
+          },
+          "sids": {
+            "eg_offset": "0x4bc1bf8",
+            "va": "0xa028b6bf8",
+            "size": 28,
+            "stock_sha256": "564ec9cf00c890c9edb0a8938e4286675709dbee1fc5e4379fbcb69214ce0afb"
+          }
+        },
+        {
+          "name": "Video",
+          "enum_slot": {
+            "eg_offset": "0x38ba380",
+            "va": "0x43a1a380",
+            "size": 56,
+            "stock_sha256": "59d173efcc43d1cc3a337f23c67bd70bd2fd8a697c84f05049976521615479fc"
+          },
+          "icons": {
+            "eg_offset": "0x4bc1c14",
+            "va": "0xa028b6c14",
+            "size": 14,
+            "stock_sha256": "aec2187406530b695e6fc871ba092b5f11bc1100b884dc3df3e785dd8631abba"
+          },
+          "sids": {
+            "eg_offset": "0x4bc1c24",
+            "va": "0xa028b6c24",
+            "size": 28,
+            "stock_sha256": "564ec9cf00c890c9edb0a8938e4286675709dbee1fc5e4379fbcb69214ce0afb"
+          }
+        }
+      ],
+      "grids": [
+        {
+          "name": "A",
+          "start_index": 7,
+          "rows": {
+            "eg_offset": "0x4b88a88",
+            "va": "0xa0287da88",
+            "size": 168,
+            "stock_sha256": "641a6fd8064102afee8b71252180cd1aa1d5eaa100f6b2a9ad7e97f27d9eb399"
+          }
+        },
+        {
+          "name": "B",
+          "start_index": 10,
+          "rows": {
+            "eg_offset": "0x4b89388",
+            "va": "0xa0287e388",
+            "size": 168,
+            "stock_sha256": "b3b11dbbdaef3d3333f68dd15051c89cb923d0bdc8e4dff484c36859a3f2c53d"
+          }
+        },
+        {
+          "name": "D",
+          "start_index": 7,
+          "rows": {
+            "eg_offset": "0x4ba0120",
+            "va": "0xa02895120",
+            "size": 168,
+            "stock_sha256": "641a6fd8064102afee8b71252180cd1aa1d5eaa100f6b2a9ad7e97f27d9eb399"
+          }
+        }
+      ]
+    },
+    "stage2a": {
+      "cave": {
+        "preferred_va": "0x401c8c00",
+        "size": 772,
+        "sha256": "6e4c5ecc292642990f1fdb7b1f71682b2dd034ea0738f2ef06d93c850b4cccc0",
+        "fallback_va": "0x40196000",
+        "linked_sha256": "b931c5307793405ab3e42ffef442fa029db0508166e5ea39f8f37bb2b991e743"
+      },
+      "units": [
+        28,
+        255
+      ]
+    },
+    "stage2b2_roi": {
+      "cave": {
+        "preferred_va": "0x401ca000",
+        "size": 484,
+        "sha256": "6ded8c5d47da5f720f63cdd26825dab193290f06d6dbf0cbac115e1f4ea6bdb0",
+        "fallback_va": "0x40197000"
+      },
+      "guards": [
+        {
+          "va": "0x4103c958",
+          "eg_offset": "0xedc958",
+          "size": 4,
+          "pre_sha256": "617ca36d79393b20be8fbee64686aa541cd02affb0054813dd3b9abc0ac9f687",
+          "note": "Read-only ROI return instruction LDP W1, W2, [SP, #0x8C]"
+        }
+      ],
+      "units": [
+        28,
+        259
+      ]
+    },
+    "stage2d_bh02d": {
+      "cave": {
+        "preferred_va": "0x401cb000",
+        "size": 4512,
+        "sha256": "438e6d2dd0b16a8cb004cb5a82906d2593042a336a66950514d63c4b19e4556c",
+        "fallback_va": "0x40198000"
+      },
+      "units": [
+        22,
+        28,
+        271
+      ]
+    }
+  },
+  "future": {
+    "enabled": false,
+    "phase_2_3": "YCX81/z8-extended --with-furrykon external adapter",
+    "phase_3": "Z5II Core 2"
+  },
+  "external_hooks": [
+    {
+      "layer": "stage2a",
+      "va": "0x40ff0104",
+      "eg_offset": "0xe90104",
+      "size": 4,
+      "pre_sha256": "abeb6389fe10dc5fb76f154b2b74387ad3c7718b06a11b4169ce6148f76cfef4",
+      "target_offset": "0x2dc",
+      "link": false
+    },
+    {
+      "layer": "stage2a",
+      "va": "0x40ff340c",
+      "eg_offset": "0xe9340c",
+      "size": 4,
+      "pre_sha256": "a49d5bb2b22261af04a1632849bb3d55eb324a3d67abffeac8e19f2382ff2a30",
+      "target_offset": "0x0",
+      "link": true
+    },
+    {
+      "layer": "stage2b2_roi",
+      "va": "0x4103c954",
+      "eg_offset": "0xedc954",
+      "size": 4,
+      "pre_sha256": "e2bceb7080f364e8a7db6441477895b2e99dca7b56c6fcf26f308b8847ed913f",
+      "target_offset": "0x0",
+      "link": true
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410fa424",
+      "eg_offset": "0xf9a424",
+      "size": 4,
+      "pre_sha256": "d33b876178c92f958c91335fc78b3558b7290bd01749a8804603fbcb4551cf03",
+      "target_offset": "0x958",
+      "link": false
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410fb524",
+      "eg_offset": "0xf9b524",
+      "size": 4,
+      "pre_sha256": "5d1234373878582f1e52595716cc30fca42a3f6adf88e6e9cd8eaccde794e1e1",
+      "target_offset": "0xa0c",
+      "link": false
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410fc5e0",
+      "eg_offset": "0xf9c5e0",
+      "size": 4,
+      "pre_sha256": "2953ef89e8c958cf9e160e38d140746176e204fb3226a09d42cb08b675689b9c",
+      "target_offset": "0xb00",
+      "link": false
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410faedc",
+      "eg_offset": "0xf9aedc",
+      "size": 4,
+      "pre_sha256": "b131baf1b2de528bae5659a7c0fac41ea25b3ffd4d27b311dfd02e413ab61b89",
+      "target_offset": "0xb9c",
+      "link": false
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410fcc50",
+      "eg_offset": "0xf9cc50",
+      "size": 4,
+      "pre_sha256": "79ecebe1b00c56c6012f0c8f6b622e2aff82753fc77dba19aad66c16cfd520e8",
+      "target_offset": "0xe48",
+      "link": false
+    },
+    {
+      "layer": "stage2d_bh02d",
+      "va": "0x410fd42c",
+      "eg_offset": "0xf9d42c",
+      "size": 4,
+      "pre_sha256": "4cf550751f3b8e2c56e9e2c463fbe1a0a8cfa3defac9bbfb4bc0989599b76d6e",
+      "target_offset": "0x10dc",
+      "link": false
+    }
+  ],
+  "bh": {
+    "bss_mov_offsets": [
+      "0x6c",
+      "0x994",
+      "0xa78",
+      "0xb34",
+      "0xc24",
+      "0xeb0",
+      "0xfb8",
+      "0x1144"
+    ],
+    "parent_branch_offset": "0x14",
+    "parent_selector_va": "0x41001840",
+    "restore_lr_offset": "0x94c",
+    "bss_page_va": "0xa04b89000"
+  },
+  "modules": {
+    "ui": [
+      "ui_strings",
+      "ui_icons",
+      "ui_menus",
+      "ui_imenu"
+    ],
+    "ba2": [
+      "stage2b1_ba2_top32"
+    ],
+    "af_hooks": [
+      "stage2a",
+      "stage2b2_roi",
+      "stage2d_bh02d"
+    ]
+  }
+}
