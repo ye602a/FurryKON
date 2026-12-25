@@ -26,11 +26,18 @@ import zlib
 Z5II_DIR = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = Z5II_DIR.parent
 DEFAULT_ICONS_DIR = Z5II_DIR / "assets" / "icons"
+PATCH_MANIFEST = json.loads((Z5II_DIR / "patch_manifest.json").read_text(encoding="utf-8"))
+RX_TEXT = PATCH_MANIFEST["rx_text"]
+BSS_LAYOUT = PATCH_MANIFEST["bss"]
 
 sys.path.insert(0, str(Z5II_DIR / "third_party"))
 sys.path.insert(0, str(REPO_ROOT / "model" / "src"))
 
 from pcnnp_tools.outputs import OutputBatch, check_outputs
+if __package__:
+    from .relocation import branch_target, encode_branch, relocate_cave_words
+else:
+    from relocation import branch_target, encode_branch, relocate_cave_words
 import mksappatch  # type: ignore  # Upstream ZFlashCore (CC BY-NC-SA 4.0)
 
 # Verified Nikon Z5II C 1.20 (Ver.01.20.i0) layout & cryptographic fingerprints
@@ -77,7 +84,6 @@ RANK754_EG_OFF = 0x01E1E3AC
 RANK754_LEN = 48_068
 RANK754_STOCK_SHA256 = "3f5bb2f98df106cbaa2e0a3b7e4e4a282f675774138f88bf5496c12de2919a32"
 HOST_EYE_EXTENT_EG_OFF = 0x03D22A54  # VA 0x43E82A54 (kept at stock 8 for 750 Vehicle zero-regression)
-UI_40EFBD44_STOCK_SHA16 = "1e2622d5ca2fd852"
 
 # Stage 2A Patch 1: 7 in-place AArch64 words in Unit 252 (mode==6 && class==12 -> extent=2; keeps 750 stock 8)
 STAGE2A_PATCH1_WORDS: tuple[tuple[int, str, int], ...] = (
@@ -182,20 +188,6 @@ STAGE2C_BH02C_HOOKS: tuple[tuple[int, str, int], ...] = (
 )
 STAGE2C_BH02C_CAVE_VA = 0x401CB000
 STAGE2C_BH02C_CAVE_SHA256 = "8bc97e565c06104abe968b09511ea4488c53c6def7154bdf9f40e7ca89980f41"
-STAGE2C_BH02C_UNIT_PRE_SHA256: dict[int, str] = {
-    22: "abdccfccae9b3156a85314328e05be86ee47b10e1b0228c60e54045376824a6a",
-    28: "9cb3b96647ac350fc818f585d0444194be07341a71e6d8fcfbda2be3177b4c9e",
-    239: "25091a723b14ac76a1a524c65845725c6d03dff8db65ab105b85f570b31e1800",
-    269: "5c9659f1ca4ff752c3f9b658748b0e079a228deb33d819b1153b5970ec0def7d",
-    1000: "0c4dddc0d4517942523992df57a9cc68b2c100898edb65f533b10b59326ed00e",
-}
-STAGE2C_BH02C_UNIT_POST_SHA256: dict[int, str] = {
-    22: "b75543c64f3c37c6ecc5587858a68e8a9fd14d842b9977ce49efb50c76e9bdea",
-    28: "e21815089e91cb1752ee7812f73997b33875d98cb09b04e3a4a05aef15b47025",
-    239: "25091a723b14ac76a1a524c65845725c6d03dff8db65ab105b85f570b31e1800",
-    269: "c7db6b97130e5310d6ec2a08de4459704b35628fcafb248ae066cbe22dfa6bae",
-    1000: "0c4dddc0d4517942523992df57a9cc68b2c100898edb65f533b10b59326ed00e",
-}
 STAGE2C_BH02C_WORDS: tuple[int, ...] = (
     0x94382B56, 0xD10283FF, 0xA90007E0, 0xA9010FE2, 0xA90217E4, 0xA9031FE6, 0xA90427E8, 0xA9052FEA,
     0xA90637EC, 0xA9073FEE, 0xA90847F0, 0xD53B4208, 0xA9097BE8, 0xB940DB08, 0x7100191F, 0x54002A61,
@@ -420,7 +412,6 @@ STAGE2D_BH02D_WORDS = tuple(
     0x6B03013F, 0x54FFE961, 0x5280006A, 0x4B090143, 0xB90010C3, 0xF9000CDF, 0x17FFFF3C,
 )
 STAGE2D_BH02D_CAVE_SHA256 = "84d7fdc5d1697e7eab2f69c4de1b041970225d7948f9780fbf88c308d1fe1713"
-STAGE2D_BH02D_UNIT28_POST_SHA256 = "ae85ac226852cf736bf10ea389785b6762c2f79ee51389482e19bcbbd4116ec8"
 
 # UI String Table (JP/EN/ZH-CN/ZH-TW), 4-Size Icon Descriptor Table, and Photo/Video Main & i-Menu Reorder
 STR_TAB_DIR = 0x30984F0
@@ -657,6 +648,206 @@ def load_stock_eg_file(eg_path: pathlib.Path) -> bytes:
     return _verify_stock_eg_bytes(raw)
 
 
+class PatchConflictError(RuntimeError):
+    """The selected composition cannot be applied without a collision."""
+
+
+def replay_zplugin(path: pathlib.Path, stock_eg: bytes) -> bytes:
+    """Use the same strict v6 verifier as the packer, then materialize its verified result."""
+    verified = mksappatch.verify_patch(path, "z5ii", "nor-eg", bytes(32), stock_eg,
+                                      fw_version=FW_C120, vendor="Nikon")
+    _require(verified.records > 0, "Empty stack plugin")
+    base = bytearray(stock_eg)
+    record = mksappatch.RECORD
+    with path.open("rb") as table, path.open("rb") as data:
+        table.seek(mksappatch.HEADER.size)
+        data.seek(table.tell() + record.size * verified.records)
+        for _ in range(verified.records):
+            raw = table.read(record.size)
+            _require(len(raw) == record.size, "Stack record truncated after verification")
+            _, size, start, pos, _, _ = record.unpack(raw)
+            _require(pos == data.tell() and start + size <= len(base), "Stack record changed after verification")
+            literal = data.read(size)
+            _require(len(literal) == size, "Stack data truncated after verification")
+            base[start:start + size] = literal
+    _require(hashlib.sha256(base).digest() == verified.expected_hash, "Stack result changed after verification")
+    return bytes(base)
+
+
+def load_base(stock_eg, stack_zplugin, base_eg):
+    if stack_zplugin is not None:
+        return replay_zplugin(stack_zplugin, stock_eg), "stack-zplugin"
+    if base_eg is not None:
+        _require(base_eg.stat().st_size in (EG_LEN, EG_LEN + 2), "Invalid --base-eg size (EG or EG + 2 B)")
+        data = base_eg.read_bytes()
+        _require(len(data) in (EG_LEN, EG_LEN + 2), "Invalid --base-eg length")
+        base = data[:EG_LEN]
+        # Lightweight C 1.20 boot-entry & MMU table anchor check so a wrong-version or
+        # corrupted --base-eg cannot slip through even under --no-af-hooks / model-only.
+        for label, off, size in (
+            ("base_eg: boot entry header", 0x0, 0x40),
+            ("base_eg: boot stack0_va", 0x8008, 8),
+            ("base_eg: RX .text boot descriptor", 0x8098, 24),
+            ("base_eg: page-table root/pool descriptors", 0x8100, 40),
+            ("base_eg: ram_base descriptor", 0x8150, 8),
+        ):
+            if off + size <= len(stock_eg):
+                _guard(base, label, off, stock_eg[off : off + size])
+        return base, "base-eg"
+    return stock_eg, None
+
+
+def _guard(buf, layer, off, expected):
+    actual = buf[off:off + len(expected)]
+    if expected != actual:
+        delta = next((i for i, (x, y) in enumerate(zip(expected, actual)) if x != y), len(actual))
+        at = off + delta
+        raise PatchConflictError(
+            f"{layer}: VA {BASE_VA + at:#x} EG+{at:#x} NOR unit {22 + at // NOR_UNIT} "
+            f"(slot VA {BASE_VA + off:#x} EG+{off:#x}, {len(expected)} B) "
+            f"expected pre-hash {_sha256(expected)}, actual pre-hash {_sha256(actual)}")
+
+
+def ui_targets(stock):
+    """Resolve all bounds through the verified stock directory, never untrusted pointers."""
+    for lang in STR_EXPECT:
+        table, blob = STR_TAB_DIR + 8 * lang, STR_BLOB_DIR + 8 * lang
+        for pos in (table, blob):
+            yield "ui_strings", pos, 8
+        t = struct.unpack_from("<Q", stock, table)[0] - BASE_VA + STR_ID_AIRPLANES * 4
+        b = struct.unpack_from("<Q", stock, blob)[0] - BASE_VA
+        delta = len(STR_REPLACE[lang]) - len(STR_EXPECT[lang])
+        last = max(STR_SLACK_SIDS) if delta > 0 else max(STR_EXPAND_SIDS) if delta < 0 else STR_ID_AIRPLANES
+        size = 4 * (last - STR_ID_AIRPLANES + 2)
+        yield "ui_strings", t, size
+        start = struct.unpack_from("<I", stock, t)[0]
+        end = struct.unpack_from("<I", stock, t + size - 4)[0]
+        yield "ui_strings", b + start, end - start
+    for iid, _, _, _, _, size, _ in ICON_SPECS:
+        entry = ICON_TAB + 24 * iid
+        yield "ui_icons", entry, 24
+        yield "ui_icons", struct.unpack_from("<Q", stock, entry + 16)[0] - BASE_VA, size
+    for _, rows, events, _ in MENU_TABLES:
+        yield "ui_menus", rows, 7 * 44
+        yield "ui_menus", events, 7 * 8
+    for _, pairs, icons, strings in IMENU_STRIP_TABLES:
+        for pos, size in ((pairs, 56), (icons, 14), (strings, 28)):
+            yield "ui_imenu", pos, size
+    for _, grid, _ in IMENU_GRID_TABLES:
+        for i in range(7):
+            yield "ui_imenu", grid + 24 * i, 12
+
+
+def guard_targets(stock, base, *, ui, model, rank, stage2a, stage2b_top32, stage2b_roi,
+                  stage2c_bh02c, stage2d_bh02d):
+    def check(layer, off, size):
+        _guard(base, layer, off, stock[off:off + size])
+
+    if ui:
+        for target in ui_targets(stock):
+            check(*target)
+    if model:
+        check("model_754", PCNNP754_EG_OFF, PCNNP754_LEN)
+    if rank:
+        check("rank_table_754", RANK754_EG_OFF, RANK754_LEN)
+    if stage2b_top32:
+        for pos, size, *_ in STAGE2B1_BA2_TOP32_SLICES:
+            check("stage2b1_ba2_top32", pos - NOR_EG_BASE, size)
+        decoder = PATCH_MANIFEST["layers"]["stage2b1_ba2_top32"]
+        start, end = (int(x, 16) for x in decoder["decoder_range"])
+        unit = decoder["decoder_range_relative_to_unit"]
+        check("stage2b1_ba2_top32", unit * NOR_UNIT - NOR_EG_BASE + start, end - start)
+    if stage2a:
+        for va, *_ in (*STAGE2A_PATCH1_WORDS, STAGE2A_PATCH1_TAIL_GUARD):
+            check("stage2a_patch1", va - BASE_VA, 4)
+        check("stage2a_patch1", HOST_EYE_EXTENT_EG_OFF, 4)
+        check("stage2a_patch2", STAGE2A_PATCH2_HOOK[0] - BASE_VA, 4)
+    if stage2b_roi:
+        check("stage2b2_roi", STAGE2B2_ROI_HOOK[0] - BASE_VA, 4)
+    if stage2c_bh02c or stage2d_bh02d:
+        layer = "stage2d_bh02d" if stage2d_bh02d else "stage2c_bh02c"
+        for va, *_ in STAGE2C_BH02C_HOOKS:
+            if va - STAGE2A_PATCH2_CAVE_VA not in (0x14, 0x2D4):
+                check(layer, va - BASE_VA, 4)
+
+
+def _boot(buf, field):
+    return struct.unpack_from("<Q", buf, 0x8000 + field)[0]
+
+
+def find_code_cave(buf, needed_bytes, preferred_va, reserved_spans, ref_hook_vas, *, stock_eg):
+    """Only use padding that was empty before stacking and remains empty now."""
+    text_off, length, va = (_boot(buf, i) for i in (0x98, 0xA0, 0xA8))
+    end = va + length
+    if not (va == 0x40168000 == BASE_VA + text_off and 0x40196000 < end <= 0x41647000
+            and end <= BASE_VA + len(buf) and needed_bytes > 0):
+        raise PatchConflictError(f"Invalid RX .text bounds: {text_off:#x}, {va:#x}..{end:#x}")
+
+    # C 1.20 maps the first partial scan page (0x40195000) PXN/UXN despite its .text bounds.
+    rx_start = max(0x40196000, int(RX_TEXT["verified_rx_start"], 16), int(RX_TEXT["scan_start"], 16))
+
+    guard = RX_TEXT["guard"]
+
+    def available(start):
+        stop = start + needed_bytes
+        if start % 256 or start < rx_start or stop > end:
+            return False
+        if any(start - guard < b and stop + guard > a for a, b in reserved_spans):
+            return False
+        if any(not -(1 << 27) <= start - hook < (1 << 27) for hook in ref_hook_vas):
+            return False
+        lo, hi = start - guard - BASE_VA, stop + guard - BASE_VA
+        return (0 <= lo and hi <= min(len(buf), len(stock_eg))
+                and buf.count(0, lo, hi) == hi - lo
+                and stock_eg.count(0, lo, hi) == hi - lo)
+
+    if available(preferred_va):
+        return preferred_va
+    for start in range(rx_start, end - needed_bytes + 1, RX_TEXT["alignment"]):
+        if available(start):
+            return start
+    raise PatchConflictError(f"No RX .text cave for {needed_bytes} B at/near {preferred_va:#x}, try --no-af-hooks")
+
+
+def allocate_bss_page(buf, allow_low_bss_page=False, *, warn=True):
+    off, size, va, ram, root_len, pool_len, stack = (
+        _boot(buf, i) for i in (0xE0, 0xE8, 0xF0, 0x150, 0x100, 0x118, 8))
+    for key, field_va in BSS_LAYOUT["boot_fields"].items():
+        _guard(buf, "bss_allocation", int(field_va, 16) - BASE_VA, struct.pack("<Q", int(BSS_LAYOUT[key], 16)))
+    for field, expected in ((0xE0, 0x415000), (0xF0, 0xA02C15000)):
+        _guard(buf, "bss_allocation: unsupported .bss layout or low page unavailable",
+               0x8000 + field, struct.pack("<Q", expected))
+    if size < 0x2209000 or size % 4096:
+        _guard(buf, "bss_allocation: invalid length", 0x80E8, struct.pack("<Q", 0x2209000))
+    new_size = size + 4096
+
+    def root_at(start):
+        return ram + ((start + new_size + 4096 + 0x3FFF) & ~0x3FFF)
+
+    upward_end = root_at(off) + root_len + pool_len
+    mode, page, start = "upward", va + size, off
+    if upward_end > stack:
+        why = (f"boot-stack collision: pool_end={upward_end:#x} > stack0_va={stack:#x} "
+               f"(overlap {upward_end - stack:#x})")
+        if not allow_low_bss_page:
+            raise PatchConflictError(f"{why}, use --no-af-hooks or explicitly opt into --allow-low-bss-page")
+        mode, page, start = "low_page_experimental", 0xA02C14000, 0x414000
+        if root_at(start) + root_len + pool_len > stack:
+            raise PatchConflictError(f"{why}, experimental low page also unavailable, use --no-af-hooks")
+        if warn:
+            print(
+                "[WARN] Experimental low .bss page 0xA02C14000 activated (--allow-low-bss-page): "
+                "verified in QEMU cold-boot only, NOT yet live-verified on physical Z5II hardware; "
+                "keep your verified stock EG backup ready for recovery.",
+                file=sys.stderr,
+            )
+    root = root_at(start)
+    struct.pack_into("<3Q", buf, 0x80E0, start, new_size, ram + start)
+    return dict(bss_allocation_mode=mode, page_va=hex(page), old_bss_len=hex(size),
+                bss_off=hex(start), bss_len=hex(new_size), bss_va=hex(ram + start),
+                root_pa=hex(root), pool_end=hex(root + root_len + pool_len), stack0_va=hex(stack))
+
+
 def apply_strings(buf: bytearray, langs: tuple[int, ...]) -> list[dict]:
     records = []
     for lg in langs:
@@ -873,22 +1064,108 @@ def apply_stage2a_patch1(buf: bytearray) -> tuple[dict, set[int]]:
     return {"name": "stage2a_patch1_mode6_only_extent2", "units": [252]}, allowed
 
 
-def apply_stage2a_patch2(buf: bytearray) -> tuple[dict, set[int]]:
-    hook_va, hook_pre_sha, hook_new = STAGE2A_PATCH2_HOOK
-    hook_off = hook_va - BASE_VA
-    _require(_sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha, "Stage 2A Patch 2 hook pre-hash mismatch")
-    tramp = struct.pack(f"<{len(STAGE2A_PATCH2_WORDS)}I", *STAGE2A_PATCH2_WORDS)
-    _require(len(tramp) == 732 and _sha256(tramp) == STAGE2A_PATCH2_TRAMPOLINE_SHA256, "Stage 2A Patch 2 trampoline hash mismatch")
-    cave_off = STAGE2A_PATCH2_CAVE_VA - BASE_VA
-    _require(not any(buf[cave_off : cave_off + len(tramp)]), "Stage 2A Patch 2 code cave non-zero")
-    struct.pack_into("<I", buf, hook_off, hook_new)
-    buf[cave_off : cave_off + len(tramp)] = tramp
-    allowed = set(range(hook_off, hook_off + 4)) | set(range(cave_off, cave_off + len(tramp)))
-    return {"name": "stage2a_patch2_scheme_aplus_lr_eye_continuity", "units": [28, 252]}, allowed
+def _pack_words(words, count, digest):
+    _require(len(words) == count, "Cave instruction count mismatch")
+    raw = struct.pack(f"<{count}I", *words)
+    _require(_sha256(raw) == digest, "Cave hash mismatch")
+    return raw
+
+
+def _write_cave(buf, va, words):
+    off = va - BASE_VA
+    raw = struct.pack(f"<{len(words)}I", *words)
+    _guard(buf, "rx_cave", off, bytes(len(raw)))
+    buf[off:off + len(raw)] = raw
+    return set(range(off, off + len(raw)))
+
+
+def _write_hook(buf, va, target, original, allowed):
+    site, _, word = original
+    patched = encode_branch(va, target, word >> 31)
+    if site == va and branch_target(site, word) == target:
+        _require(patched == word, "Golden hook mismatch")
+    off = va - BASE_VA
+    struct.pack_into("<I", buf, off, patched)
+    allowed.update(range(off, off + 4))
+
+
+def _apply_trampoline(buf, roi, reserve, stock_eg):
+    if roi:
+        name = "stage2b2_native_dynamic_roi_1p5x_1p8x_mode6"
+        hook, old, words = STAGE2B2_ROI_HOOK, STAGE2B2_ROI_CAVE_VA, STAGE2B2_ROI_WORDS
+        _pack_words(words, 145, STAGE2B2_ROI_CAVE_SHA256)
+    else:
+        name = "stage2a_patch2_scheme_aplus_lr_eye_continuity"
+        hook, old, words = STAGE2A_PATCH2_HOOK, STAGE2A_PATCH2_CAVE_VA, STAGE2A_PATCH2_WORDS
+        _pack_words(words, 183, STAGE2A_PATCH2_TRAMPOLINE_SHA256)
+    off = hook[0] - BASE_VA
+    _require(_sha256(buf[off:off + 4])[:16] == hook[1], f"{name} hook pre-hash mismatch")
+    _require(branch_target(hook[0], hook[2]) == old, f"{name} golden target mismatch")
+    va = find_code_cave(buf, len(words) * 4, old, reserve, [hook[0]], stock_eg=stock_eg)
+    relocated = relocate_cave_words(words, old, va)
+    allowed = _write_cave(buf, va, relocated)
+    _write_hook(buf, hook[0], va, hook, allowed)
+    reserve.append((va, va + len(words) * 4))
+    return dict(name=name, units=sorted({22 + i // NOR_UNIT for i in allowed}),
+                preferred_va=hex(old), cave_va=hex(va), cave_bytes=len(words) * 4), allowed
+
+
+def apply_stage2a_patch2(buf, reserve=None, *, stock_eg):
+    return _apply_trampoline(buf, False, [] if reserve is None else reserve, stock_eg)
+
+
+def apply_stage2b2_roi(buf, reserve=None, *, stock_eg):
+    return _apply_trampoline(buf, True, [] if reserve is None else reserve, stock_eg)
+
+
+def _apply_bh(buf, rev_d, s2a_va, reserve, allow_low_bss_page, stock_eg):
+    layer = "stage2d_bh02d" if rev_d else "stage2c_bh02c"
+    words = STAGE2D_BH02D_WORDS if rev_d else STAGE2C_BH02C_WORDS
+    _pack_words(words, 1634 if rev_d else 1507,
+                STAGE2D_BH02D_CAVE_SHA256 if rev_d else STAGE2C_BH02C_CAVE_SHA256)
+    old = STAGE2C_BH02C_CAVE_VA
+    parent = relocate_cave_words(STAGE2A_PATCH2_WORDS, STAGE2A_PATCH2_CAVE_VA, s2a_va)
+    hooks = []
+    for hook in STAGE2C_BH02C_HOOKS:
+        addr, pre_sha, word = hook
+        delta = addr - STAGE2A_PATCH2_CAVE_VA
+        if delta in (0x14, 0x2D4):
+            addr = s2a_va + delta
+            _guard(buf, layer, addr - BASE_VA, struct.pack("<I", parent[delta // 4]))
+            _require(_sha256(struct.pack("<I", STAGE2A_PATCH2_WORDS[delta // 4]))[:16] == pre_sha,
+                     "Golden nested hook mismatch")
+        else:
+            off = addr - BASE_VA
+            _require(_sha256(buf[off:off + 4])[:16] == pre_sha, f"{layer} hook mismatch at {addr:#x}")
+        entry = branch_target(hook[0], word) - old
+        _require(0 <= entry < len(words) * 4, "Invalid BH entry point")
+        hooks.append((addr, entry, hook))
+    va = find_code_cave(buf, len(words) * 4, old, reserve, [h[0] for h in hooks], stock_eg=stock_eg)
+    allocation = allocate_bss_page(buf, allow_low_bss_page)
+    patched = relocate_cave_words(words, old, va, new_s2a_va=s2a_va,
+                                  new_bss_page_va=int(allocation["page_va"], 16))
+    allowed = _write_cave(buf, va, patched)
+    allowed.update(range(0x80E8, 0x80F0) if allocation["bss_allocation_mode"] == "upward"
+                   else range(0x80E0, 0x80F8))
+    for addr, entry, hook in hooks:
+        _write_hook(buf, addr, va + entry, hook, allowed)
+    name = layer + ("_dual_eye_anti_ping_pong" if rev_d else "_dual_eye_native_switch")
+    return dict(name=name, units=sorted({22 + i // NOR_UNIT for i in allowed}),
+                preferred_va=hex(old), cave_va=hex(va), cave_bytes=len(words) * 4,
+                cave_instructions=len(words), cave_sha256=_sha256(struct.pack(f"<{len(patched)}I", *patched)),
+                bss_allocation=allocation), allowed
+
+
+def apply_stage2c_bh02c(buf, s2a_va=STAGE2A_PATCH2_CAVE_VA, reserve=(), allow_low_bss_page=False, *, stock_eg):
+    return _apply_bh(buf, False, s2a_va, reserve, allow_low_bss_page, stock_eg)
+
+
+def apply_stage2d_bh02d(buf, s2a_va=STAGE2A_PATCH2_CAVE_VA, reserve=(), allow_low_bss_page=False, *, stock_eg):
+    return _apply_bh(buf, True, s2a_va, reserve, allow_low_bss_page, stock_eg)
 
 
 def apply_stage2b1_ba2_top32(buf: bytearray) -> dict:
-    _require(_unit_sha256(buf, 500) == STOCK_UNIT_SHA256[500], "Stage 2B-1 Unit 500 pre-hash mismatch")
+    pristine = _unit_sha256(buf, 500) == STOCK_UNIT_SHA256[500]
     for p0_off, nbytes, pre_sha, new_hex in STAGE2B1_BA2_TOP32_SLICES:
         eg_off = p0_off - NOR_EG_BASE
         new_b = bytes.fromhex(new_hex)
@@ -899,90 +1176,22 @@ def apply_stage2b1_ba2_top32(buf: bytearray) -> dict:
     u500 = bytes(buf[u500_off : u500_off + NOR_UNIT])
     u500_sha = _sha256(u500)
     dec_sha = _sha256(u500[0x3576:0x3FC4])
-    _require(u500_sha == STAGE2B1_TOP32_UNIT500_EXPECTED_SHA256, "Stage 2B-1 Unit 500 post-hash mismatch")
+    _require(not pristine or u500_sha == STAGE2B1_TOP32_UNIT500_EXPECTED_SHA256, "Stage 2B-1 Unit 500 post-hash mismatch")
     _require(dec_sha == STAGE2B1_TOP32_DECODER_EXPECTED_SHA256, "Stage 2B-1 decoder post-hash mismatch")
     return {"name": "stage2b1_ipu_ba2_754_design_b_global_top32", "unit500_sha256": u500_sha, "units": [500]}
 
 
-def apply_stage2b2_roi(buf: bytearray) -> tuple[dict, set[int]]:
-    hook_va, hook_pre_sha, hook_new = STAGE2B2_ROI_HOOK
-    hook_off = hook_va - BASE_VA
-    _require(_sha256(buf[hook_off : hook_off + 4])[:16] == hook_pre_sha, "Stage 2B-2 ROI hook pre-hash mismatch")
-    cave = struct.pack(f"<{len(STAGE2B2_ROI_WORDS)}I", *STAGE2B2_ROI_WORDS)
-    _require(len(cave) == 580 and _sha256(cave) == STAGE2B2_ROI_CAVE_SHA256, "Stage 2B-2 ROI cave hash mismatch")
-    cave_off = STAGE2B2_ROI_CAVE_VA - BASE_VA
-    _require(not any(buf[cave_off : cave_off + len(cave)]), "Stage 2B-2 ROI code cave non-zero")
-    struct.pack_into("<I", buf, hook_off, hook_new)
-    buf[cave_off : cave_off + len(cave)] = cave
-    allowed = set(range(hook_off, hook_off + 4)) | set(range(cave_off, cave_off + len(cave)))
-    return {"name": "stage2b2_native_dynamic_roi_1p5x_1p8x_mode6", "units": [28, 256]}, allowed
-
-
-def apply_stage2c_bh02c(buf: bytearray) -> tuple[dict, set[int]]:
-    for u, exp in STAGE2C_BH02C_UNIT_PRE_SHA256.items():
-        _require(_unit_sha256(buf, u) == exp, f"BH-02c pre-hash mismatch on Unit {u}")
-    _require(_sha256(buf[0x40EFBD44 - BASE_VA : 0x40EFBD44 - BASE_VA + 4])[:16] == UI_40EFBD44_STOCK_SHA16, "BH-02c UI guard mismatch")
-    _require(struct.unpack_from("<I", buf, HOST_EYE_EXTENT_EG_OFF)[0] == 8, "BH-02c host eye extent != 8")
-
-    va = STAGE2C_BH02C_CAVE_VA
-    cave = struct.pack(f"<{len(STAGE2C_BH02C_WORDS)}I", *STAGE2C_BH02C_WORDS)
-    _require(len(cave) == 6028 and len(STAGE2C_BH02C_WORDS) == 1507 and _sha256(cave) == STAGE2C_BH02C_CAVE_SHA256, "BH-02c cave hash mismatch")
-    _require(not any(buf[va - BASE_VA : va - BASE_VA + 0x5000]), "BH-02c code cave non-zero")
-
-    writes: list[tuple[int, bytes]] = [(va, cave)]
-    for fmt, entries in (("<Q", [STAGE2C_BH02C_BSS_PATCH]), ("<I", STAGE2C_BH02C_HOOKS)):
-        sz = struct.calcsize(fmt)
-        for addr, pre_sha, new_v in entries:
-            off = addr - BASE_VA
-            _require(_sha256(buf[off : off + sz])[:16] == pre_sha, f"BH-02c pre-hash mismatch at {hex(addr)}")
-            writes.append((addr, struct.pack(fmt, new_v)))
-
-    candidate = bytearray(buf)
-    allowed: set[int] = set()
-    changed: set[int] = set()
-    for addr, blob in writes:
-        off = addr - BASE_VA
-        span = set(range(off, off + len(blob)))
-        _require(allowed.isdisjoint(span), f"BH-02c overlapping write at {hex(addr)}")
-        allowed.update(span)
-        candidate[off : off + len(blob)] = blob
-        changed.update(i for i in span if buf[i] != candidate[i])
-
-    units = sorted({22 + (i >> 16) for i in changed})
-    _require(units == [22, 28, 269], f"BH-02c unexpected touched units: {units}")
-    for u, exp in STAGE2C_BH02C_UNIT_POST_SHA256.items():
-        _require(_unit_sha256(candidate, u) == exp, f"BH-02c post-hash mismatch on Unit {u}")
-
-    buf[:] = candidate
-    return {
-        "name": "stage2c_bh02c_dual_eye_native_switch",
-        "cave_instructions": len(STAGE2C_BH02C_WORDS),
-        "cave_sha256": STAGE2C_BH02C_CAVE_SHA256,
-        "units": units,
-    }, allowed
-
-
-def apply_stage2d_bh02d(buf: bytearray) -> tuple[dict, set[int]]:
-    """Build on a verified BH-02c candidate without publishing intermediate bytes."""
-    words = STAGE2D_BH02D_WORDS
-    _require(len(words) == 1634, "BH-02d instruction count mismatch")
-    cave = struct.pack("<1634I", *words)
-    off = STAGE2C_BH02C_CAVE_VA - BASE_VA
-    unit_start = 28 * NOR_UNIT - NOR_EG_BASE
-    _require(unit_start <= off and off + len(cave) <= unit_start + NOR_UNIT
-             and _sha256(cave) == STAGE2D_BH02D_CAVE_SHA256,
-             "BH-02d cave bounds or hash mismatch")
-
-    candidate = bytearray(buf)
-    info, allowed = apply_stage2c_bh02c(candidate)
-    candidate[off : off + len(cave)] = cave
-    _require(_unit_sha256(candidate, 28) == STAGE2D_BH02D_UNIT28_POST_SHA256,
-             "BH-02d post-hash mismatch on Unit 28")
-    allowed.update(range(off, off + len(cave)))
-    buf[:] = candidate
-    info.update(name="stage2d_bh02d_dual_eye_anti_ping_pong",
-                cave_instructions=len(words), cave_sha256=STAGE2D_BH02D_CAVE_SHA256)
-    return info, allowed
+def _shared_bss_offsets(stock, base, patched, allocation):
+    """Authorize only the exact allocator transition on an already modified descriptor."""
+    descriptor = slice(0x80E0, 0x80F8)
+    if not allocation or base[descriptor] == stock[descriptor]:
+        return set()
+    boot = bytearray(base[:0x8158])
+    low = allocation.get("bss_allocation_mode") == "low_page_experimental"
+    expected = allocate_bss_page(boot, allow_low_bss_page=low, warn=False)
+    if expected != allocation or boot[descriptor] != patched[descriptor]:
+        raise PatchConflictError("Unverified shared .bss descriptor at VA 0x401680e0 EG+0x80e0")
+    return {i for i in range(descriptor.start, descriptor.stop) if stock[i] != base[i] != boot[i]}
 
 
 def audit_and_pack(
@@ -993,19 +1202,28 @@ def audit_and_pack(
     batch: OutputBatch,
     profile: str | None,
     allowed_code_offsets: set[int] | None = None,
+    *, base_eg: bytes | None = None,
 ) -> dict:
-    _require(len(stock_eg) == len(patched_eg) == EG_LEN, "SAFETY VIOLATION: EG length mismatch during pack")
+    base = stock_eg if base_eg is None else base_eg
+    _require(len(base) == len(stock_eg) == len(patched_eg) == EG_LEN, "SAFETY VIOLATION: EG length mismatch during pack")
     allowed_code = allowed_code_offsets or set()
     changed_units: set[int] = set()
-    changed_bytes = 0
-    changed_code_bytes = 0
-    for i in range(EG_LEN):
-        if stock_eg[i] != patched_eg[i]:
-            if i < EG_MIN_DATA_OFF:
-                _require(i in allowed_code, f"SAFETY VIOLATION: unauthorized code edit at EG+{hex(i)}")
-                changed_code_bytes += 1
-            changed_bytes += 1
-            changed_units.add(i // NOR_UNIT)
+    bss_shared_offsets = _shared_bss_offsets(stock_eg, base, patched_eg, audit_meta.get("bss_allocation"))
+    third_party = sum(end - start for start, end in mksappatch.changed_runs(stock_eg, base))
+    own = changed_bytes = changed_code_bytes = 0
+    for start, end in mksappatch.changed_runs(base, patched_eg):
+        own += end - start
+        # Check own runs even when the final value happens to restore a stock byte.
+        if third_party and stock_eg[start:end] != base[start:end]:
+            for i in range(start, end):
+                if stock_eg[i] != base[i] and i not in bss_shared_offsets:
+                    _guard(base, "third-party/FurryKON write overlap", i, stock_eg[i:i + 1])
+        for i in range(start, min(end, EG_MIN_DATA_OFF)):
+            _require(i in allowed_code, f"SAFETY VIOLATION: unauthorized code edit at EG+{hex(i)}")
+            changed_code_bytes += 1
+    for start, end in mksappatch.changed_runs(stock_eg, patched_eg):
+        changed_bytes += end - start
+        changed_units.update(range(start // NOR_UNIT, (end - 1) // NOR_UNIT + 1))
 
     phys_units = sorted(22 + u for u in changed_units)
     for pu in phys_units:
@@ -1026,7 +1244,8 @@ def audit_and_pack(
     blob = plugin_path.read_bytes()
     _require(sorted(vs.units) == phys_units, f"SAFETY VIOLATION: replay units {sorted(vs.units)} != {phys_units}")
     summary = {
-        "plugin": str(out_zplugin),
+        "plugin": out_zplugin.name,
+        "patch_manifest_schema": PATCH_MANIFEST["schema_version"],
         "plugin_bytes": len(blob),
         "plugin_sha256": _sha256(blob),
         "target_model": "Z5II",
@@ -1034,6 +1253,14 @@ def audit_and_pack(
         "eg_original_sha256": EG_STOCK_SHA256,
         "eg_result_sha256": vs.expected_hash.hex(),
         "changed_bytes": changed_bytes,
+        "third_party_changed_bytes": third_party,
+        "furrykon_changed_bytes": own,
+        "eg_base_sha256": _sha256(base),
+        "stacked": bool(audit_meta.get("stack_source") or third_party),
+        "stack_source": audit_meta.get("stack_source"),
+        "relocated_caves": audit_meta.get("relocated_caves", {}),
+        "bss_allocation": audit_meta.get("bss_allocation"),
+        "skipped_modules": audit_meta.get("skipped_modules", []),
         "changed_code_bytes": changed_code_bytes,
         "touched_unit_count": len(phys_units),
         "touched_phys_nor_units": phys_units,
@@ -1042,7 +1269,8 @@ def audit_and_pack(
     }
     icons = {i["filename"]: i["sha256"] for i in audit_meta.get("icons", [])}
     default_icons = icons == DEFAULT_ICON_SHA256
-    checked = profile is not None and (default_icons or profile == "z5ii-model-only")
+    checked = (profile is not None and not summary["stacked"] and not summary["skipped_modules"]
+               and (default_icons or profile == "z5ii-model-only"))
     if checked:
         expected_eg, expected_plugin = RELEASE_DIGESTS[profile]
         _require(summary["eg_result_sha256"] == expected_eg, f"{profile} EG SHA-256 mismatch")
@@ -1052,15 +1280,15 @@ def audit_and_pack(
                    offline_regression_verified=checked,
                    matches_live_verified_golden_eg=live,
                    matches_live_verified_golden_plugin=live)
-    report_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return summary
 
 
-class ProfileOnce(argparse.Action):
+class StoreOnce(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        if namespace.profile is not None:
-            parser.error("--profile may only be specified once")
-        namespace.profile = values
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} may only be specified once")
+        setattr(namespace, self.dest, values)
 
 
 def release_stages(profile: str) -> dict[str, bool]:
@@ -1069,6 +1297,39 @@ def release_stages(profile: str) -> dict[str, bool]:
     return dict(stage2a=full, stage2b_top32=full, stage2b_roi=full,
                 stage2c_bh02c=profile == "z5ii-bh02c",
                 stage2d_bh02d=profile in ("z5ii-full", "z5ii-full-g20_30"))
+
+
+def add_stack_options(parser):
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--stack-zplugin", type=pathlib.Path, action=StoreOnce, help="Replay a stock-based v6 plugin first")
+    source.add_argument("--base-eg", type=pathlib.Path, action=StoreOnce, help="Third-party EG (optional two-byte trailer)")
+    parser.add_argument("--no-ui", action="store_true", help="Skip strings, icons and menu changes")
+    parser.add_argument("--no-ba2", action="store_true", help="Skip BA2 Top-32, use stock-safe rank gates")
+    parser.add_argument("--no-af-hooks", action="store_true", help="Skip all ARM AF hooks and BSS allocation")
+    parser.add_argument("--allow-low-bss-page", action="store_true", help="Opt into experimental low BSS fallback")
+
+
+def stack_options(args):
+    return {key: getattr(args, key) for key in
+            ("stack_zplugin", "base_eg", "no_ui", "no_ba2", "no_af_hooks", "allow_low_bss_page")}
+
+
+def check_options(mode, bh_enabled, *, stack_zplugin, base_eg, no_ui, no_ba2, no_af_hooks, allow_low_bss_page):
+    if stack_zplugin is not None and base_eg is not None:
+        raise ValueError("--stack-zplugin and --base-eg are mutually exclusive")
+    if mode == "model-only" and (no_ui or no_ba2 or no_af_hooks):
+        raise ValueError("model-only already skips UI, BA2 and AF hooks")
+    if mode == "ui" and no_ui:
+        raise ValueError("--no-ui conflicts with --mode ui")
+    if allow_low_bss_page and (no_af_hooks or not bh_enabled):
+        raise ValueError("--allow-low-bss-page requires enabled BH hooks")
+
+
+def rank_filename(profile, no_ba2):
+    if no_ba2 or profile == "z5ii-model-only":
+        return "rank_table_754_v3_3c.bin"
+    gates = "g20_30" if profile == "z5ii-full-g20_30" else "g25_35"
+    return f"rank_table_754_v3_3c_designB_valopt_{gates}.bin"
 
 
 def build_zplugin(
@@ -1088,6 +1349,12 @@ def build_zplugin(
     stage2d_bh02d: bool = False,
     profile: str | None = None,
     batch: OutputBatch | None = None,
+    stack_zplugin: pathlib.Path | None = None,
+    base_eg: pathlib.Path | None = None,
+    no_ui: bool = False,
+    no_ba2: bool = False,
+    no_af_hooks: bool = False,
+    allow_low_bss_page: bool = False,
 ) -> dict:
     if (p0_path is None) == (eg_path is None):
         raise ValueError("Provide exactly one of p0_path or eg_path")
@@ -1104,8 +1371,15 @@ def build_zplugin(
         stage = "stage2d_bh02d" if stage2d_bh02d else "stage2c_bh02c"
         raise ValueError(f"{stage} requires stage2a and stage2b_roi")
     _require(out_path.suffix.lower() == ".zplugin", "Output must be a .zplugin file")
-    inputs = [p0_path, eg_path, model_path, rank_table_path]
-    if mode != "model-only":
+    check_options(mode, stage2c_bh02c or stage2d_bh02d, stack_zplugin=stack_zplugin, base_eg=base_eg,
+                  no_ui=no_ui, no_ba2=no_ba2, no_af_hooks=no_af_hooks, allow_low_bss_page=allow_low_bss_page)
+    if no_af_hooks:
+        stage2a = stage2b_roi = stage2c_bh02c = stage2d_bh02d = False
+    if no_ba2:
+        stage2b_top32 = False
+    ui = mode != "model-only" and not no_ui
+    inputs = [p0_path, eg_path, model_path, rank_table_path, stack_zplugin, base_eg]
+    if ui:
         inputs.extend(icons_dir / spec[2] for spec in ICON_SPECS)
     check_outputs(inputs, [out_path, out_path.with_suffix(".zplugin.json")])
     boot_info: dict | None = None
@@ -1113,13 +1387,19 @@ def build_zplugin(
         stock_eg, boot_info = load_stock_eg_with_report(p0_path)
     else:
         stock_eg = load_stock_eg_file(eg_path)
-    buf = bytearray(stock_eg)
-    meta: dict = {"mode": mode}
+    base, source = load_base(stock_eg, stack_zplugin, base_eg)
+    guard_targets(stock_eg, base, ui=ui, model=mode != "ui", rank=rank_table_path is not None or gates is not None,
+                  stage2a=stage2a, stage2b_top32=stage2b_top32, stage2b_roi=stage2b_roi,
+                  stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d)
+    buf = bytearray(base)
+    skipped = [name for name, skip in (("ui", no_ui), ("ba2", no_ba2), ("af_hooks", no_af_hooks)) if skip]
+    meta: dict = {"mode": mode, "stack_source": source, "skipped_modules": skipped, "relocated_caves": {}}
+    reserve: list[tuple[int, int]] = []
     if boot_info is not None:
         meta["bootloader_inspection"] = boot_info
     allowed_code: set[int] = set()
 
-    if mode in ("ui", "full"):
+    if ui:
         meta["strings"] = apply_strings(buf, (0, 1, 8, 9))
         meta["icons"] = apply_icons(buf, icons_dir)
         meta["menus"] = apply_menu_reorder(buf)
@@ -1136,37 +1416,49 @@ def build_zplugin(
 
     rt_info = apply_rank_table_and_gates(buf, stock_eg, rank_table_path, gates, stage2b_top32=stage2b_top32)
     if rt_info is not None:
+        if profile:
+            filename = rank_filename(profile, no_ba2)
+            curves = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_designB_curves.json"
+            expected = {r["filename"]: r["expected_sha256"] for r in json.loads(curves.read_text(encoding="utf-8"))["profiles"]}
+            _require(rt_info["rank_table_sha256"] == expected[filename], f"{profile} requires {filename}")
         meta["rank_table_754"] = rt_info
 
     if stage2a:
         p1_info, p1_offs = apply_stage2a_patch1(buf)
-        p2_info, p2_offs = apply_stage2a_patch2(buf)
+        p2_info, p2_offs = apply_stage2a_patch2(buf, reserve, stock_eg=stock_eg)
         meta["stage2a_patch1"] = p1_info
         meta["stage2a_patch2"] = p2_info
         allowed_code.update(p1_offs | p2_offs)
 
     if stage2b_roi:
-        roi_info, roi_offs = apply_stage2b2_roi(buf)
+        roi_info, roi_offs = apply_stage2b2_roi(buf, reserve, stock_eg=stock_eg)
         meta["stage2b2_roi"] = roi_info
         allowed_code.update(roi_offs)
 
     if stage2b_top32:
         meta["stage2b1_ba2_top32"] = apply_stage2b1_ba2_top32(buf)
 
-    if stage2d_bh02d:
-        bh_info, bh_offs = apply_stage2d_bh02d(buf)
-        meta["stage2d_bh02d"] = bh_info
+    if stage2c_bh02c or stage2d_bh02d:
+        layer = "stage2d_bh02d" if stage2d_bh02d else "stage2c_bh02c"
+        apply = apply_stage2d_bh02d if stage2d_bh02d else apply_stage2c_bh02c
+        bh_info, bh_offs = apply(buf, int(p2_info["cave_va"], 16), reserve, allow_low_bss_page, stock_eg=stock_eg)
+        meta[layer] = bh_info
+        meta["bss_allocation"] = bh_info["bss_allocation"]
         allowed_code.update(bh_offs)
-    elif stage2c_bh02c:
-        bh_info, bh_offs = apply_stage2c_bh02c(buf)
-        meta["stage2c_bh02c"] = bh_info
-        allowed_code.update(bh_offs)
+
+    for name, layer in PATCH_MANIFEST["layers"].items():
+        if name in meta and "cave" in layer:
+            info = meta[name]
+            contract = layer["cave"]
+            _require((info["preferred_va"], info["cave_bytes"]) == (contract["preferred_va"], contract["size"]),
+                     f"{name} cave disagrees with patch manifest")
+            meta["relocated_caves"][name] = {k: info[k] for k in ("preferred_va", "cave_va", "cave_bytes")}
 
     if batch is not None:
         batch.inputs.extend(inputs)
-        return audit_and_pack(stock_eg, bytes(buf), out_path, meta, batch, profile, allowed_code)
+        return audit_and_pack(stock_eg, bytes(buf), out_path, meta, batch, profile, allowed_code, base_eg=base)
     with OutputBatch(inputs) as local:
-        summary = audit_and_pack(stock_eg, bytes(buf), out_path, meta, local, profile, allowed_code)
+        summary = audit_and_pack(stock_eg, bytes(buf), out_path, meta, local, profile, allowed_code, base_eg=base)
         local.publish()
         return summary
 
@@ -1174,9 +1466,9 @@ def build_zplugin(
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     src_grp = ap.add_mutually_exclusive_group(required=True)
-    src_grp.add_argument("--p0", type=pathlib.Path, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin backup")
-    src_grp.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
-    ap.add_argument("--profile", choices=RELEASE_DIGESTS, action=ProfileOnce,
+    src_grp.add_argument("--p0", type=pathlib.Path, action=StoreOnce, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin backup")
+    src_grp.add_argument("--eg", type=pathlib.Path, action=StoreOnce, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG binary (79,915,381 B or +2 B CRC)")
+    ap.add_argument("--profile", choices=RELEASE_DIGESTS, action=StoreOnce,
                     help="Use a matching model and rank table (z5ii-full: BH-02d, z5ii-bh02c: legacy)")
     ap.add_argument("--mode", choices=["ui", "model-only", "full"])
     ap.add_argument("--model", type=pathlib.Path, default=None, help="Assembled pcnnp_754_fursuit_v3_3c.bin or Z8M1 .BIN")
@@ -1190,6 +1482,7 @@ def main() -> None:
     eyes.add_argument("--stage2c-bh02c", action="store_true", help="Legacy BH-02c (requires --stage2a and --stage2b-roi)")
     eyes.add_argument("--stage2d-bh02d", action="store_true", help="Dual-eye anti-ping-pong (requires --stage2a and --stage2b-roi)")
     ap.add_argument("--out", type=pathlib.Path, required=True, help="Output .zplugin path")
+    add_stack_options(ap)
     args = ap.parse_args()
 
     stages = dict(stage2a=args.stage2a, stage2b_top32=args.stage2b_top32, stage2b_roi=args.stage2b_roi,
@@ -1200,6 +1493,11 @@ def main() -> None:
         args.mode = "model-only" if args.profile == "z5ii-model-only" else "full"
         stages = release_stages(args.profile)
 
+    try:
+        check_options(args.mode or "full", stages["stage2c_bh02c"] or stages["stage2d_bh02d"],
+                      **stack_options(args))
+    except ValueError as exc:
+        ap.error(str(exc))
     summary = build_zplugin(
         profile=args.profile,
         p0_path=args.p0,
@@ -1210,10 +1508,13 @@ def main() -> None:
         rank_table_path=args.rank_table,
         gates=args.gates,
         icons_dir=args.icons_dir,
-        **stages,
+        **stack_options(args), **stages,
     )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError) as exc:
+        sys.exit(f"REFUSED: {exc}")

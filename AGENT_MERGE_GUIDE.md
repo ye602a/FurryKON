@@ -162,11 +162,24 @@ python furrykon_cli.py build-z5ii \
 - `z5ii-model-only`：0 代码改动 / 0 UI 改动，仅替换 `754` 权重 + 原厂 BA2 安全曲线表（`0.30/0.50/0.80`）；
 - 可选 `--icons-dir <目录>` 传入 4 个自定义 8-bit 灰度 PNG（构建器自动校验尺寸、字节数与 zlib `wbits`）。
 
-**按实际配置向用户展示离线输出。第 3、4 项只适用于默认 Full 和内置图标**：
+**按实际配置向用户展示离线输出。第 2 至 4 项只核对无叠加、无模块跳过的标准配置，第 3、4 项还要求默认 Full 和内置图标**：
 1. `offline_replay_verified == true`
 2. 使用内置图标时，两个 Full 配置和 `z5ii-bh02c` 均修改 45 个单元，`z5ii-model-only` 修改 25 个。四者都要求 `offline_regression_verified=true`。自定义图标须单独核对改动范围，不能声明命中黄金结果。
 3. 默认图标 `z5ii-full` 下：`eg_result_sha256 == "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg == true`）
 4. 默认图标 `z5ii-full` 下：`plugin_sha256 == "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin == true`）
+
+#### v1.2.0 叠加构建与分诊
+
+读 [z5ii/patch_manifest.json](z5ii/patch_manifest.json) 后，保留独立的原厂输入，按来源二选一。插件须为同一原厂 C 1.20 的 SAPLUGIN v6，已修改 EG 须独立确认来源和摘要。
+
+```bash
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
+python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
+```
+
+- 确认 `offline_replay_verified=true`，分别报告 `third_party_changed_bytes`、`furrykon_changed_bytes`、`relocated_caves`、`bss_allocation`、`skipped_modules`。叠加或跳过模块时，两项 `matches_live_verified_golden_*` 均须为假。
+- `PatchConflictError` 时停止，记录层、VA、EG 偏移、NOR 单元与前像摘要。可选 `--no-ui`、`--no-ba2`（主 CLI 自动换用安全曲线）或 `--no-af-hooks`。模型或排序表冲突需更换第三方输入。禁止自动开启实验性 `--allow-low-bss-page`。
+- 仅交付从纯原厂回放的单个组合插件。回滚依赖可用历史，恢复目标是纯原厂。第三方兼容性和实机验收单列，保留阶段 4 人工确认。
 
 ---
 
@@ -225,7 +238,9 @@ python furrykon_cli.py build-z5ii \
 
 ## 四、Nikon Z8 `C 3.11` 及其他 EXPEED 7 机型通用模型离线组装
 
-自训 `V3.3C` 权重为纯 FP16 数值参数，无单机型硬件绑定。Z8 `C 3.11` 原厂 `754` 与 Z5II `C 1.20` 逐字节一致；若其他 EXPEED 7 机型（如 Zf / Z6III / Z9 / Z50II / ZR）仅 176 B 容器头不同但拥有完全一致的 `5,681` 条不可变指令图骨架（SHA-256 `fb4d6dce...e8c2`），可附加 `--allow-compatible-header` 安全装配。实机加载需要独立验证的兼容运行时与文件发现规则（[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机）。
+自训 `V3.3C` 权重为纯 FP16 数值参数，无单机型硬件绑定。Z8 `C 3.11` 原厂 `754` 与 Z5II `C 1.20` 逐字节一致；若其他 EXPEED 7 机型（如 Zf / Z6III / Z9 / Z50II / ZR）仅 176 B 容器头不同但拥有完全一致的 `5,681` 条不可变指令图骨架（SHA-256 `fb4d6dce...e8c2`），可附加 `--allow-compatible-header` 安全装配。
+
+**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。先确认所用版本支持 754 槽及 Z8M1 容器，再将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`，旧目录为 `FENESTRA/`。零刷写仅指已装兼容运行时后的权重更换。上游目录说明未列出该文件，本项目只验证了离线组装。完整 Z8 集成列入 [Phase 2](ROADMAP.md)。
 
 ```bash
 python furrykon_cli.py build-model \
@@ -233,7 +248,7 @@ python furrykon_cli.py build-model \
   --out-dir build/model
 # （保留 build-z8 兼容别名；其他同骨架 EXPEED 7 机型可附加 --allow-compatible-header）
 ```
-预期产物：`build/z8/PCNNP754_FURSUIT_V3_3C.BIN`（`1,540,614 B`，SHA-256 `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd`）。
+预期产物：`build/model/PCNNP754_FURSUIT_V3_3C.BIN`（`1,540,614 B`，SHA-256 `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd`）。
 
 ---
 
@@ -261,6 +276,13 @@ python furrykon_cli.py build-model \
 {
   "project": "FurryKON",
   "release": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
+  "target_release": "v1.2.0",
+  "patch_contract": "z5ii/patch_manifest.json",
+  "stack_inputs_one_of": ["--stack-zplugin", "--base-eg"],
+  "module_skips": ["--no-ui", "--no-ba2", "--no-af-hooks"],
+  "allow_low_bss_page_by_default": false,
+  "rollback_target": "pure stock C 1.20",
+  "z8_weights_candidate": "FWEXT/PCNNP754.BIN",
   "slot": "754",
   "classes": {"body": 3, "head": 6, "eye": 7},
   "anchors_px": [[11, 11], [35, 35], [90, 90], [175, 175]],

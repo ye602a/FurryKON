@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
-  <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_Z8M1_Offline-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11" />
+  <img src="https://img.shields.io/badge/Nikon_Z8-C_4.71_Weights-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 4.71 (from C 3.11)" />
   <img src="https://img.shields.io/badge/Dual_EXPEED_6-Z7II_%2F_Z6II_Experimental-8A5A2B?style=flat-square&labelColor=17171A" alt="Dual EXPEED 6 Experimental" />
   <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
   <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
@@ -191,7 +191,10 @@ AF 轨迹录制对连续重复帧做字节级去重，逐帧遥测仍完整保�
 
 #### 方式 A（Tier 0 · 跨机型 EXPEED 7 模型组装）：`build-model`（兼容别名 `build-z8`）
 
-自训 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。注：Z8 `C 3.11` 当前仅验证 Z8M1 容器离线组装，实机加载需要独立验证的兼容运行时（[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机）。
+自训 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。
+
+**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。先确认所用版本支持 754 槽及 Z8M1 容器，再将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`，旧目录为 `FENESTRA/`。零刷写仅指已装兼容运行时后的权重更换。上游目录说明未列出该文件，本项目只验证了离线组装。完整 Z8 集成列入 [Phase 2](ROADMAP.md)。
+
 ```bash
 pip install -r requirements.txt
 python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/model
@@ -230,6 +233,26 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 > 可通过 `--icons-dir <DIR>` 替换为你的自定义 4 规格 8-bit 灰度 PNG 图标。完整上游制卡（MBR+FAT32、机身 **已核实的 SD 槽**）、双读备份、首次安装 vs 升级刷写与 `revert` 一键回滚手册见 [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md)。
 
 > USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
+
+#### Z5II v1.2.0 目标版本 · 离线叠加与代码重定位
+
+保留 v1.1.0 四套原厂输出。始终提供纯原厂 `--p0` 或 `--eg`，再任选一个第三方输入。以下两条命令各自独立。
+
+```bash
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
+python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
+```
+
+构建器按[补丁契约](z5ii/patch_manifest.json)核对目标字节，在可执行区寻找空位，最终生成一个从原厂到组合结果的插件。有可用安装历史时，`revert` 一次撤销两层。请先审查第三方来源，离线回放无法验证对焦行为。
+
+| 冲突位置 | 处理办法 |
+| --- | --- |
+| 字符串、图标或菜单 | `--no-ui` 保留第三方界面 |
+| BA2 解码区 | `--no-ba2` 跳过 Top-32 并自动改用 0.30/0.50/0.80 曲线 |
+| AF 钩子或启动栈 | `--no-af-hooks` 跳过全部 AF 代码和 BSS 分配。仅在独立实验中显式用 `--allow-low-bss-page` 尝试低页 |
+| 模型或排序表 | 停止构建，换用未占用该槽的输入 |
+
+`z5ii-model-only` 拒绝冗余跳过参数。发生冲突请按报错的层名、VA、EG 偏移、NOR 单元和摘要定位，详见[操作手册](docs/03_z5ii_backup_build_flash_guide.md)。叠加或跳过模块的结果不沿用实机黄金标记。
 
 ---
 
@@ -291,7 +314,7 @@ python -B -O experimental/dual_expeed6/e6_ref_infer.py export --model gray --for
 
 ### 7. 计划线路图（Roadmap）
 
-Z5II C 1.20 已有实机验证记录。Z8 当前范围为离线组装。后续计划见 [ROADMAP.md](ROADMAP.md)。
+Z5II C 1.20 已有实机验证记录。Z8 当前限纯权重方案，实机加载待验证。后续计划见 [ROADMAP.md](ROADMAP.md)。
 
 | 阶段 / 方向 | 优先级 | 核心目标与技术路径 |
 | :--- | :---: | :--- |
@@ -327,7 +350,7 @@ FurryKON/
 
 ## English
 
-**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. Z8 C 3.11 support covers offline Z8M1 assembly only. A compatible runtime requires independent validation.
+**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying `PCNNP754_FURSUIT_V3_3C.BIN` to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified and full Z8 integration is planned for [Phase 2](ROADMAP.md).
 
 ### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
 - **Zero Regression to Stock AF**: Reuses the stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
@@ -371,6 +394,19 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full 
 Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
+
+### Z5II stacking and relocation · v1.2.0 target
+
+Keep the v1.1.0 stock profiles reproducible. Supply verified stock with `--p0` or `--eg`, then choose one of the following independent examples.
+
+```bash
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
+python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
+```
+
+The [patch contract](z5ii/patch_manifest.json) describes local guards, executable caves and the boot stack ceiling. With a usable installation history, one revert removes both layers. Review third-party provenance separately. Replay cannot establish AF compatibility.
+
+On a conflict, check the layer, VA, EG offset, NOR unit and both hashes. Use `--no-ui` for UI conflicts, `--no-ba2` for decoder conflicts (automatic 0.30/0.50/0.80 gates), or `--no-af-hooks` for AF or BSS conflicts. Only opt into `--allow-low-bss-page` for an experimental low page when upward allocation would overlap the stack. Model and rank conflicts require a different input. The model-only profile rejects redundant skips. Stacked and skipped builds never inherit the hardware golden flags.
 
 ---
 

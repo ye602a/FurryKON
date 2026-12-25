@@ -6,6 +6,12 @@
 
 ## 简体中文路线图
 
+### 三阶段计划
+
+1. **Phase 1 · Z5II v1.2.0**　保留 v1.1.0 原厂输出，按[补丁契约](z5ii/patch_manifest.json)叠加、分层跳过并重定位代码。验证原厂回放、启动栈边界与模拟器映射，组合包另做实机验收。
+2. **Phase 2 · Z8 完整集成**　与 [YCX81/z8-extended](https://github.com/YCX81/z8-extended) 对接，先验证 C 4.71 的卡上 754 权重加载，再评估 UI、排序表和 AF 的机型适配。
+3. **Phase 3 · Z5II Core 2 副 NPU 研究**　先验证调度、内存和资源隔离，再评估模型与实时对焦负载。
+
 ### 已通关里程碑（Nikon Z5II `C 1.20` 实机验证）
 - [x] **V3.3 Group C + Design B 低 Gate 曲线**：基于尼康真实 129 点非线性 AF Gamma LUT 与半头裁边训练；零重训标定 `valopt_g25_35` / `valopt_g20_30`。
 - [x] **Stage 2A**：模式 6 隔离 `extent=2`（原厂 `750` 车辆 0 回归）+ 方案 `A+` 左右眼空间连续性防跳锁。
@@ -14,7 +20,7 @@
 - [x] **Stage 2C（`BH-02c`，全面超越 744 嫁接方案）**：零 UI 改动实现取景器原生 `< >` 切眼箭头、多重选择器/摇杆/宽区域 `Fn` 切眼、主眼 `Role 1` 自动同步、上游 3 帧抗闪回与 `OK` 键联动取消。
 - [x] **Stage 2D（`BH-02d`）** 结合双眼中点、头部中心 `+2A0` 和头宽 `+298` 消除单眼闪烁引起的高频来回跳眼。`z5ii-full` 默认启用，旧版保留为 `z5ii-bh02c`。
 - [x] **FurryKON × FPW Studio**：免换驱动 Windows 原生 WebView2 实时取景、单机自动直连/多机一键切换、零滚动双标签工作区、点击对焦与 AF 遥测轨迹录制工作站（FPW UIKIT（作者：折纸千野））。录制支持连续帧字节级去重、三档存储（`WebP Dedup` / `Event Smart` / `Raw Dedup`）、同步有序 JSONL 落盘与双线程高速 WebP 编码（65+ fps 实机 0 丢帧）。
-- [x] **Tier 0 + Tier 1 洁净室发布与防回归底座**：跨平台本地确定性组装 CLI（`furrykon_cli.py`，支持 `build-model --weights` / `--weights-sha256` 独立权重包挂载、`probe-expeed7` 跨机型只读探测与 5,681 指令骨架强门禁）、全仓 97 项双模式（`python` / `python -O`）防回归单测与中文主版冷启动落地协议（`AGENT_MERGE_GUIDE.md`）。
+- [x] **Tier 0 + Tier 1 洁净室发布与防回归底座**：跨平台本地确定性组装 CLI（`furrykon_cli.py`，支持 `build-model --weights` / `--weights-sha256` 独立权重包挂载、`probe-expeed7` 跨机型只读探测与 5,681 指令骨架强门禁）、全仓双模式（`python` / `python -O`）防回归单测与中文主版冷启动落地协议（`AGENT_MERGE_GUIDE.md`）。
 
 ### 当前待解决问题与专项攻关（Known Open Issues & Active Research）
 - [ ] **多机型适配** · [Z6III (`C 2.01`) & Z50II (`C 1.11`) 种子机主纯只读探测与适配指南](docs/04_z6iii_z50ii_seed_testing_guide.md)。用 `probe-expeed7` 收集双读一致的 JSON 报告，先验证纯模型离线组装，再分别核对 Stage 2A/2B/2D 与 UI。两机均待实机验收。
@@ -51,6 +57,12 @@
 
 > **v1.1.0 live-verified baseline** on Nikon Z5II C 1.20 is `z5ii-full` with V3.3C, `valopt_g25_35`, Stage 2A, Stage 2B (Top-32 and Dynamic ROI) and Stage 2D `BH-02d`.
 
+### Three phases
+
+1. **Phase 1 · Z5II v1.2.0** preserves v1.1.0 stock outputs and adds contract-driven stacking, optional layers and RX relocation. Stock replay and emulator checks precede separate camera validation.
+2. **Phase 2 · Full Z8 integration** with [YCX81/z8-extended](https://github.com/YCX81/z8-extended) begins with C 4.71 card-based 754 loading and proceeds to camera-specific UI, ranking and AF evaluation.
+3. **Phase 3 · Z5II Core 2 sub-NPU research** examines scheduling, memory isolation and real-time AF load before considering deployment.
+
 ### Completed Milestones (Live-Verified on Nikon Z5II `C 1.20`)
 - [x] **V3.3 Group C + Design B Low-Gate Curves**: Trained against Nikon's real 129-point nonlinear AF Gamma LUT & partial-head crops; zero-retrain `valopt_g25_35` / `valopt_g20_30` calibration.
 - [x] **Stage 2A**: Mode-6-isolated `extent=2` (0 regression on stock `750` Vehicle) + `A+` spatial L/R eye continuity lock.
@@ -59,7 +71,7 @@
 - [x] **Stage 2C (`BH-02c`, Supersedes 744 Grafting)**: Zero-UI-edit native EVF/LCD `< >` eye-switching arrows, durable multi-selector/joystick/Wide-Fn switching, unified `Role 1` promotion, upstream 3-frame anti-flicker guard, calm `1.8× / 400 ms` auto arbiter, and native `OK` cancel sync.
 - [x] **Stage 2D (`BH-02d`)** uses the paired-eye midpoint, head center (`+2A0`) and width (`+298`) to eliminate rapid eye switching caused by single-eye flicker. `z5ii-bh02c` retains the previous behavior.
 - [x] **FurryKON × FPW Studio**: Driver-free Windows WPD/MTP LiveView, zero-click auto-connect / in-UI multi-camera switcher, zero-scroll 2-tab workspace, click-to-focus, and AF trajectory telemetry workstation (FPW UIKIT（作者：折纸千野）). Recording supports byte-level deduplication of consecutive frames, three storage modes (`WebP Dedup` / `Event Smart` / `Raw Dedup`), synchronous ordered JSONL logging, and dual-worker fast WebP encoding (verified 0-drop at 65+ fps on live Z5II).
-- [x] **Tier 0 + Tier 1 Clean-Room Release & Regression Suite**: Unified deterministic local assembler (`furrykon_cli.py`, including `build-model --weights` / `--weights-sha256` external weight-pack support, `probe-expeed7` read-only cross-body prober, and strict 5,681-command skeleton locking), 97-test dual-mode (`python` / `python -O`) clean-room regression suite, and end-to-end AI Agent guide (`AGENT_MERGE_GUIDE.md`).
+- [x] **Tier 0 + Tier 1 Clean-Room Release & Regression Suite**: Unified deterministic local assembler (`furrykon_cli.py`, including `build-model --weights` / `--weights-sha256` external weight-pack support, `probe-expeed7` read-only cross-body prober, and strict 5,681-command skeleton locking), dual-mode (`python` / `python -O`) clean-room regression suite, and end-to-end AI Agent guide (`AGENT_MERGE_GUIDE.md`).
 
 ### Known Open Issues & Active Research
 - [ ] **Multi-Body Expansion** · [Z6III C 2.01 and Z50II C 1.11 seed testing](docs/04_z6iii_z50ii_seed_testing_guide.md). Gather `probe-expeed7` JSON reports from matching dual reads, verify offline model-only assembly, then validate Stage 2A/2B/2D and UI per firmware. Hardware checks are pending on both bodies.

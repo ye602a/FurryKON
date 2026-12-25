@@ -313,23 +313,25 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     profile = args.profile
     if profile == "z5ii-model-only":
         mode = "model-only"
-        rank_bin = assembled_dir / "rank_table_754_v3_3c.bin"  # Stock BA2 safe 0.30/0.50/0.80
         default_name = "z5ii-fursuit-v3_3c-model-only-c120.zplugin"
     elif profile in ("z5ii-full", "z5ii-bh02c"):
         mode = "full"
-        rank_bin = assembled_dir / "rank_table_754_v3_3c_designB_valopt_g25_35.bin"
         stage = "stage2c-bh02c" if profile == "z5ii-bh02c" else "stage2d-bh02d"
         default_name = f"z5ii-fursuit-v3_3c-{stage}-c120.zplugin"
     elif profile == "z5ii-full-g20_30":
         mode = "full"
-        rank_bin = assembled_dir / "rank_table_754_v3_3c_designB_valopt_g20_30.bin"
         default_name = "z5ii-fursuit-v3_3c-stage2d-bh02d-g20_30-c120.zplugin"
     else:
         raise ValueError(f"Unknown profile: {profile}")
 
+    rank_bin = assembled_dir / z5ii_builder.rank_filename(profile, args.no_ba2)
+    if args.stack_zplugin or args.base_eg or args.no_ui or args.no_ba2 or args.no_af_hooks:
+        default_name = f"{profile}-custom-c120.zplugin"
     out_plugin = args.out.absolute() if args.out else (out_dir / default_name)
     model_args = _model_args(assembled_dir, p0=p0_path, eg=eg_path)
-    inputs = assembly_inputs(model_args) + [args.icons_dir / x[2] for x in z5ii_builder.ICON_SPECS]
+    inputs = assembly_inputs(model_args) + [args.stack_zplugin, args.base_eg]
+    if mode != "model-only" and not args.no_ui:
+        inputs.extend(args.icons_dir / x[2] for x in z5ii_builder.ICON_SPECS)
     check_outputs(inputs, [out_plugin, out_plugin.with_suffix(".zplugin.json")])
     print("[0/2] Checking stock C 1.20 image...")
     if p0_path:
@@ -344,7 +346,7 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
             p0_path=p0_path, eg_path=eg_path, mode=mode, out_path=out_plugin,
             model_path=batch.files[model_bin], rank_table_path=batch.files[rank_bin],
             icons_dir=args.icons_dir.resolve(), profile=profile, batch=batch,
-            **z5ii_builder.release_stages(profile),
+            **z5ii_builder.stack_options(args), **z5ii_builder.release_stages(profile),
         )
         batch.publish()
 
@@ -353,23 +355,16 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
 
 
-class _StoreOnce(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        if getattr(namespace, self.dest) is not None:
-            parser.error(f"{option_string} may only be specified once")
-        setattr(namespace, self.dest, values)
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_probe = sub.add_parser("probe-expeed7", help="Inspect local EXPEED 7 backups and print shareable JSON")
-    p_probe.add_argument("--model", required=True, choices=tuple(EXPEED7_NOR_PROFILES), action=_StoreOnce)
+    p_probe.add_argument("--model", required=True, choices=tuple(EXPEED7_NOR_PROFILES), action=z5ii_builder.StoreOnce)
     probe_src = p_probe.add_mutually_exclusive_group(required=True)
-    probe_src.add_argument("--p0", type=pathlib.Path, help="First 128 MiB P0 read")
-    probe_src.add_argument("--eg", type=pathlib.Path, help="Already isolated plaintext EG")
-    p_probe.add_argument("--p0-second", type=pathlib.Path, help="Independent second P0 read")
+    probe_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="First 128 MiB P0 read")
+    probe_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Already isolated plaintext EG")
+    p_probe.add_argument("--p0-second", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Independent second P0 read")
     p_probe.add_argument("--out-eg", type=pathlib.Path, help="Private EG outside this repository")
     p_probe.add_argument("--out-stock-754", type=pathlib.Path, help="Unique compatible model, private and outside this repository")
     p_probe.add_argument("--out-report", type=pathlib.Path, help="Shareable JSON outside this repository")
@@ -377,13 +372,13 @@ def main() -> None:
 
     p_ver = sub.add_parser("verify-dump", help="Verify your 128 MiB Z5II C 1.20 P0_read1.bin backup or standalone stock EG")
     ver_src = p_ver.add_mutually_exclusive_group(required=True)
-    ver_src.add_argument("--p0", type=pathlib.Path, default=None, help="Path to 128 MiB P0_read1.bin")
-    ver_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
-    p_ver.add_argument("--p0-second", type=pathlib.Path, default=None, help="Second independent P0_read2.bin to verify dual-read byte equality (with --p0)")
+    ver_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to 128 MiB P0_read1.bin")
+    ver_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
+    p_ver.add_argument("--p0-second", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Second independent P0_read2.bin to verify dual-read byte equality (with --p0)")
     p_ver.set_defaults(func=cmd_verify_dump)
 
     p_ext = sub.add_parser("extract-eg", help="Extract SHA-256-verified 79,915,381 B stock EG slice from P0_read1.bin for emergency recovery")
-    p_ext.add_argument("--p0", type=pathlib.Path, required=True, help="Path to verified 128 MiB Z5II C 1.20 P0_read1.bin")
+    p_ext.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, required=True, help="Path to verified 128 MiB Z5II C 1.20 P0_read1.bin")
     p_ext.add_argument("--out", type=pathlib.Path, required=True, help="Output stock EG file path (e.g., backups/stock_eg_c120.bin)")
     p_ext.set_defaults(func=cmd_extract_eg)
 
@@ -401,12 +396,12 @@ def main() -> None:
 
     p_z5 = sub.add_parser("build-z5ii", help="Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin assembly & verification")
     z5_src = p_z5.add_mutually_exclusive_group(required=True)
-    z5_src.add_argument("--p0", type=pathlib.Path, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin (recommended, zero keys)")
-    z5_src.add_argument("--eg", type=pathlib.Path, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
+    z5_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin (recommended, zero keys)")
+    z5_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
     p_z5.add_argument(
         "--profile",
         choices=z5ii_builder.RELEASE_DIGESTS,
-        action=_StoreOnce,
+        action=z5ii_builder.StoreOnce,
         help="z5ii-full (default: V3.3C + Stage 2A/2B/2D BH-02d + UI), "
              "z5ii-bh02c (legacy Stage 2C rollback), "
              "z5ii-full-g20_30 (max distant eye), or z5ii-model-only (0 code/UI edits)",
@@ -414,6 +409,7 @@ def main() -> None:
     p_z5.add_argument("--icons-dir", type=pathlib.Path, default=DEFAULT_ICONS_DIR, help="Optional custom 4-PNG icons directory")
     p_z5.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/z5ii"), help="Build output directory")
     p_z5.add_argument("--out", type=pathlib.Path, default=None, help="Optional explicit output .zplugin path")
+    z5ii_builder.add_stack_options(p_z5)
     p_z5.set_defaults(func=cmd_build_z5ii)
 
     args = ap.parse_args()
@@ -421,7 +417,19 @@ def main() -> None:
         args.profile = "z5ii-full"
     if args.cmd in ("verify-dump", "probe-expeed7") and args.eg is not None and args.p0_second is not None:
         ap.error("--p0-second requires --p0 and cannot be used with --eg")
-    args.func(args)
+    if args.cmd == "build-z5ii":
+        model_only = args.profile == "z5ii-model-only"
+        try:
+            z5ii_builder.check_options("model-only" if model_only else "full", not model_only,
+                                       **z5ii_builder.stack_options(args))
+        except ValueError as exc:
+            ap.error(str(exc))
+        try:
+            args.func(args)
+        except (ValueError, RuntimeError, OSError) as exc:
+            sys.exit(f"REFUSED: {exc}")
+    else:
+        args.func(args)
 
 
 if __name__ == "__main__":

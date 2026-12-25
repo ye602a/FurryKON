@@ -98,11 +98,10 @@ class BuilderTests(unittest.TestCase):
         d = b.STAGE2D_BH02D_WORDS
         for words, message in ((d[:-1], "instruction count"), (d[:-1] + (0,), "hash mismatch")):
             with patch.object(b, "STAGE2D_BH02D_WORDS", words), self.assertRaisesRegex(RuntimeError, message):
-                b.apply_stage2d_bh02d(buf)
-        # A synthetic parent has the right geometry but the wrong Unit 28 postimage.
-        with patch.object(b, "apply_stage2c_bh02c", return_value=({}, set())), \
-                self.assertRaisesRegex(RuntimeError, "post-hash mismatch on Unit 28"):
-            b.apply_stage2d_bh02d(buf)
+                b.apply_stage2d_bh02d(buf, stock_eg=bytes(buf))
+        # Validate the nested site even if the rest of Unit 28 belongs to another layer.
+        with self.assertRaisesRegex(b.PatchConflictError, "stage2d_bh02d.*0x401c8c14"):
+            b.apply_stage2d_bh02d(buf, stock_eg=bytes(buf))
         self.assertFalse(any(buf))
 
     def test_release_profiles(self):

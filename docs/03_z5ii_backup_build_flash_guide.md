@@ -128,12 +128,28 @@ python furrykon_cli.py build-z5ii \
 
 如需复现 v1.0.5 / v1.0.6 的 Stage 2C `BH-02c`，将上述参数替换为 `--profile z5ii-bh02c`。回退包名为 `z5ii-fursuit-v3_3c-stage2c-bh02c-c120.zplugin`，下文安装示例使用默认的 `BH-02d` 包。
 
-**成功核验标准**：
+**无叠加且未跳过模块的标准构建核验**：
 - `"offline_replay_verified": true`
 - 内置图标下，两种 Full 配置和 `z5ii-bh02c` 均修改 45 个单元，`z5ii-model-only` 修改 25 个单元。四者要求 `offline_regression_verified=true`。自定义图标按内容识别，须独立复核变化范围。
 - 仅默认 `z5ii-full` 搭配原版四枚图标要求命中实机双黄金摘要。另外三套标准配置只核验各自的离线基线。自定义图标不应用标准摘要，报告中 `offline_regression_verified=false`。
   - `"eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg: true`）
   - `"plugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin: true`）
+
+### v1.2.0 目标版本 · 叠加第三方修改（仅离线）
+
+1. 保留第三节校验过的**纯原厂**输入。查明第三方插件或已修改 EG 的作者、版本和来源。两者任选其一，不要把已修改 EG 传给 `--eg`。
+2. 第一个示例先校验 SAPLUGIN v6 的机型、版本、原厂摘要、记录与 CRC，再在内存回放。第二个示例读入 79,915,381 字节 EG，可带额外两字节未验证尾部，并保留已有 UI。裸 EG 缺少插件的来源校验，须自行核实与同一原厂版本的关系。
+
+```bash
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --stack-zplugin other.zplugin --out-dir build/stack
+python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patched.eg --no-ui --out-dir build/base
+```
+
+3. 打开输出的 `.zplugin.json`，核对 `stack_source`、两层各自的变化字节数、`relocated_caves`、`bss_allocation`、`skipped_modules` 和 `offline_replay_verified`。叠加和跳过模块的包都不应命中实机黄金标记。
+4. 对照[契约](../z5ii/patch_manifest.json)和冲突信息定位首个差异字节。保留第三方 UI 用 `--no-ui`。保留其 BA2 用 `--no-ba2`，主 CLI 会自动选 `rank_table_754_v3_3c.bin`（0.30/0.50/0.80）。AF 钩子被占用可用 `--no-af-hooks`。模型或排序表已修改则换输入。三个跳过选项均不可与 `z5ii-model-only` 并用。
+5. 遇到启动栈冲突优先停用 AF 钩子。若第三方已把 BSS 扩到 `0x0220A000`，继续向上扩会与启动栈重叠 `0x3000` 字节。仅在独立验证环境显式添加 `--allow-low-bss-page`，尝试 `0xA02C14000`。该实验页仍受启动栈上限约束，无法保证其他模块或设备不会使用它。
+
+**回滚语义**　构包固定使用 `original=stock_eg`、`patched=composed_eg`。两层共用一次安装事务，有有效历史时 `revert` 原子恢复纯原厂 EG，也会撤销第三方修改。不要在已安装第三方包的机身上直接叠装。离线校验不代表实机兼容，历史异常按第五节处理。
 
 ### 可选：使用自定义图标（`--icons-dir`）
 默认使用内置 1px 细描边狼头图标。如需更换，准备包含以下 4 个 **8-bit 灰度 PNG** 的目录并通过 `--icons-dir <目录>` 传入（构建器自动强制校验尺寸、zlib `wbits` 与原厂字节上限）：
