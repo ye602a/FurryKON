@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.1.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -234,7 +234,7 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 > USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
 
-#### Z5II v1.2.0 目标版本 · 离线叠加与代码重定位
+#### Z5II v1.2.0 · 离线叠加与代码重定位
 
 保留 v1.1.0 四套原厂输出。始终提供纯原厂 `--p0` 或 `--eg`，再任选一个第三方输入。以下两条命令各自独立。
 
@@ -370,8 +370,8 @@ For **Z6III C 2.01 and Z50II C 1.11**, follow the [read-only seed testing guide]
 ```bash
 pip install -r requirements.txt
 
-# Tier 0 — Nikon Z8 C 3.11 offline Z8M1 assembly
-python furrykon_cli.py build-z8 --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/z8
+# Tier 0 — Cross-camera EXPEED 7 / Nikon Z8 C 3.11 offline Z8M1 assembly (`build-z8` alias also supported)
+python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/model
 
 # Optional for build-model / build-z8 only: --weights <path.npz> --weights-sha256 <sha256>
 # Use a complete clean-room PCNNP 754 FP16 pack and an independently trusted digest. Default: bundled V3.3C.
@@ -382,7 +382,7 @@ python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 ```
 
-| Z5II `--profile` (v1.1.0) | Configuration |
+| Z5II `--profile` (v1.2.0) | Configuration |
 | :--- | :--- |
 | **`z5ii-full`** (default) | V3.3C + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. Live-verified with default icons (EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). |
 | `z5ii-full-g20_30` | Same Stage 2D stack with `valopt_g20_30` for distant eyes. |
@@ -395,7 +395,7 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
 
-### Z5II stacking and relocation · v1.2.0 target
+### Z5II stacking and relocation (v1.2.0)
 
 Keep the v1.1.0 stock profiles reproducible. Supply verified stock with `--p0` or `--eg`, then choose one of the following independent examples.
 

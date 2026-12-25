@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **v1.1.0 当前实机黄金基线**：Nikon Z5II (`C 1.20`) `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2D `BH-02d` 双眼防跳与原生 `< >` 切眼）。`v1.0.5` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连；Z8 C 3.11 等其他机身实机加载仍需另行验证的兼容运行时。
+> **v1.2.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full`（V3.3 Group C + `valopt_g25_35` + Stage 2A + Stage 2B Design B Top-32 & 动态 ROI + Stage 2D `BH-02d` 双眼防跳与原生 `< >` 切眼）与 `v1.1.0` 实机黄金逐字节一致，并新增可叠加、可重定位、带机器契约的解耦构包架构；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连；Z8 C 3.11 / `z8-extended` C 4.71 等其他机身实机加载仍需另行验证的兼容运行时。
 
 ---
 
@@ -8,7 +8,7 @@
 
 ### 三阶段计划
 
-1. **Phase 1 · Z5II v1.2.0**　保留 v1.1.0 原厂输出，按[补丁契约](z5ii/patch_manifest.json)叠加、分层跳过并重定位代码。验证原厂回放、启动栈边界与模拟器映射，组合包另做实机验收。
+1. **Phase 1 · Z5II `v1.2.0`（已完成离线与 QEMU 验证）**　保留 `v1.1.0` 纯原厂黄金输出，按[补丁契约](z5ii/patch_manifest.json)支持第三方叠加、分层跳过并重定位代码。已通过原厂回放、启动栈边界与 WSL2 QEMU 映射验证，组合包与实验低址页另做实机验收。
 2. **Phase 2 · Z8 完整集成**　与 [YCX81/z8-extended](https://github.com/YCX81/z8-extended) 对接，先验证 C 4.71 的卡上 754 权重加载，再评估 UI、排序表和 AF 的机型适配。
 3. **Phase 3 · Z5II Core 2 副 NPU 研究**　先验证调度、内存和资源隔离，再评估模型与实时对焦负载。
 
@@ -23,7 +23,7 @@
 - [x] **Tier 0 + Tier 1 洁净室发布与防回归底座**：跨平台本地确定性组装 CLI（`furrykon_cli.py`，支持 `build-model --weights` / `--weights-sha256` 独立权重包挂载、`probe-expeed7` 跨机型只读探测与 5,681 指令骨架强门禁）、全仓双模式（`python` / `python -O`）防回归单测与中文主版冷启动落地协议（`AGENT_MERGE_GUIDE.md`）。
 
 ### 当前待解决问题与专项攻关（Known Open Issues & Active Research）
-- [ ] **多机型适配** · [Z6III (`C 2.01`) & Z50II (`C 1.11`) 种子机主纯只读探测与适配指南](docs/04_z6iii_z50ii_seed_testing_guide.md)。用 `probe-expeed7` 收集双读一致的 JSON 报告，先验证纯模型离线组装，再分别核对 Stage 2A/2B/2D 与 UI。两机均待实机验收。
+- [ ] **多机型适配** · [Z6III (`C 2.01`) & Z50II (`C 1.11`) 种子机主纯只读探测与适配指南](docs/04_z6iii_z50ii_seed_testing_guide.md)。社区已回传 Z6III `C 2.01` 脱敏 `probe_report.json`（确认 `5,681` 骨架与 `RANK754` 100% 匹配，并验证纯内存态 `M6GA` 路径可行，后续优先评估对接 `M6GA` 插件架构）；Z50II `C 1.11` 仍待首份双读报告。
 - [ ] **多兽头合照选主与远景小眼帧间稳定性（[Issue #3](https://github.com/ye602a/FurryKON/issues/3) 实测收敛）** — *已确认原厂模式正解，离线粘滞补丁暂缓上机，转入 V4 数据扩充*
   - `v1.1.0`（`BH-02d`）在 `AF-C` 下已稳健解决单兽头高频左右眼乒乓跳；在 3–5 人及以上等大兽头并排合照时，纯「自动区域 AF」无从判断拍摄意图，且小眼/轻度失焦帧容易触发自动改选邻头。
   - **实机验证与离线回放结论**：Z5II 实机验证确认，多人同框场景切换至原厂 **「3D 跟踪 + `Furry` 主体侦测」**（或宽区域 `S/C1`、自动区域下拨方向键锁定主角）即可零风险稳定锁定目标个体；离线回放同时证实，在自动区域内硬加“双头粘滞补丁（Stage 2E）”在 3+ 人合照中收益有限且放宽后易造成摇镜换主黏滞，因此 **Stage 2E 归档为离线储备暂不上机**，自动区域下的小眼/轻度失焦稳定性转由 **V4（[OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data)）** 从模型根源补强。
@@ -55,11 +55,11 @@
 
 ## English Roadmap
 
-> **v1.1.0 live-verified baseline** on Nikon Z5II C 1.20 is `z5ii-full` with V3.3C, `valopt_g25_35`, Stage 2A, Stage 2B (Top-32 and Dynamic ROI) and Stage 2D `BH-02d`.
+> **v1.2.0 current baseline** on Nikon Z5II C 1.20 preserves byte-identical stock `z5ii-full` outputs (`v1.1.0` live-verified golden with V3.3C, `valopt_g25_35`, Stage 2A, Stage 2B Top-32 & Dynamic ROI, and Stage 2D `BH-02d`) while adding contract-driven stacking, optional layer switches, and RX code relocation.
 
 ### Three phases
 
-1. **Phase 1 · Z5II v1.2.0** preserves v1.1.0 stock outputs and adds contract-driven stacking, optional layers and RX relocation. Stock replay and emulator checks precede separate camera validation.
+1. **Phase 1 · Z5II `v1.2.0` (offline & QEMU verified)** preserves `v1.1.0` stock outputs and adds contract-driven stacking, optional layers, and RX relocation with boot-stack collision guards (third-party stacked bundles and experimental low-BSS builds still require separate hardware validation).
 2. **Phase 2 · Full Z8 integration** with [YCX81/z8-extended](https://github.com/YCX81/z8-extended) begins with C 4.71 card-based 754 loading and proceeds to camera-specific UI, ranking and AF evaluation.
 3. **Phase 3 · Z5II Core 2 sub-NPU research** examines scheduling, memory isolation and real-time AF load before considering deployment.
 
@@ -74,7 +74,7 @@
 - [x] **Tier 0 + Tier 1 Clean-Room Release & Regression Suite**: Unified deterministic local assembler (`furrykon_cli.py`, including `build-model --weights` / `--weights-sha256` external weight-pack support, `probe-expeed7` read-only cross-body prober, and strict 5,681-command skeleton locking), dual-mode (`python` / `python -O`) clean-room regression suite, and end-to-end AI Agent guide (`AGENT_MERGE_GUIDE.md`).
 
 ### Known Open Issues & Active Research
-- [ ] **Multi-Body Expansion** · [Z6III C 2.01 and Z50II C 1.11 seed testing](docs/04_z6iii_z50ii_seed_testing_guide.md). Gather `probe-expeed7` JSON reports from matching dual reads, verify offline model-only assembly, then validate Stage 2A/2B/2D and UI per firmware. Hardware checks are pending on both bodies.
+- [ ] **Multi-Body Expansion** · [Z6III C 2.01 and Z50II C 1.11 seed testing](docs/04_z6iii_z50ii_seed_testing_guide.md). A community Z6III `C 2.01` sanitized `probe_report.json` has confirmed exact `5,681`-command `PCNNP 754` and `RANK754` matches (plus live pure-RAM `M6GA` feasibility; future Z6III integration will prioritize RAM plugin compatibility); Z50II `C 1.11` dual-read seed reports are still open.
 - [ ] **Multi-Fursuit Group Selection & Distant Small-Eye Frame Stability ([Issue #3](https://github.com/ye602a/FurryKON/issues/3) Live Convergence)** — *Native AF-Mode Solution Verified; Auto-Area Sticky Patch Archived Offline; Shifting to V4 Data*
   - `v1.1.0` (`BH-02d`) under `AF-C` handles single-head L/R eye ping-pong reliably; in 3–5+ equal-size group shots, pure Auto-Area AF cannot infer photographer intent and small-eye / slightly defocused frames can trigger jumps to neighboring heads.
   - **Live & Offline Replay Findings**: Physical Z5II tests confirmed that Nikon's native **3D-Tracking + `Furry` Subject Detection** (or Wide-Area AF `S/C1`, or directional-pad subject lock in Auto-Area) reliably locks onto the chosen fursuiter with zero firmware risk. Offline replay on full 65+ fps multi-fursuit traces also showed that an Auto-Area two-head sticky patch (Stage 2E) delivers minimal benefit in 3+ subject crowds while risking pan-handoff lag if widened; Stage 2E is therefore **archived as offline research (not slated for flashing)**, and Auto-Area small-eye stability shifts to **V4 training via [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data)**.

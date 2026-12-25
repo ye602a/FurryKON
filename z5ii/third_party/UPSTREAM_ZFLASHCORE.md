@@ -1,6 +1,6 @@
 # Upstream Attribution — `mksappatch.py`
 
-FurryKON v1.0.4 redistributes an adaptation of [AnyZcam/ZFlashCore host/mksappatch.py](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py) under CC BY-NC-SA 4.0. The local revision `20d4654` makes two changes relative to `a4e9eb9` for Z5II C 1.20.
+FurryKON (since v1.0.4) redistributes an adaptation of [AnyZcam/ZFlashCore host/mksappatch.py](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py) under CC BY-NC-SA 4.0. The local revision `20d4654` makes two changes relative to `a4e9eb9` for Z5II C 1.20.
 
 1. `FW_VERSIONS["z5ii"]` changes from `0x0001000A` to `0x00010014`.
 2. `EXTENTS[("z5ii", "nor-eg")]` changes from 80,050,549 to 79,915,381 bytes. The base and unit size are unchanged.

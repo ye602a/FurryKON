@@ -1,11 +1,11 @@
 # FurryKON 模型研发与软硬件协同全流程复盘
 
-> **v1.0.4** · Nikon Z5II C 1.20 与 Z8 C 3.11 的 754 模型。Z8 C 3.11 仅验证 Z8M1 容器离线组装。实机加载需要独立验证的兼容运行时与文件发现规则。[公开 Z8 移植](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
+> **v1.2.0** · Nikon Z5II C 1.20 与 Z8 C 3.11（及同骨架 EXPEED 7 机型）的 754 模型训练复盘。Z8 纯权重热加载推荐面向 [YCX81/z8-extended](https://github.com/YCX81/z8-extended)（基于原厂 Z8 `C 3.11` 构建的 `C 4.71`），本项目仅验证离线 Z8M1 容器组装；早期的 [fenestra-z8](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
 > **目标槽位**：`PCNNP 754`（`1,540,736 B`，原厂飞机槽，Z8 与 Z5II 逐字节一致，**零侵入完整保留原厂人/动物/鸟类/车辆模式**）  
 > **当前黄金生产基线（已实机全焦段验证封版）**：
 > - **模型权重**：`pcnnp_754_fursuit_v3_3c.bin`（`1,540,736 B`，SHA-256 `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f`）
 > - **Stage 2B 专配曲线表**：`rank_table_754_v3_3c_designB_valopt_g25_35.bin`（`48,068 B`，`gates = 0.25/0.35/0.80`，SHA-256 `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821`）
-> - **Z5II 固件侧联动**：Stage 2A（左右眼防跳 A+ & 750 车辆隔离）+ Stage 2B（原生动态 ROI `1.5×/1.8×` + BA2 全图全局 Top-32 Design B）+ **Stage 2C `BH-02c`**（取景器原生 `< >` 切眼、主眼 `Role 1` 自动同步、上游 3 帧抗闪回与 `OK` 键联动取消）
+> - **Z5II 固件侧联动**：Stage 2A（左右眼防跳 A+ & 750 车辆隔离）+ Stage 2B（原生动态 ROI `1.5×/1.8×` + BA2 全图全局 Top-32 Design B）+ **Stage 2D `BH-02d`**（基于 `BH-02c` 取景器原生 `< >` 切眼、主眼 `Role 1` 自动同步与 `OK` 键联动取消，新增双眼中点 + 头部中心 `+2A0` + 头宽 `+298` 几何防乒乓跳；`BH-02c` 保留为 `--profile z5ii-bh02c` 回退档）
 > - **推理额外延迟**：**`0.0 ms`**（原生 EXPEED 7 IPU 硬件执行）
 
 ---
@@ -23,7 +23,7 @@ flowchart LR
   B --> C["IPU 384x256 FP16-RTZ-FTZ (PCNNP 754 V3.3C)"]
   C --> D["BA2 解码器: Design B 全局 Top-32 + 低Gate 0.25/0.35"]
   D --> E["ARM64 主机准入: 建轨>=951 / 续锁>=800 / 1.30x父头门控"]
-  E --> F["Stage 2A 方案A+ 左右眼防跳 & Stage 2C 切眼"]
+  E --> F["Stage 2A 方案A+ 左右眼防跳 & Stage 2D BH-02d 切眼/防乒乓"]
 ```
 
 ### 为什么锁定 `PCNNP 754`（飞机槽）而非动物/鸟类槽？
@@ -126,7 +126,7 @@ flowchart LR
 | 产物文件 | 本地洁净组装命令输出（`furrykon_cli.py`） | 字节数 | SHA-256 | 门禁状态 |
 | :--- | :--- | ---: | :--- | :--- |
 | **`pcnnp_754_fursuit_v3_3c.bin`** | `build/z5ii/assembled_model/pcnnp_754_fursuit_v3_3c.bin` | `1,540,736` | `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f` | `immutable_diff=0`, `bad_fp16=0`, `113/113` 组通过 |
-| `PCNNP754_FURSUIT_V3_3C.BIN` | `build/z8/PCNNP754_FURSUIT_V3_3C.BIN`（Z8 C 3.11 Z8M1 离线组装） | `1,540,614` | `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd` | 与 PCNNP 载荷 `60467b53...3134` 逐字节一致 |
+| `PCNNP754_FURSUIT_V3_3C.BIN` | `build/model/PCNNP754_FURSUIT_V3_3C.BIN`（Z8 C 3.11 Z8M1 离线组装） | `1,540,614` | `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd` | 与 PCNNP 载荷 `60467b53...3134` 逐字节一致 |
 | **`rank_table_754_v3_3c_designB_valopt_g25_35.bin`** | `build/z5ii/assembled_model/rank_table_754_v3_3c_designB_valopt_g25_35.bin` | `48,068` | `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821` | `verify_v3_delivery.py` PASS (`gates=0.25/0.35/0.80`) |
 | `rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `build/z5ii/assembled_model/rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `48,068` | `5f1ec75fccfeb16f2205ab7972aeae4f3f297339558b904a87738dffba5cbb6b` | `verify_v3_delivery.py` PASS (`gates=0.20/0.30/0.80`) |
 | `rank_table_754_v3_3c.bin` | `build/z5ii/assembled_model/rank_table_754_v3_3c.bin`（原厂 32 槽兼容表） | `48,068` | `ec141b22776d816cae8029e32c361048704a9960c539c55b845a0ad90d2dbc96` | `verify_v3_delivery.py` PASS (`gates=0.30/0.50/0.80`) |
@@ -139,4 +139,4 @@ flowchart LR
 
 本仓库采用 **100% Clean-Room（零原厂字节）** 发布架构：不分发任何尼康原厂固件或已封装的 `.zplugin` 镜像，仅公开纯自训 FP16 权重（`model/weights/furrykon_754_v3_3c_weights_fp16.npz`）、曲线参数（`model/weights/furrykon_754_v3_3c_designB_curves.json`）与开源组装/完整性校验脚本。请使用根目录 `furrykon_cli.py` 在本地基于您自己的原厂备份完成确定性组装与全量 SHA-256 核验。
 
-v1.0.4 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`

@@ -1,6 +1,6 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **v1.1.0 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
+> **v1.2.0 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
 > 在继续前请务必确认：
 > 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡** 使用充满电的电池或稳定的受控供电。备份存储卡并确认 MBR Entry 0 与 FAT32。刷写有导致设备无法启动的风险。
@@ -108,7 +108,7 @@ python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 
 ## 四、本地洁净组装与全量离线完整性校验（Tier 1）
 
-v1.1.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 
 在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2D `BH-02d` 双眼防跳补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放完整性校验」（全程不接触相机）：
 
@@ -135,7 +135,7 @@ python furrykon_cli.py build-z5ii \
   - `"eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg: true`）
   - `"plugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin: true`）
 
-### v1.2.0 目标版本 · 叠加第三方修改（仅离线）
+### v1.2.0 · 叠加第三方修改（仅离线）
 
 1. 保留第三节校验过的**纯原厂**输入。查明第三方插件或已修改 EG 的作者、版本和来源。两者任选其一，不要把已修改 EG 传给 `--eg`。
 2. 第一个示例先校验 SAPLUGIN v6 的机型、版本、原厂摘要、记录与 CRC，再在内存回放。第二个示例读入 79,915,381 字节 EG，可带额外两字节未验证尾部，并保留已有 UI。裸 EG 缺少插件的来源校验，须自行核实与同一原厂版本的关系。

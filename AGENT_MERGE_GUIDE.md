@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.1.0** 面向 Z5II C 1.20 离线构包、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
+> **v1.2.0** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -270,13 +270,13 @@ python furrykon_cli.py build-model \
 
 ## 六、Machine-Readable Integration Contract (`JSON` · English Compact Summary)
 
-> **v1.1.0** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
+> **v1.2.0** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
 
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
-  "target_release": "v1.2.0",
+  "release": "v1.2.0_V3.3C_Stage2D_BH02d_Stackable",
+  "stock_golden_baseline": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
   "patch_contract": "z5ii/patch_manifest.json",
   "stack_inputs_one_of": ["--stack-zplugin", "--base-eg"],
   "module_skips": ["--no-ui", "--no-ba2", "--no-af-hooks"],
