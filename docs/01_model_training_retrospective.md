@@ -1,6 +1,6 @@
 # FurryKON 模型研发与软硬件协同全流程复盘
 
-> **v1.2.0** · Nikon Z5II C 1.20 与 Z8 C 3.11（及同骨架 EXPEED 7 机型）的 754 模型训练复盘。Z8 纯权重热加载推荐面向 [YCX81/z8-extended](https://github.com/YCX81/z8-extended)（基于原厂 Z8 `C 3.11` 构建的 `C 4.71`），本项目仅验证离线 Z8M1 容器组装；早期的 [fenestra-z8](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
+> **v1.4.0** · Nikon Z5II C 1.20 与 Z8 C 3.11（及同骨架 EXPEED 7 机型）的 754 模型训练复盘。Z5II `v1.4.0` 已支持通过 `--with-sd-hotload` + `prepare-z5ii-sd` 一次部署后经 exFAT SD 卡免重刷热切同骨架模型；Z8 纯权重热加载推荐面向 [YCX81/z8-extended](https://github.com/YCX81/z8-extended)（基于原厂 Z8 `C 3.11` 构建的 `C 4.71`），早期的 [fenestra-z8](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
 > **目标槽位**：`PCNNP 754`（`1,540,736 B`，原厂飞机槽，Z8 与 Z5II 逐字节一致，**零侵入完整保留原厂人/动物/鸟类/车辆模式**）  
 > **当前黄金生产基线（已实机全焦段验证封版）**：
 > - **模型权重**：`pcnnp_754_fursuit_v3_3c.bin`（`1,540,736 B`，SHA-256 `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f`）

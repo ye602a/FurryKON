@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_Live_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20" />
+  <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_%2B_SD_Hot--Load_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20 + SD Hot-Load Verified" />
   <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_6--Layer_QEMU_Verified-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11 6-Layer QEMU Verified" />
   <img src="https://img.shields.io/badge/Dual_EXPEED_6-Z7II_%2F_Z6II_Experimental-8A5A2B?style=flat-square&labelColor=17171A" alt="Dual EXPEED 6 Experimental" />
   <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
@@ -47,7 +47,8 @@
 **FurryKON** 为 Nikon Z5II C 1.20 提供机内兽装对焦和双眼切换。支持范围以原厂 EG 完整哈希匹配为准。菜单文案覆盖简体中文、繁体中文、英文和日文四种语言。前三种显示 `Furry`，日文显示 `ケモノ`。其他语言保留原厂飞机文案，图标与顺序仍会变化。
 - 复用原厂 `PCNNP 754`（飞机）槽位（`1,540,736 B`，Z5II 与 Z8 逐字节一致），**完整保留原厂人物、动物、鸟类、车辆对焦 0 回归**；
 - **`+0.0 ms` 额外推理延迟**：完全在 EXPEED 7 IPU 协处理器原位运行；
-- 打通 **硬件动态 ROI 变焦 × 129 点原厂 Gamma LUT × IPU BA2 全局 Top-32 × ARM64 防跳追踪器 × 取景器原生 `< >` 左右切眼** 五层软硬件协同闭环！
+- 打通 **硬件动态 ROI 变焦 × 129 点原厂 Gamma LUT × IPU BA2 全局 Top-32 × ARM64 防跳追踪器 × 取景器原生 `< >` 左右切眼** 五层软硬件协同闭环；
+- **`v1.4.0` 一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload`，实机验证）**：LiveView 实时取景下插卡约 `~0.16 s` 无感切换 V4 / Kiger 等同骨架自训模型或原厂飞机，拔卡或放 `SAFE.FLAG` 自动回滚回 ROM。
 
 ---
 
@@ -387,7 +388,8 @@ FurryKON/
     ├── 02_z5ii_expeed7_firmware_architecture.md # 精品长文 #2：EXPEED 7 五层协同逆向与 Stage 2A/2B/2C 工程全景
     ├── 03_z5ii_backup_build_flash_guide.md      # 精品长文 #3：Z5II C 1.20 零密钥备份、安全构包、刷写与一键回滚手册
     ├── 04_z6iii_z50ii_seed_testing_guide.md     # probe-expeed7 · Z6III / Z50II 只读双读与报告分享
-    └── 05_auto_area_multi_fursuit_and_bottlenecks.md # 精品长文 #5：12,706 帧多兽头实证复盘、PDAF 机理与当前四大瓶颈
+    ├── 05_auto_area_multi_fursuit_and_bottlenecks.md # 精品长文 #5：12,706 帧多兽头实证复盘、PDAF 机理与当前四大瓶颈
+    └── z6iii_c201_m6ga_port_notes.md            # 社区实测笔记：Nikon Z6III (C 2.01) M6GA 纯内存态移植参考
 ```
 
 ---
@@ -399,6 +401,7 @@ FurryKON/
 **FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying `PCNNP754_FURSUIT_V3_3C.BIN` to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified. The external `--with-furrykon` adapter is planned for [Phase 2.3](ROADMAP.md).
 
 ### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
+- **Zero-Reflash Live SD Model Hot-Loading (`v1.4.0`, `--with-sd-hotload`, Live-Verified)**: Flash once on Z5II `C 1.20`, then hot-swap future V4 / Kiger same-skeleton models or stock Airplane directly from an **exFAT** SD card in ~`142–192 ms` during 30 Hz LiveView (zero reboot, zero menu toggle; ejecting the card or inserting `SAFE.FLAG` auto-restores ROM). Paired with `prepare-z5ii-sd` and read-only `0x94F0` `sd-diag` / `FurryKON × FPW Studio` diagnostics.
 - **Zero Regression to Stock AF**: Reuses the stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
 - **5-Layer Hardware/Firmware Co-Design (`z5ii-full`)**:
   1. **V3.3 Group C + `valopt_g25_35`**: FP16-RTZ-FTZ weights trained against Nikon's real 129-point nonlinear AF Gamma LUT + partial-head edge crops.

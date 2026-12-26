@@ -1,6 +1,8 @@
 # EXPEED 7 双核架构剖析与 Z5II Stage 2A / 2B / 2C / 2D (`BH-02d`) 工程全景
 
-> v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.4.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+>
+> *注：本文聚焦 EXPEED 7 五层对焦软硬件协同（Stage 2A/2B/2C/2D `BH-02d`）；`v1.4.0` 新增的 Z5II `C 1.20` 一次部署免重刷 SD 卡模型热切架构（Stage B4-2 门控、64-bit NC 读回与 `0x94F0` `FKB3 v2` 只读诊断）详见 [z5ii/sd_loader/README.md](../z5ii/sd_loader/README.md)。*
 
 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 
