@@ -80,14 +80,14 @@ static int efc0_idle(uint32_t *boot_nodes)
 {
     uintptr_t head = 0xa02daefc0, first = 0xa02daf110, prev = head;
     unsigned n = 0;
-    for (; n <= 128; ++n) {
+    for (; n <= 2; ++n) {
         uintptr_t next = *(const volatile uintptr_t *)prev;
         if (next == head) {
             if (((const volatile uintptr_t *)head)[1] != prev) return 0;
             *boot_nodes = n;
             return 1;
         }
-        if (n == 128 || next - first >= 0x38u * 128u || (next - first) % 0x38u ||
+        if (n == 2 || next - first >= 0x38u * 128u || (next - first) % 0x38u ||
             ((const volatile uintptr_t *)next)[1] != prev) return 0;
         uint32_t cmd = *(const volatile uint32_t *)(next + 28);
         uint32_t len = *(const volatile uint32_t *)(next + 40);
@@ -117,7 +117,7 @@ static uint32_t queues_diag(uint32_t *drv_free_out)
         *(const volatile uint32_t *)0xa02daefdc) bits |= 1u << 6;
     if (!all_free(0xa02fbaac8, 0xa02fbaae0, 0x48, 16)) bits |= 1u << 7;
     if (!walk_pool(0xa02daf0f8, 0xa02daf110, 0x38, 128, &drv_free) ||
-        drv_free < 120u || drv_free > 128u || drv_free + boot_nodes > 128u)
+        drv_free < 126u || drv_free > 128u || drv_free + boot_nodes > 128u)
         bits |= 1u << 8;
     *drv_free_out = drv_free;
     return bits;
@@ -259,6 +259,40 @@ static inline uint32_t readback_crc(uint32_t crc, uint8_t value)
 /* Volatile NC accesses, including the six-byte tail. Never touch the WB
  * alias. Calculate the readback CRC from the very bytes compared. */
 typedef uint64_t bulk_word __attribute__((may_alias));
+static int nc_equals_rom(void)
+{
+    const volatile uint8_t *nc = NC_BODY;
+    const uint8_t *rom = ROM_BODY;
+    unsigned i = 0;
+    for (; i + 8 <= FK_PAYLOAD; i += 8) {
+        if (*(const volatile bulk_word *)(nc + i) != *(const bulk_word *)(rom + i)) return 0;
+    }
+    for (; i < FK_PAYLOAD; ++i) {
+        if (nc[i] != rom[i]) return 0;
+    }
+    return 1;
+}
+
+static int noop_matches_rom(struct fk_control *c)
+{
+    return !c->telemetry.live_gen &&
+           c->telemetry.live_754_crc32 == c->telemetry.rom_crc32 &&
+           healthy(c) && headers_ok() && nc_equals_rom();
+}
+
+static void isolate_unhealthy(struct fk_control *c, int why)
+{
+    struct fk_telemetry *t = &c->telemetry;
+    uint32_t dummy = 0;
+    c->quiet_diag = quiet_check(c, LOAD(c->ipu.seq), &dummy) | (1u << 31);
+    t->proof_flags &= ~(FK_LIVE_READBACK_VALID | FK_JOB_AFTER_PUBLISH);
+    t->rollback_pending = 1;
+    t->gate_state = FK_GATE_FAULT_ISOLATED;
+    t->transition_reason = FK_VERIFY_FAIL;
+    c->activated = 0;
+    record(c, FK_FAULT_ISOLATED, why);
+}
+
 static int transfer(struct fk_control *c, const uint8_t *source, uint32_t expected)
 {
     struct fk_telemetry *t = &c->telemetry;
@@ -342,8 +376,14 @@ static int publish(struct fk_control *c, const struct fk_rom *api, int same)
         uint32_t seq = LOAD(c->ipu.seq);
         if (!headers_ok()) error = FK_ROM_MISMATCH;
         else if (!media_present(c, api)) error = FK_CHANGED;
-        else if (!quiet(c, seq) || elapsed_us(ticks() - start) >= 120000)
-            error = FK_BUSY_IPU;
+        else {
+            uint32_t drv_free = 0;
+            uint32_t diag = quiet_check(c, seq, &drv_free);
+            if (diag || elapsed_us(ticks() - start) >= 120000) {
+                c->quiet_diag = diag ? diag : (1u << 30);
+                error = FK_BUSY_IPU;
+            }
+        }
         if (!error) {
             t->gate_state = FK_WRITING;
             if (!transfer(c, c->staging_raw, c->candidate_crc) || !quiet(c, seq))

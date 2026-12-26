@@ -1476,10 +1476,11 @@ def release_stages(profile: str) -> dict[str, bool]:
 
 def add_stack_options(parser):
     loader = parser.add_mutually_exclusive_group()
-    loader.add_argument("--with-sd-loader-b41", action=EnableOnce, nargs=0, default=False,
-                        help="Experimental gated 754 writes and ROM rollback (offline/QEMU only)")
+    loader.add_argument("--with-sd-loader-b41", "--with-sd-hotload", dest="with_sd_loader_b41",
+                        action=EnableOnce, nargs=0, default=False,
+                        help="Stage B4-2 Z5II C 1.20 live-verified gated 754 SD hot-load and ROM rollback")
     loader.add_argument("--with-sd-loader-ro", action=EnableOnce, nargs=0, default=False,
-                        help="Experimental read-only SD observer and B3 PTP diagnostics (offline/QEMU only)")
+                        help="Stage B4-0 read-only SD/IPU observer and FKB3 v2 PTP diagnostics (zero 754 writes)")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--stack-zplugin", type=pathlib.Path, action=StoreOnce, help="Replay a stock-based v6 plugin first")
     source.add_argument("--base-eg", type=pathlib.Path, action=StoreOnce, help="Third-party EG (optional two-byte trailer)")
@@ -1643,6 +1644,18 @@ def build_zplugin(
         allowed_code.update(bh_offs)
 
     if with_sd_loader_ro or with_sd_loader_b41:
+        if len(buf) >= PCNNP754_EG_OFF + PCNNP754_LEN:
+            rom_payload_sha = _sha256(bytes(
+                buf[PCNNP754_EG_OFF + PCNNP754_HDR_LEN : PCNNP754_EG_OFF + PCNNP754_HDR_LEN + PCNNP754_PAYLOAD_LEN]
+            ))
+            _require(
+                rom_payload_sha in (
+                    "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134",
+                    "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d",
+                ),
+                "REFUSED: --with-sd-loader-b41/--with-sd-loader-ro requires a stock Airplane or V3.3C ROM base; "
+                "load custom same-skeleton models via exFAT SD card (prepare-z5ii-sd --req 3)",
+            )
         key = "sd_loader_b41" if with_sd_loader_b41 else "sd_loader_ro"
         meta[key], sd_offsets = _apply_sd_loader(buf, reserve, stock_eg, with_sd_loader_b41)
         allowed_code.update(sd_offsets)

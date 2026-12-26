@@ -51,7 +51,7 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(len(doc["elf"]), 2)
         self.assertEqual(doc["build_tag"], sd.build_tag(sd.sources()))
         self.assertIn(doc["build_tag"].encode() + b"\0", raw)
-        self.assertIn(b"FurryKON v1.3.0-b4.0-ro\0", raw)
+        self.assertIn(b"FurryKON v1.4.0-sd-ro\0", raw)
         self.assertEqual(raw[0x5040:0x5080], struct.pack("<II56x", 0x94F0, 1))
         self.assertNotEqual(doc["elf"][0]["sha256"], doc["elf"][1]["sha256"])
         for elf in doc["elf"]:
@@ -266,7 +266,7 @@ class ObserverTests(unittest.TestCase):
         self.assertIn("-DFK_SD_ENABLE_754_WRITE=1", doc["flags"])
         self.assertEqual(doc["build_tag"], sd.build_tag(sd.sources(), True))
         b41_raw = struct.pack(f"<{len(doc['words'])}I", *doc["words"])
-        self.assertIn(b"FurryKON v1.3.0-b4.2-rw\0", b41_raw)
+        self.assertIn(b"FurryKON v1.4.0-sd-rw\0", b41_raw)
         self.assertNotIn("fk_hook_post", ro["elf"][0]["symbols"])
         stock = stock_fixture(layer["ipu_hooks"])
         for move in (False, True):
@@ -364,12 +364,41 @@ class ObserverTests(unittest.TestCase):
                 cli.main(["prepare-z5ii-sd", "--z8m1", str(bad_skel_file), "--out-dir", str(root / "sd_bad_skel")])
             self.assertIn("skeleton mismatch", str(exc.exception))
 
-            # --safe-flag writes empty SAFE.FLAG only.
+            # --safe-flag writes empty SAFE.FLAG only and warns if present during normal staging.
             safe_out = root / "sd_safe"
             out_buf = StringIO()
             with redirect_stdout(out_buf):
                 cli.main(["prepare-z5ii-sd", "--safe-flag", "--out-dir", str(safe_out)])
             self.assertEqual((safe_out / "SAFE.FLAG").read_bytes(), b"")
+            out_buf = StringIO()
+            with patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 redirect_stdout(out_buf):
+                cli.main(["prepare-z5ii-sd", "--z8m1", str(z8m1_file), "--out-dir", str(safe_out)])
+            warn_rep = json.loads(out_buf.getvalue())
+            self.assertEqual(warn_rep["existing_safe_flags"], ["SAFE.FLAG"])
+            self.assertTrue((safe_out / "SAFE.FLAG").is_file())
+
+            # Custom-named Z8M1 produced by assemble() must be read dynamically (not hardcoded V3.3C filename).
+            fake_eg = bytearray(builder.EG_LEN)
+            fake_eg_file = root / "fake_eg.bin"
+            fake_eg_file.write_bytes(fake_eg)
+            custom_weights = root / "custom_v4.npz"
+            custom_weights.write_bytes(b"placeholder")
+            def fake_assemble(model_args, sub_batch):
+                p_z8m1 = model_args.out_dir / "PCNNP754_CUSTOM_V4.BIN"
+                sub_batch.stage(p_z8m1).write_bytes(good)
+                return {"assembled": {"model_z8m1": {"path": str(p_z8m1)}}}
+            sd_dyn = root / "sd_dyn"
+            out_buf = StringIO()
+            with patch.object(builder, "load_stock_eg_file", return_value=bytes(fake_eg)), \
+                 patch("pcnnp_tools.assemble_release.assemble", side_effect=fake_assemble), \
+                 patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 redirect_stdout(out_buf):
+                cli.main(["prepare-z5ii-sd", "--eg", str(fake_eg_file), "--weights", str(custom_weights),
+                          "--out-dir", str(sd_dyn)])
+            dyn_rep = json.loads(out_buf.getvalue())
+            self.assertEqual(dyn_rep["req_byte"], "3")
+            self.assertEqual((sd_dyn / "FWEXT" / "PCNNP754.BIN").read_bytes(), good)
 
             # Writing inside repository must be refused.
             with self.assertRaises(SystemExit) as exc:

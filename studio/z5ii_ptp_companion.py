@@ -59,6 +59,31 @@ def classify_fkb3_ptp_response(resp_code: int) -> str:
     }.get(resp_code, "transport_error" if resp_code & 0x80000000 else "ptp_error")
 
 
+FK_QUIET_DIAG_QUEUE_BITS = (
+    "q_aa80", "q_aa98", "q_aab0", "q_f0e0", "q_efc0", "q_efa8", "irq_idx", "free_svc16", "free_drv",
+)
+
+
+def decode_quiet_diag(detail: int) -> list[str]:
+    """Decode Stage B4-1.1/B4-2 32-bit quiet() failure diagnostic bitmap."""
+    out = [name for bit, name in enumerate(FK_QUIET_DIAG_QUEUE_BITS) if detail & (1 << bit)]
+    svc = (detail >> 9) & 0x7F
+    if svc:
+        out.append(f"service={svc}")
+    res = (detail >> 16) & 0xFFF
+    if res:
+        out.append(f"gate_res={res}")
+    if detail & (1 << 28):
+        out.append("pending")
+    if detail & (1 << 29):
+        out.append("submits!=completes")
+    if detail & (1 << 30):
+        out.append("seq_or_open")
+    if detail & (1 << 31):
+        out.append("unhealthy")
+    return out
+
+
 def _fk_name(names: tuple[str, ...], value: int) -> str:
     return names[value] if value < len(names) else f"UNKNOWN({value})"
 
@@ -129,8 +154,11 @@ def parse_fkb3_diag(raw: bytes) -> dict:
     count = out["events"]
     for i in range(max(0, count - 64), count):
         poll, state, error, detail = struct.unpack_from("<4I", raw, 0x400 + (i % 64) * 16)
-        out["ring"].append(dict(poll=poll, state=state, state_name=_fk_name(FK_STATES, state),
-                                error=error, error_name=_fk_name(FK_ERRORS, error), detail=detail))
+        entry = dict(poll=poll, state=state, state_name=_fk_name(FK_STATES, state),
+                     error=error, error_name=_fk_name(FK_ERRORS, error), detail=detail)
+        if error == 17 and detail:
+            entry["quiet_diag_decoded"] = decode_quiet_diag(detail)
+        out["ring"].append(entry)
     return out
 
 

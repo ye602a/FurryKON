@@ -200,9 +200,16 @@ class V2WireTests(unittest.TestCase):
                 raw = vector_v2()
                 struct.pack_into("<I", raw, 0x90, code)
                 struct.pack_into("<I", raw, 0x408, code)
+                if code == 17:
+                    struct.pack_into("<I", raw, 0x40C, (1 << 4) | (2 << 9) | (3 << 16) | (1 << 31))
                 snap = ptp.parse_fkb3_diag(raw)
                 self.assertEqual(snap["last_err_name"], name)
                 self.assertEqual(snap["ring"][0]["error_name"], name)
+                if code == 17:
+                    self.assertEqual(
+                        snap["ring"][0]["quiet_diag_decoded"],
+                        ["q_efc0", "service=2", "gate_res=3", "unhealthy"],
+                    )
 
     def test_stock_requires_both_digests_in_v2(self):
         raw = vector_v2()

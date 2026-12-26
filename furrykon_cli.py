@@ -512,7 +512,11 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
         raise ValueError("Refusing to write SD card staging files inside the repository; choose an external directory or SD root")
 
     if args.safe_flag:
+        if args.mode is not None or args.weights is not None or args.weights_sha256 is not None or args.req is not None:
+            raise ValueError("--safe-flag cannot be combined with --mode, --weights, --weights-sha256, or --req")
         flag_path = out_dir / "SAFE.FLAG"
+        if _is_repo_output(flag_path):
+            raise ValueError("Refusing to write SAFE.FLAG inside the repository; choose an external directory or SD root")
         with OutputBatch([]) as batch:
             batch.stage(flag_path).write_bytes(b"")
             batch.publish()
@@ -524,8 +528,13 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
         }, indent=2, ensure_ascii=False))
         return
 
+    mode = args.mode or "v33c"
+    weights_path = (args.weights or WEIGHTS_NPZ).resolve()
+    req_choice = args.req or "auto"
     inputs: list[pathlib.Path] = []
     if args.z8m1 is not None:
+        if args.mode is not None or args.weights is not None or args.weights_sha256 is not None:
+            raise ValueError("--z8m1 cannot be combined with --mode, --weights, or --weights-sha256")
         z8m1_path = args.z8m1.resolve()
         inputs.append(z8m1_path)
         z8m1_bytes = z8m1_path.read_bytes()
@@ -544,12 +553,13 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
         stock_754 = stock_eg[
             z5ii_builder.PCNNP754_EG_OFF : z5ii_builder.PCNNP754_EG_OFF + z5ii_builder.PCNNP754_LEN
         ]
-        if args.mode == "stock":
-            if args.weights != WEIGHTS_NPZ or args.weights_sha256 is not None:
+        if mode == "stock":
+            if args.weights is not None or args.weights_sha256 is not None:
                 raise ValueError("--mode stock cannot be combined with --weights or --weights-sha256")
             payload = stock_754[z5ii_builder.PCNNP754_HDR_LEN : z5ii_builder.PCNNP754_HDR_LEN + _Z5II_SD_PAYLOAD_LEN]
             z8m1_bytes = pack_container(payload, Z8M1Metadata(slot=4, stock_header_size=0xB0, tag=754))
         else:
+            inputs.append(weights_path)
             with tempfile.TemporaryDirectory(prefix="fk_sd_stage_") as tmp:
                 stage = pathlib.Path(tmp)
                 stock_file = stage / "stock_754.bin"
@@ -557,15 +567,15 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
                 model_args = _model_args(
                     stage / "out",
                     stock=stock_file,
-                    weights=args.weights.resolve(),
+                    weights=weights_path,
                     weights_sha256=args.weights_sha256,
                 )
-                with OutputBatch([stock_file, args.weights.resolve()]) as sub:
-                    assemble(model_args, sub)
-                    z8m1_bytes = sub.files[stage / "out" / "PCNNP754_FURSUIT_V3_3C.BIN"].read_bytes()
+                with OutputBatch([stock_file, weights_path]) as sub:
+                    asm_report = assemble(model_args, sub)
+                    z8m1_out = pathlib.Path(asm_report["assembled"]["model_z8m1"]["path"])
+                    z8m1_bytes = sub.files[z8m1_out].read_bytes()
 
     info = validate_z8m1_for_z5ii_sd(z8m1_bytes)
-    req_choice = args.req
     if req_choice == "auto":
         req_byte = "1" if info["allowlisted"] else "3"
     else:
@@ -578,19 +588,30 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
 
     model_out = out_dir / "FWEXT" / "PCNNP754.BIN"
     req_out = out_dir / "FURRYKON" / "Z5II.REQ"
+    if any(_is_repo_output(p) for p in (model_out, req_out)):
+        raise ValueError("Refusing to write SD card staging files inside the repository; choose an external directory or SD root")
     check_outputs(inputs, [model_out, req_out])
     with OutputBatch(inputs) as batch:
         batch.stage(model_out).write_bytes(z8m1_bytes)
         batch.stage(req_out).write_bytes(req_byte.encode("ascii"))
         batch.publish()
 
+    flag_rel_paths = ("SAFE.FLAG", "FWEXT/SAFE.FLAG", "FENESTRA/SAFE.FLAG", "FURRYKON/SAFE.FLAG")
+    existing_safe_flags = [rel for rel in flag_rel_paths if (out_dir / rel).exists()]
     report = {
         **info,
         "req_byte": req_byte,
         "out_dir": str(out_dir),
         "files_written": [str(model_out), str(req_out)],
-        "filesystem_note": "Format SD card as exFAT (recommended on Z5II; FAT32 rejects 4-char SAFE.FLAG paths). Copy FWEXT/ and FURRYKON/ to the card root.",
+        "existing_safe_flags": existing_safe_flags,
+        "filesystem_note": "Format SD card(s) as exFAT (both inserted cards must be exFAT, or leave the second slot empty; FAT32 rejects 4-char SAFE.FLAG paths with 0x80001001). Copy FWEXT/ and FURRYKON/ to the card root.",
     }
+    if existing_safe_flags:
+        report["warning"] = (
+            "Existing SAFE.FLAG file(s) detected in --out-dir (left untouched): "
+            + ", ".join(existing_safe_flags)
+            + ". Remove SAFE.FLAG before hot-loading or the camera will stay in SAFE bypass."
+        )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
@@ -717,11 +738,11 @@ def main(argv=None) -> None:
     sd_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 128 MiB Z5II C 1.20 P0_read1.bin to assemble from")
     sd_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 79,915,381 B Z5II C 1.20 stock EG to assemble from")
     sd_src.add_argument("--safe-flag", action="store_true", help="Write only empty SAFE.FLAG at --out-dir root for emergency bypass/rollback")
-    p_sd.add_argument("--mode", choices=("v33c", "stock"), default="v33c", help="With --p0/--eg: stage bundled/custom weights (v33c) or stock Airplane (stock)")
-    p_sd.add_argument("--weights", type=pathlib.Path, default=WEIGHTS_NPZ, help="With --p0/--eg --mode v33c: clean-room FP16 .npz weights (default: bundled V3.3C)")
-    p_sd.add_argument("--weights-sha256", default=None, help="Optional expected SHA-256 of --weights .npz")
-    p_sd.add_argument("--req", choices=("auto", "1", "2", "3"), default="auto", help="Z5II.REQ byte: auto (1 for allowlisted, 3 for custom same-skeleton), 1, 2 (forced write), or 3 (custom)")
-    p_sd.add_argument("--out-dir", type=pathlib.Path, required=True, help="External staging directory or exFAT SD card root (must be outside this repository)")
+    p_sd.add_argument("--mode", choices=("v33c", "stock"), action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg: stage bundled/custom weights (v33c, default) or stock Airplane (stock)")
+    p_sd.add_argument("--weights", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg --mode v33c: clean-room FP16 .npz weights (default: bundled V3.3C)")
+    p_sd.add_argument("--weights-sha256", action=z5ii_builder.StoreOnce, default=None, help="Optional expected SHA-256 of --weights .npz")
+    p_sd.add_argument("--req", choices=("auto", "1", "2", "3"), action=z5ii_builder.StoreOnce, default=None, help="Z5II.REQ byte: auto (default: 1 for allowlisted, 3 for custom same-skeleton), 1, 2 (forced write), or 3 (custom)")
+    p_sd.add_argument("--out-dir", type=pathlib.Path, action=z5ii_builder.StoreOnce, required=True, help="External staging directory or exFAT SD card root (must be outside this repository)")
     p_sd.set_defaults(func=cmd_prepare_z5ii_sd)
 
     args = ap.parse_args(argv)

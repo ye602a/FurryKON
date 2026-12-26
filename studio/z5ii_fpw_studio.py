@@ -748,7 +748,7 @@ class StudioCameraManager:
                 self._sd_device_id = self.device_id
             snap = result["snapshot"]
             b4 = snap.get("b4")
-            if snap["pool_valid"] and (not b4 or b4["snapshot_consistent"]):
+            if snap["pool_valid"] and not snap["changed_during_snapshot"] and (not b4 or b4["snapshot_consistent"]):
                 free = snap["pool0_tail_free_bytes"]
                 low = self._sd["pool0_min_free_bytes"]
                 self._sd["pool0_min_free_bytes"] = free if low is None else min(low, free)
@@ -1179,6 +1179,11 @@ class StudioCameraManager:
                 self.device_name = cam.hello.get("friendly_name") or "Nikon Camera"
                 self.usb_pid = cam.hello.get("usb_pid", "")
                 self.device_id = cam.hello.get("device_id", "")
+                if self.device_id and getattr(self, "_sd_device_id", "") and self._sd_device_id != self.device_id:
+                    self._reset_sd_diag(keep_data=False)
+                elif hasattr(self, "_sd") and self._sd.get("ok"):
+                    self._sd["ok"] = False
+                    self._sd["status"] = "idle"
                 self.last_error = ""
                 self.has_frame = False
             pid_tag = f" (04B0:{self.usb_pid})" if self.usb_pid else ""

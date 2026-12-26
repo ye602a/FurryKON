@@ -21,20 +21,20 @@
   ],
   "source_sha256": {
     "src/fk_sd_entry.S": "9e931e692c8a606c0ac3860e5a1210fcd9d00e9c891dcc115b177a005bd8e60f",
-    "src/fk_sd_loader.c": "301367131aa0247519b23831fb77ca6c3bbc54ce2a240b493ef8998d75fd9de5",
+    "src/fk_sd_loader.c": "7a352ea1b7cc1b1e867f5c05d2dfb98054bbd2e5027bb86149330564ea5399c3",
     "src/fk_ptp.c": "5f4d29413943b33331f81018bd0553e416b00c155a992ac8fca42b051af1169c",
     "src/fk_ipu.S": "504fa82035a413b2c0883294022e40d68c111fba30f636fad73f2a2727b59e72",
-    "src/fk_sd_loader.h": "544fe8c3612d6413fd7240b876c9bd48813a93850e6ed8103ff6c7b4ab8252d7",
-    "src/fk_transaction.inc": "be261cc27f759f358b253a9921cdb19a53a6d78534717001e1164e4b357326f4",
+    "src/fk_sd_loader.h": "5f63f64dcfd74a6f5f8d2df501bf05845d5a247a35067514907455b4d6356e7a",
+    "src/fk_transaction.inc": "c4b1cac89d5bd657b62216017dc99b42f5d6b986d0d850a2625d173d03103593",
     "src/fk_spans.inc": "098f0e853f17707fc7d79ec204f2949aaabde6480fb786bfa4d4b1b69cf2791e",
     "skeleton.py": "547f057d4bc060c894437c01302507a648cc2725a4864e3a9d47ecbf1044851b",
     "linker.ld": "a0457c919332695a35ef8099ff7b0eafccbcc976ed0296d5ee90df2cc5bdfc03",
-    "build_sd_loader.py": "b479b5ee95c05dcf5dc1381deb8718eb758d2c01c6fadf4b86ed28f45a12d895"
+    "build_sd_loader.py": "efd4748021e4fcba719f8f293bddb3b765b0d74dc78538096f9baf3a2b87f7ef"
   },
-  "build_tag": "b40-137e72a7",
+  "build_tag": "b40-04593ae2",
   "elf": [
     {
-      "sha256": "19d4c8d7cad5e7a7e0bc0c243123c2b8ce1c29167dc9a58945626a87e1fb3c92",
+      "sha256": "2d9c76aee084b02a6c533b6b926d112e8bc20b9ac356bd45f14b7334b2e16763",
       "sections": {
         ".text": [
           0,
@@ -84,7 +84,7 @@
       "vector_restores": 32
     },
     {
-      "sha256": "904b62b3b51dd6cddcfcd8c5574c2257c56389f6a1d4f970e9af4ba53e0fcf37",
+      "sha256": "4de4da73084cecdc6deff3e1d16fceb1ca153f7107765ddbf531de03ed451ae2",
       "sections": {
         ".text": [
           0,
@@ -135,7 +135,7 @@
     }
   ],
   "image_bytes": 22616,
-  "sha256": "1297c402cbac5e6d7b7eb5aeb001872c8bf49f55c6826dc95b3050bf0975d66b",
+  "sha256": "0b53720481c96857115e36bb2e7018b689a15a016322aa81f252d602ee3b28f0",
   "words": [
     3506635775,
     2835351520,
@@ -5319,11 +5319,11 @@
     1384128520,
     2432750176,
     3573751839,
-    268450369,
+    1879062977,
     3103874664,
     3532220616,
     4070991944,
-    1384121090,
+    1384121026,
     4072669256,
     4177527400,
     3531735048,
@@ -5332,7 +5332,7 @@
     2483028245,
     2432782944,
     2415919105,
-    2434845729,
+    2434868257,
     1384120738,
     2483028240,
     2843682728,
@@ -5781,15 +5781,15 @@
     2854159331,
     3596551104,
     1146309446,
-    1644187474,
-    825045044,
-    929380147,
-    3629362,
-    1920103750,
-    1313819513,
-    774993440,
-    758132275,
-    808334434,
-    7303725
+    1174425426,
+    2037543541,
+    542003019,
+    875442550,
+    1932341294,
+    1869753700,
+    808739328,
+    892612653,
+    1700868921,
+    50
   ]
 }

@@ -718,11 +718,26 @@ static void gated(void)
     struct fk_telemetry *t = &control.telemetry;
     reset(1); expect(FK_ACTIVE, FK_OK);
     CHECK(!writes && !t->commit_count && !t->live_gen && !t->bytes_written && (t->proof_flags & 6) == 6);
-    /* Noop eject/flag must transition to SAFE immediately without rewriting ROM. */
+    /* Noop eject/flag must transition to SAFE immediately without rewriting ROM when NC == ROM. */
     fs.flags = 1;
     fk_poll(&control, &fk_api);
     CHECK(control.state == FK_SAFE && control.last_err == FK_FLAG && !writes &&
           !t->rollback_count && !t->live_gen && !control.activated);
+    /* If NC DRAM diverged during Noop, must NOT skip ROM rollback. */
+    reset(1); expect(FK_ACTIVE, FK_OK);
+    fk_test_slot[FK_HEADER + 59] ^= 1;
+    fs.flags = 1;
+    fk_poll(&control, &fk_api);
+    CHECK(control.state == FK_SAFE && control.last_err == FK_FLAG && writes == 1 &&
+          t->rollback_count == 1 && !memcmp(rom, fk_test_slot, FK_SLOT));
+    /* Post-commit permanent unhealthy (DMA/reset/gap) must revoke readback proof and isolate. */
+    reset(1); fs.req = "2"; expect(FK_ACTIVE, FK_OK);
+    CHECK(t->proof_flags & FK_LIVE_READBACK_VALID);
+    control.ipu.dma += 1;
+    fk_poll(&control, &fk_api);
+    CHECK(control.state == FK_FAULT_ISOLATED && t->gate_state == FK_GATE_FAULT_ISOLATED &&
+          t->rollback_pending == 1 && !(t->proof_flags & FK_LIVE_READBACK_VALID) &&
+          (control.ring[(control.events - 1) % 64].detail & (1u << 31)) != 0);
     reset(1); fail_stage = 1; expect(FK_REJECTED, FK_STAGING_FAILED);
     reset(1); tail_record[2] = 4194303; expect(FK_REJECTED, FK_STAGING_FAILED);
     reset(1); fs.req = "2"; control.ipu.gate_word = 3; expect(FK_WAIT, FK_BUSY_IPU);
@@ -757,7 +772,10 @@ static void gated(void)
     for (int fault = 2; fault <= 5; ++fault) {
         reset(1); fs.req = "2"; cancel_gate = fault;
         if (fault == 5) expect(FK_REJECTED, FK_ROM_MISMATCH);
-        else expect(FK_WAIT, FK_BUSY_IPU);
+        else {
+            expect(FK_WAIT, FK_BUSY_IPU);
+            CHECK(control.ring[(control.events - 1) % 64].detail != 0);
+        }
         CHECK(!writes && control.ipu.gate_word == (fault == 4 ? 1u << 30 : 0));
     }
     reset(1); fs.req = "2"; damage_offset = FK_PAYLOAD - 1; damage = 1; expect(FK_SAFE, FK_READBACK_FAILED);

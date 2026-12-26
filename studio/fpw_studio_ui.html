@@ -1044,7 +1044,7 @@ function renderB4(s, en) {
     return;
   }
   const rw = s.build_tag?.startsWith("b41-");
-  sdEl("title").textContent = rw ? (en ? "B4-1 · IPU gate and ROM rollback" : "B4-1 · IPU 门控与 ROM 回滚") :
+  sdEl("title").textContent = rw ? (en ? "B4-2 · IPU gate hot-swap & ROM rollback" : "B4-2 · IPU 门控热切与 ROM 回滚") :
     (en ? "B4-0 · IPU Quiesce & Skeleton" : "B4-0 · IPU 静默与骨架校验");
   const lock = sdEl("lock");
   lock.textContent = b.snapshot_consistent ? "CONSISTENT" : "INCONSISTENT";
@@ -1062,7 +1062,7 @@ function renderB4(s, en) {
   sdEl("live").className = "metric-v" + (rw ? " sd-pill " +
     (s.state_name === "FAULT_ISOLATED" ? "err" : b.snapshot_consistent && (b.proof_flags & 2) ? "good" : "") : "");
   sdEl("offset").textContent = b.last_failure_offset_hex;
-  sdEl("offset").classList.toggle("err", !!b.last_failure_offset);
+  sdEl("offset").classList.toggle("err", b.last_failure_offset !== 0xFFFFFFFF);
   const labels = {
     staged_valid: ["暂存有效", "Staged"], live_readback_valid: ["回读有效", "Readback valid"],
     same_bytes: ["字节相同", "Same bytes"], base_restored: ["基线已恢复", "Base restored"],
@@ -1129,8 +1129,10 @@ function renderSdDiag() {
   sdEl("export").disabled = !s || busy;
   sdEl("count").textContent = (demoMode ? "DEMO · " : "") + "#" + (d.sample_count || 0);
   sdEl("version").textContent = s ? [s.project_version, s.build_tag].filter(Boolean).join(" · ") : "";
-  sdEl("payload").textContent = s?.known_payload === "stock" && s.version === 1 ? "stock (CRC)" : s?.known_payload || "";
-  sdEl("payload").className = "metric-v" + (!inconsistent && status === "ok" && s?.known_payload === "V3.3C" ? " good" : "");
+  const isCustomSkel = !s?.known_payload && s?.verified_crc32 && ((s?.b4?.proof_flags || 0) & 0x40);
+  sdEl("payload").textContent = s?.known_payload === "stock" && s.version === 1 ? "stock (CRC)" :
+    s?.known_payload || (isCustomSkel ? (en ? "Custom (skeleton OK)" : "自定义同骨架") : "");
+  sdEl("payload").className = "metric-v" + (!inconsistent && status === "ok" && (s?.known_payload === "V3.3C" || isCustomSkel) ? " good" : "");
   sdEl("data").hidden = !s;
   const notes = [];
   if (s && status !== "ok") notes.push(en ? "Previous snapshot" : "显示上次快照");
@@ -1141,8 +1143,9 @@ function renderSdDiag() {
   if (!s) return;
   renderB4(s, en);
   const mounts = en ? ["Empty", "Ready", "Error"] : ["未挂载", "就绪", "错误"];
+  const logicalSlots = s.fksd_present ? {a: s.slot_state_a, b: s.slot_state_b} : null;
   for (const slot of ["a", "b"]) {
-    const mount = s["mount_slot_" + slot];
+    const mount = logicalSlots ? logicalSlots[slot] : s["mount_slot_" + slot];
     sdEl(slot).textContent = (mounts[mount] ?? mount) + " / " + s["slot_fsm_" + slot];
   }
   sdEl("safe").textContent = !s.fksd_present ? "—" : s.safe_latched ? (en ? "Latched" : "已锁定") : (en ? "Clear" : "未锁定");
@@ -1154,9 +1157,10 @@ function renderSdDiag() {
   const mib = v => v == null ? "—" : (v / 1048576).toFixed(2);
   sdEl("pool").textContent = mib(s.pool_valid ? s.pool0_tail_free_bytes : null) + " / " + mib(d.pool0_min_free_bytes);
   sdEl("ipu").textContent = [s.ready_754, s.dma_count, s.boot_step].join(" / ");
-  sdEl("ring").textContent = [...s.ring].reverse().map(e =>
-    [e.poll, e.state_name, e.error_name, "0x" + e.detail.toString(16).toUpperCase().padStart(8, "0")].join(" · ")
-  ).join("\n") || "—";
+  sdEl("ring").textContent = [...s.ring].reverse().map(e => {
+    const base = [e.poll, e.state_name, e.error_name, "0x" + e.detail.toString(16).toUpperCase().padStart(8, "0")].join(" · ");
+    return e.quiet_diag_decoded?.length ? base + " [" + e.quiet_diag_decoded.join(",") + "]" : base;
+  }).join("\n") || "—";
 }
 
 async function sdRequest(action) {

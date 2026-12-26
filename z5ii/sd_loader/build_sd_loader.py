@@ -150,11 +150,11 @@ def refresh(args, write, path, key):
     updated["ipu_offsets"] = {
         name: [symbols[f"fk_hook_{name}"], symbols[f"fk_resume_{name}"]] for name in hooks
     }
-    if args.verify_source:
+    if not args.write:
         if path.read_bytes() != content or cave != updated:
             raise SystemExit("Image or pinned cave differs from LLVM 21 rebuild")
     else:
-        if args.write and cave != updated:
+        if cave != updated:
             # Preserve other layers, including the manifest's compact arrays.
             old, new = (json.dumps(obj, indent=2).replace("\n", "\n      ") for obj in (cave, updated))
             if manifest.count(old) != 1:

@@ -553,6 +553,10 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
     c->poll_count++;
 #if FK_SD_ENABLE_754_WRITE
     if (c->telemetry.rollback_pending) {
+        if (!healthy(c)) {
+            isolate_unhealthy(c, c->rollback_error ? c->rollback_error : FK_BUSY_IPU);
+            return;
+        }
         rollback(c, api, c->rollback_error, 0, 0);
         return;
     }
@@ -565,21 +569,26 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
 #if FK_SD_ENABLE_754_WRITE
     if (c->activated) {
         unsigned active;
+        if (!healthy(c)) {
+            isolate_unhealthy(c, FK_BUSY_IPU);
+            return;
+        }
         if (!error && c->slot_states != prev) error = FK_CHANGED;
         if (!error) error = scan(c, api, &active);
         if (!error && (!active || c->scanned != c->request)) error = FK_CHANGED;
-        if (!error && !healthy(c)) error = FK_BUSY_IPU;
+        if (!error && !healthy(c)) {
+            isolate_unhealthy(c, FK_BUSY_IPU);
+            return;
+        }
         if (error) {
-            if (!c->telemetry.live_gen &&
-                c->telemetry.live_754_crc32 == c->telemetry.rom_crc32) {
+            if (noop_matches_rom(c)) {
                 c->activated = 0;
                 record(c, FK_SAFE, error);
             } else {
                 rollback(c, api, error, 0, 0);
             }
-        }
-        else if (c->telemetry.first_new_job_seq &&
-                 LOAD(c->ipu.completes) >= c->telemetry.first_new_job_seq && !LOAD(c->ipu.gap))
+        } else if (c->telemetry.first_new_job_seq &&
+                   LOAD(c->ipu.completes) >= c->telemetry.first_new_job_seq && !LOAD(c->ipu.gap))
             c->telemetry.proof_flags |= FK_JOB_AFTER_PUBLISH;
         return;
     }
@@ -712,11 +721,13 @@ void fk_worker(struct fk_control *c)
         if (fk_api.delay(500)) {
             __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
 #if FK_SD_ENABLE_754_WRITE
-            if (c->activated && (c->telemetry.live_gen ||
-                c->telemetry.live_754_crc32 != c->telemetry.rom_crc32))
-                rollback(c, &fk_api, FK_SLEEP, 0, 0);
-            else {
-                c->activated = 0;
+            if (c->activated) {
+                if (!healthy(c)) isolate_unhealthy(c, FK_SLEEP);
+                else if (noop_matches_rom(c)) {
+                    c->activated = 0;
+                    record(c, FK_SAFE, FK_SLEEP);
+                } else rollback(c, &fk_api, FK_SLEEP, 0, 0);
+            } else {
                 record(c, FK_SAFE, FK_SLEEP);
             }
 #else
