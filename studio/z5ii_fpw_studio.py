@@ -44,7 +44,9 @@ EVENT_SMART_POST_S = 1.0
 EVENT_SMART_RING_MAX = 45
 
 sys.path.insert(0, str(SCRIPTS_DIR))
-from z5ii_ptp_companion import SUBJECT_MODES, Z5iiPtpClient, parse_z5ii_lv_ex_header
+from z5ii_ptp_companion import (
+    FK_KNOWN_PAYLOAD_DIGESTS, SUBJECT_MODES, Z5iiPtpClient, parse_fkb3_diag, parse_z5ii_lv_ex_header,
+)
 
 
 def fmt_shutter(raw_100us: int | None) -> str:
@@ -635,15 +637,34 @@ class AfTraceRecorder:
         }
 
 
+def demo_sd_diag(sample: int) -> dict:
+    """Use the same decoder for offline preview and live snapshots."""
+    raw = bytearray(4096)
+    digest = FK_KNOWN_PAYLOAD_DIGESTS["V3.3C"]
+    free = (48 - sample % 4) * 1024**2
+    struct.pack_into("<4sIIIQ4I2B2x2I", raw, 0, b"FKB3", 1, 4096, 5, free, 8, 32, 1, 1, 1, 0, 4, 0)
+    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b3-ro", b"b3-ro-demo")
+    struct.pack_into("<4s9I32s", raw, 0x80, b"FKSD", 1, 3, 4, 0, 0, 1, 1, 84 + sample,
+                     digest["crc32"], bytes.fromhex(digest["sha256"]))
+    struct.pack_into("<7Ii", raw, 0xD0, 5, 0, 0, 1, 2, 2, 1540560, 0)
+    for state, poll in enumerate((0, 1, 7, 8, 10)):
+        struct.pack_into("<4I", raw, 0x400 + 16 * state, poll, state, 0, digest["crc32"] if state == 4 else 0)
+    return parse_fkb3_diag(raw)
+
+
 class StudioCameraManager:
     """Single-owner background thread for Nikon WPD PTP session (Z5II / Z8 / Z9 / Zf / Z6III / etc.) + MJPEG frame buffer."""
 
-    def __init__(self, device_filter: str | None = None, *, start_thread: bool = True) -> None:
+    def __init__(self, device_filter: str | None = None, *, start_thread: bool = True, demo: bool = False) -> None:
         self.device_filter = device_filter
         self.lock = threading.Lock()
         self.frame_cond = threading.Condition(self.lock)
         self.cmd_q: queue.Queue = queue.Queue()
         self.stop_evt = threading.Event()
+        self.demo = demo
+        self.camera_session = 0
+        self._sd_pending: threading.Event | None = None
+        self._reset_sd_diag()
 
         self.connected = False
         self.connecting = False
@@ -688,9 +709,128 @@ class StudioCameraManager:
         self._last_lv_retry_ts: float = 0.0
 
         self.thread: threading.Thread | None = None
-        if start_thread:
+        if start_thread and not demo:
             self.thread = threading.Thread(target=self._run, daemon=True)
             self.thread.start()
+
+    def _reset_sd_diag(self, *, keep_data: bool = False) -> None:
+        if self._sd_pending is not None:
+            self._sd_pending.set()
+            self._sd_pending = None
+        if keep_data and hasattr(self, "_sd") and self._sd.get("snapshot") is not None:
+            return
+        self._sd = dict(demo=self.demo, ok=False, status="idle", error=None, resp=None,
+                        snapshot=None, sample_count=0, pool0_min_free_bytes=None, timeline=[])
+        self._sd_device_id = ""
+
+    def _update_sd_diag(self, result: dict) -> None:
+        # Caller holds self.lock. Keep the last valid snapshot & timeline across failed probes / reconnects.
+        if self.device_id and getattr(self, "_sd_device_id", "") and self._sd_device_id != self.device_id:
+            self._reset_sd_diag(keep_data=False)
+        prev_snap = self._sd.get("snapshot")
+        self._sd.update(result)
+        if not result.get("ok") and prev_snap is not None and self._sd.get("snapshot") is None:
+            self._sd["snapshot"] = prev_snap
+        if result["ok"]:
+            self._sd["sample_count"] += 1
+            now_ts = time.time()
+            self._sd["sample_time"] = now_ts
+            if self.device_id:
+                self._sd_device_id = self.device_id
+            snap = result["snapshot"]
+            if snap["pool_valid"]:
+                free = snap["pool0_tail_free_bytes"]
+                low = self._sd["pool0_min_free_bytes"]
+                self._sd["pool0_min_free_bytes"] = free if low is None else min(low, free)
+            entry = {
+                "ts": round(now_ts, 3),
+                "sample": self._sd["sample_count"],
+                "pool0_tail_free_bytes": snap.get("pool0_tail_free_bytes"),
+                "dma_count": snap.get("dma_count"),
+                "ready_754": snap.get("ready_754"),
+                "boot_step": snap.get("boot_step"),
+                "state_name": snap.get("state_name"),
+                "last_err_name": snap.get("last_err_name"),
+                "mount_slot_a": snap.get("mount_slot_a"),
+                "mount_slot_b": snap.get("mount_slot_b"),
+                "slot_fsm_a": snap.get("slot_fsm_a"),
+                "slot_fsm_b": snap.get("slot_fsm_b"),
+            }
+            tl = self._sd.setdefault("timeline", [])
+            tl.append(entry)
+            if len(tl) > 2000:
+                del tl[:-2000]
+            if not self.demo:
+                try:
+                    REC_DIR.mkdir(parents=True, exist_ok=True)
+                    with (REC_DIR / "fkb3_diag_history.jsonl").open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                except OSError:
+                    pass
+
+    def get_sd_diag(self) -> dict:
+        with self.lock:
+            state = dict(self._sd, pending=self._sd_pending is not None)
+            if not self.demo and not self.connected:
+                state.update(ok=False, status="disconnected")
+            return state
+
+    def poll_sd_diag(self) -> dict:
+        # One pending slot, including the in-flight read. Never let polls pile up
+        # behind a capture, nor allow a poll to follow a camera switch.
+        done = None
+        with self.lock:
+            if self.demo:
+                self._update_sd_diag(dict(ok=True, status="ok", error=None, resp=0x2001,
+                                          snapshot=demo_sd_diag(self._sd["sample_count"])))
+            elif self.connected and self._sd_pending is None:
+                if self.recording or self.trace_rec.active or self.auto_sample:
+                    self._sd.update(ok=False, status="capture_busy", error=None, resp=None)
+                else:
+                    done = self._sd_pending = threading.Event()
+        if done is not None:
+            done.wait(0.2)  # HTTP thread only. Slower probes return pending, then GET the result.
+        return self.get_sd_diag()
+
+    def _service_sd_diag(self, cam: Z5iiPtpClient) -> None:
+        with self.lock:
+            done = self._sd_pending
+            if done is None:
+                return
+            busy = self.recording or self.trace_rec.active or self.auto_sample
+        if busy:
+            result = dict(ok=False, status="capture_busy", error=None, resp=None)
+        else:
+            try:
+                result = cam.read_fk_sd_diag()
+            except Exception as exc:
+                result = dict(ok=False, status="transport_error", error=type(exc).__name__, resp=None)
+        with self.lock:
+            previous = self._sd["snapshot"]
+            self._update_sd_diag(result)
+            self._sd_pending = None
+            done.set()
+        if result["ok"]:
+            snap = result["snapshot"]
+            if not previous or any(snap[k] != previous[k] for k in ("project_version", "build_tag")):
+                self.log(f"FKB3 0x94F0 {snap['project_version']} · {snap['build_tag']}")
+        elif result.get("error"):
+            self.log(f"FKB3 0x94F0 {result['status']} · {result['error']}")
+
+    def export_sd_diag(self) -> dict:
+        report = self.get_sd_diag()
+        if report["snapshot"] is None:
+            return dict(ok=False, error="no_snapshot")
+        stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{time.time_ns() % 1000000000:09d}"
+        path = EXPORT_TRACE_DIR / f"fkb3_diag_{stamp}.json"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8", newline="\n") as stream:
+                json.dump(report, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")
+        except OSError as exc:
+            return dict(ok=False, error=str(exc))
+        return dict(ok=True, path=str(path.resolve()))
 
     def log(self, msg: str) -> None:
         line = f"[{time.strftime('%H:%M:%S')}] {msg}"
@@ -787,6 +927,7 @@ class StudioCameraManager:
         with self.lock:
             st = {
                 "connected": self.connected,
+                "camera_session": self.camera_session,
                 "connecting": self.connecting,
                 "auto_connect": self.auto_connect,
                 "device_name": self.device_name,
@@ -1017,6 +1158,7 @@ class StudioCameraManager:
             self.log(f"正在连接 Nikon 相机 (Windows WPD){flt_msg}...")
             cam = Z5iiPtpClient(device_filter=eff_filter or None)
             with self.lock:
+                self.camera_session += 1
                 self.connected = True
                 self.connecting = False
                 self.multi_device_prompt = False
@@ -1072,6 +1214,7 @@ class StudioCameraManager:
                 pass
         with self.frame_cond:
             self.connected = False
+            self._reset_sd_diag(keep_data=True)
             self.connecting = False
             self.lv_active = False
             self.has_frame = False
@@ -1159,6 +1302,9 @@ class StudioCameraManager:
                     else:
                         time.sleep(0.15)
                     continue
+
+                if self._sd_pending is not None:
+                    self._service_sd_diag(cam)
 
                 if not self.lv_active and self.lv_wanted:
                     now = time.monotonic()
@@ -1355,8 +1501,9 @@ class StudioCameraManager:
             self.thread.join(timeout=3.0)
 
 
-def make_handler(mgr: StudioCameraManager, shutdown_cb):
+def make_handler(mgr: StudioCameraManager | None, shutdown_cb):
     token = secrets.token_urlsafe(32)
+    diag = mgr if mgr is not None else StudioCameraManager(demo=True)
     template = HTML_PATH.read_bytes()
     demo_image = (SCRIPTS_DIR / "assets" / "demo_liveview_z5ii.jpg").read_bytes()
     badge_bytes = BADGE_PATH.read_bytes() if BADGE_PATH.exists() else b""
@@ -1394,6 +1541,7 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
             if path in ("/", "/index.html"):
                 demo = mgr is None or "1" in parse_qs(urlsplit(self.path).query).get("demo", [])
                 html_bytes = template.replace(b"__FPW_TOKEN__", b"" if demo else token.encode("ascii"))
+                html_bytes = html_bytes.replace(b"__SD_DEMO_TOKEN__", token.encode("ascii") if mgr is None else b"")
                 self.send_response(200)
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1408,6 +1556,8 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
                 self.send_header("Content-Length", str(len(image_bytes)))
                 self.end_headers()
                 self.wfile.write(image_bytes)
+            elif path == "/api/sd_diag":
+                self._json(diag.get_sd_diag())
             elif mgr is None:
                 self.send_error(403)
             elif path == "/api/state":
@@ -1459,10 +1609,11 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
 
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0]
-            if path not in ("/api/cmd", "/api/window_closed"):
+            sd_request = path in ("/api/sd_diag/poll", "/api/sd_diag/export")
+            if not sd_request and path not in ("/api/cmd", "/api/window_closed"):
                 return self.send_error(404)
             tokens = self.headers.get_all("X-FPW-Token", [])
-            if (mgr is None or not self._local_request() or len(tokens) != 1
+            if ((mgr is None and not sd_request) or not self._local_request() or len(tokens) != 1
                     or not secrets.compare_digest(tokens[0].encode(), token.encode())):
                 return self.send_error(403)
             lengths = self.headers.get_all("Content-Length", [])
@@ -1483,6 +1634,10 @@ def make_handler(mgr: StudioCameraManager, shutdown_cb):
                 return self.send_error(400)
             if not isinstance(req, dict):
                 return self.send_error(400)
+            if path == "/api/sd_diag/poll":
+                return self._json(diag.poll_sd_diag())
+            if path == "/api/sd_diag/export":
+                return self._json(diag.export_sd_diag())
             if path == "/api/window_closed":
                 self._json({"ok": True})
                 threading.Timer(0.25, shutdown_cb).start()

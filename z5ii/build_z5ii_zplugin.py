@@ -761,10 +761,13 @@ def ui_targets(stock):
 
 
 def guard_targets(stock, base, *, ui, model, rank, stage2a, stage2b_top32, stage2b_roi,
-                  stage2c_bh02c, stage2d_bh02d):
+                  stage2c_bh02c, stage2d_bh02d, with_sd_loader_ro=False):
     def check(layer, off, size):
         _guard(base, layer, off, stock[off:off + size])
 
+    if with_sd_loader_ro:
+        _guard_sd_hook(base)
+        _guard_sd_hook(stock)
     if ui:
         for target in ui_targets(stock):
             check(*target)
@@ -797,7 +800,8 @@ def _boot(buf, field):
     return struct.unpack_from("<Q", buf, 0x8000 + field)[0]
 
 
-def find_code_cave(buf, needed_bytes, preferred_va, reserved_spans, ref_hook_vas, *, stock_eg):
+def find_code_cave(buf, needed_bytes, preferred_va, reserved_spans, ref_hook_vas, *, stock_eg,
+                   alignment=RX_TEXT["alignment"]):
     """Only use padding that was empty before stacking and remains empty now."""
     text_off, length, va = (_boot(buf, i) for i in (0x98, 0xA0, 0xA8))
     end = va + length
@@ -812,7 +816,7 @@ def find_code_cave(buf, needed_bytes, preferred_va, reserved_spans, ref_hook_vas
 
     def available(start):
         stop = start + needed_bytes
-        if start % 256 or start < rx_start or stop > end:
+        if start % alignment or start < rx_start or stop > end:
             return False
         if any(start - guard < b and stop + guard > a for a, b in reserved_spans):
             return False
@@ -825,7 +829,7 @@ def find_code_cave(buf, needed_bytes, preferred_va, reserved_spans, ref_hook_vas
 
     if available(preferred_va):
         return preferred_va
-    for start in range(rx_start, end - needed_bytes + 1, RX_TEXT["alignment"]):
+    for start in range(rx_start, end - needed_bytes + 1, alignment):
         if available(start):
             return start
     raise PatchConflictError(f"No RX .text cave for {needed_bytes} B at/near {preferred_va:#x}, try --no-af-hooks")
@@ -1186,6 +1190,102 @@ def apply_stage2d_bh02d(buf, s2a_va=STAGE2A_PATCH2_CAVE_VA, reserve=(), allow_lo
     return _apply_bh(buf, True, s2a_va, reserve, allow_low_bss_page, stock_eg)
 
 
+def _guard_sd_hook(buf):
+    layer = PATCH_MANIFEST["layers"]["sd_loader_ro"]
+    hook = layer["hook"]
+    site = int(hook["va"], 16)
+    original = struct.pack("<I", encode_branch(site, int(hook["original_bl_target"], 16), True))
+    _require(_sha256(original) == hook["pre_sha256"], "SD boot hook contract mismatch")
+    _guard(buf, "sd_loader_ro", site - BASE_VA, original)
+    ptp = layer["ptp_hook"]
+    tail = int(ptp["va"], 16)
+    word = encode_branch(tail, int(ptp["original_b_target"], 16), False)
+    original = struct.pack("<I", word)
+    if (tail != 0x40803F68 or word != 0x17FFFF05 or
+            _sha256(original) != ptp["pre_sha256"]):
+        raise PatchConflictError("SD PTP hook contract mismatch at VA 0x40803f68")
+    _guard(buf, "sd_loader_ro.ptp", tail - BASE_VA, original)
+    return site, tail
+
+
+def apply_sd_loader_ro(buf, reserve, *, stock_eg):
+    if __package__:
+        from .sd_loader import build_sd_loader as sd
+    else:
+        from sd_loader import build_sd_loader as sd
+    site, tail = _guard_sd_hook(buf)
+    _guard_sd_hook(stock_eg)
+    layer = PATCH_MANIFEST["layers"]["sd_loader_ro"]
+    contract = layer["cave"]
+    image = json.loads(sd.IMAGE.read_bytes())
+    _require(image["mode"] == layer["mode"] == "readonly_observer_b3"
+             and image["entry_offset"] == 0 and image["source_sha256"] == sd.sources()
+             and image["build_tag"] == sd.build_tag(image["source_sha256"])
+             and image["flags"] == sd.FLAGS and image["c_flags"] == sd.C_FLAGS and len(image["elf"]) == 2
+             and all(e["relocations"] == e["writable_bytes"] == e["symbols"]["fk_entry"] == 0
+                     and e["vector_saves"] == e["vector_restores"] == 32
+                     for e in image["elf"]), "SD image source or ELF contract mismatch")
+    size = image["image_bytes"]
+    _require(0 < size == contract["size"] <= contract["capacity"] == NOR_UNIT and size % 4 == 0
+             and image["sha256"] == contract["sha256"]
+             and contract["stock_and_parent_zero_guard_each_side"] == RX_TEXT["guard"] == 64
+             and contract["alignment"] == 4096, "Invalid SD image geometry or digest")
+    raw = bytearray(_pack_words(image["words"], size // 4, contract["sha256"]))
+    lookup, row = 0x1600, 0x1640
+    check, execute = contract["check_offset"], contract["exec_offset"]
+    expected = dict(fk_ptp_lookup=lookup, fk_ptp_descriptor=row,
+                    fk_ptp_check=check, fk_ptp_exec=execute)
+    _require(row + 64 <= check < execute < size and not ((check | execute) & 3)
+             and all(elf["symbols"].get(key) == offset
+                     for elf in image["elf"] for key, offset in expected.items())
+             and raw[row:row+64] == struct.pack("<II56x", 0x94F0, 1)
+             and image["build_tag"].encode("ascii") + b"\0" in raw,
+             "Invalid B3 PTP descriptor or callback offsets")
+    preferred = int(contract["preferred_va"], 16)
+    va = find_code_cave(buf, NOR_UNIT, preferred, reserve, [site, tail], stock_eg=stock_eg,
+                        alignment=contract["alignment"])
+    struct.pack_into("<QQ", raw, row + 0x28, va + check, va + execute)
+    hooks = ((site, encode_branch(site, va, True)),
+             (tail, encode_branch(tail, va + lookup, False)))
+    allowed = _write_cave(buf, va, struct.unpack(f"<{size // 4}I", raw))
+    for addr, word in hooks:
+        struct.pack_into("<I", buf, addr - BASE_VA, word)
+        allowed.update(range(addr - BASE_VA, addr - BASE_VA + 4))
+    return dict(mode=layer["mode"], preferred_va=hex(preferred), cave_va=hex(va),
+                cave_bytes=size, sha256=_sha256(raw), template_sha256=image["sha256"],
+                hook_va=hex(site), ptp_hook_va=hex(tail), ptp_descriptor_va=hex(va + row),
+                ptp_check_va=hex(va + check), ptp_exec_va=hex(va + execute),
+                build_tag=image["build_tag"],
+                fixed_bss_bytes=0, writes_754=False, live_camera_golden_verified=False), allowed
+
+
+def _verify_sd_inverse(blob, stock, patched, count):
+    # Derive the Schema 4 inverse from the exact verified v6 spans, including
+    # splits at physical erase units. Nothing from the inverse is published.
+    restored = bytearray(patched)
+    units = set()
+    segments = literals = 0
+    for index in range(count):
+        pos = mksappatch.HEADER.size + index * mksappatch.RECORD.size
+        _, size, start, _, _, _ = mksappatch.RECORD.unpack_from(blob, pos)
+        stop = start + size
+        literals += size
+        while start < stop:
+            unit = start // NOR_UNIT
+            units.add(unit)
+            end = min(stop, (unit + 1) * NOR_UNIT)
+            restored[start:end] = stock[start:end]
+            segments += 1
+            start = end
+    _require(restored == stock, "SD inverse failed to restore stock EG")
+    inverse = literals + 8 * segments
+    def pages(n):
+        return (n + 2047) // 2048 * 2048
+    return dict(schema=4, units=len(units), literals=literals, segments=segments,
+                inverse_bytes=inverse, total_bytes=4096 + 131072 + pages(92 * len(units)) + pages(inverse),
+                revert_sha256=_sha256(restored))
+
+
 def apply_stage2b1_ba2_top32(buf: bytearray) -> dict:
     pristine = _unit_sha256(buf, 500) == STOCK_UNIT_SHA256[500]
     for p0_off, nbytes, pre_sha, new_hex in STAGE2B1_BA2_TOP32_SLICES:
@@ -1303,7 +1403,11 @@ def audit_and_pack(
     }
     icons = {i["filename"]: i["sha256"] for i in audit_meta.get("icons", [])}
     default_icons = icons == DEFAULT_ICON_SHA256
-    checked = (profile is not None and not summary["stacked"] and not summary["skipped_modules"]
+    if "sd_loader_ro" in audit_meta:
+        summary.update(mode=audit_meta["sd_loader_ro"]["mode"], live_camera_golden_verified=False, sd_loader_writes_754=False,
+                       saphist2=_verify_sd_inverse(blob, stock_eg, patched_eg, vs.records))
+    checked = ("sd_loader_ro" not in audit_meta and profile is not None
+               and not summary["stacked"] and not summary["skipped_modules"]
                and (default_icons or profile == "z5ii-model-only"))
     if checked:
         expected_eg, expected_plugin = RELEASE_DIGESTS[profile]
@@ -1316,6 +1420,13 @@ def audit_and_pack(
                    matches_live_verified_golden_plugin=live)
     report_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return summary
+
+
+class EnableOnce(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest):
+            parser.error(f"{option_string} may only be specified once")
+        setattr(namespace, self.dest, True)
 
 
 class StoreOnce(argparse.Action):
@@ -1334,6 +1445,8 @@ def release_stages(profile: str) -> dict[str, bool]:
 
 
 def add_stack_options(parser):
+    parser.add_argument("--with-sd-loader-ro", action=EnableOnce, nargs=0, default=False,
+                        help="Experimental read-only SD observer and B3 PTP diagnostics (offline/QEMU only)")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--stack-zplugin", type=pathlib.Path, action=StoreOnce, help="Replay a stock-based v6 plugin first")
     source.add_argument("--base-eg", type=pathlib.Path, action=StoreOnce, help="Third-party EG (optional two-byte trailer)")
@@ -1345,13 +1458,15 @@ def add_stack_options(parser):
 
 def stack_options(args):
     return {key: getattr(args, key) for key in
-            ("stack_zplugin", "base_eg", "no_ui", "no_ba2", "no_af_hooks", "allow_low_bss_page")}
+            ("stack_zplugin", "base_eg", "no_ui", "no_ba2", "no_af_hooks", "allow_low_bss_page",
+             "with_sd_loader_ro")}
 
 
-def check_options(mode, bh_enabled, *, stack_zplugin, base_eg, no_ui, no_ba2, no_af_hooks, allow_low_bss_page):
+def check_options(mode, bh_enabled, *, stack_zplugin, base_eg, no_ui, no_ba2, no_af_hooks,
+                  allow_low_bss_page, with_sd_loader_ro=False):
     if stack_zplugin is not None and base_eg is not None:
         raise ValueError("--stack-zplugin and --base-eg are mutually exclusive")
-    if mode == "model-only" and (no_ui or no_ba2 or no_af_hooks):
+    if mode == "model-only" and (no_af_hooks or ((no_ui or no_ba2) and not with_sd_loader_ro)):
         raise ValueError("model-only already skips UI, BA2 and AF hooks")
     if mode == "ui" and no_ui:
         raise ValueError("--no-ui conflicts with --mode ui")
@@ -1389,6 +1504,7 @@ def build_zplugin(
     no_ba2: bool = False,
     no_af_hooks: bool = False,
     allow_low_bss_page: bool = False,
+    with_sd_loader_ro: bool = False,
 ) -> dict:
     if (p0_path is None) == (eg_path is None):
         raise ValueError("Provide exactly one of p0_path or eg_path")
@@ -1406,7 +1522,8 @@ def build_zplugin(
         raise ValueError(f"{stage} requires stage2a and stage2b_roi")
     _require(out_path.suffix.lower() == ".zplugin", "Output must be a .zplugin file")
     check_options(mode, stage2c_bh02c or stage2d_bh02d, stack_zplugin=stack_zplugin, base_eg=base_eg,
-                  no_ui=no_ui, no_ba2=no_ba2, no_af_hooks=no_af_hooks, allow_low_bss_page=allow_low_bss_page)
+                  no_ui=no_ui, no_ba2=no_ba2, no_af_hooks=no_af_hooks, allow_low_bss_page=allow_low_bss_page,
+                  with_sd_loader_ro=with_sd_loader_ro)
     if no_af_hooks:
         stage2a = stage2b_roi = stage2c_bh02c = stage2d_bh02d = False
     if no_ba2:
@@ -1425,7 +1542,8 @@ def build_zplugin(
     src_file = stack_zplugin if stack_zplugin is not None else base_eg
     guard_targets(stock_eg, base, ui=ui, model=mode != "ui", rank=rank_table_path is not None or gates is not None,
                   stage2a=stage2a, stage2b_top32=stage2b_top32, stage2b_roi=stage2b_roi,
-                  stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d)
+                  stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d,
+                  with_sd_loader_ro=with_sd_loader_ro)
     buf = bytearray(base)
     skipped = [name for name, skip in (("ui", no_ui), ("ba2", no_ba2), ("af_hooks", no_af_hooks)) if skip]
     meta: dict = {
@@ -1487,6 +1605,10 @@ def build_zplugin(
         meta[layer] = bh_info
         meta["bss_allocation"] = bh_info["bss_allocation"]
         allowed_code.update(bh_offs)
+
+    if with_sd_loader_ro:
+        meta["sd_loader_ro"], sd_offsets = apply_sd_loader_ro(buf, reserve, stock_eg=stock_eg)
+        allowed_code.update(sd_offsets)
 
     for name, layer in PATCH_MANIFEST["layers"].items():
         if name in meta and "cave" in layer:

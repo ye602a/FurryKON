@@ -33,7 +33,8 @@ FORBIDDEN_TEXT_PATS = [
     ("lan_192_168", re.compile(r"\b192\.168\.\d+\.\d+\b")),
     ("nikon_key_marker", re.compile(r"NIKON_FW_KEY|BEGIN PRIVATE KEY", re.I)),
 ]
-TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1", ".bat", ".vbs", ".gitignore", ""}
+TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1", ".bat", ".vbs", ".gitignore", "",
+             ".c", ".h", ".s", ".ld"}
 
 EXPECTED_CLEANROOM_SHA256 = {
     "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",

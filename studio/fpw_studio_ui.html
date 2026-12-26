@@ -461,6 +461,17 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
 .metric-v.warn { color: var(--warning); }
 .metric-v.err { color: var(--error); }
 .metric-v.good { color: var(--good); }
+.sd-pill { font-size: 11px; padding: 3px 8px; border-radius: var(--r-pill); background: var(--well); color: var(--muted); }
+#sd-card .card-meta { overflow-wrap: anywhere; color: var(--muted); }
+#sd-card button:disabled { opacity: .5; cursor: default; }
+#sd-card summary { font-size: 11px; color: var(--muted); cursor: pointer; }
+#sd-card .log-well { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#sd-grid { margin-bottom: 6px; }
+#sd-grid .metric-v { font-size: 11px; overflow-wrap: anywhere; }
+#sd-grid .metric-pill { min-width: 0; }
+#sd-grid .metric-k { color: var(--muted); }
+#sd-note { color: var(--warning); font-size: 11px; overflow-wrap: anywhere; }
+#sd-note:empty, #sd-version:empty { display: none; }
 .tag-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .tag-btn {
   height: 24px; padding: 0 4px; border-radius: var(--r-sm);
@@ -777,6 +788,40 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
             </div>
           </div>
 
+          <section class="card" id="sd-card">
+            <div class="card-hdr">
+              <span class="card-title">Z5II SD 观测器诊断 (B3 只读)</span>
+              <span class="card-meta" id="sd-count"></span>
+            </div>
+            <div class="card-meta" id="sd-version"></div>
+            <div class="grid-3">
+              <button class="kit-btn xs" id="sd-read" onclick="readSdDiag()">读取</button>
+              <button class="kit-btn xs" id="sd-auto" aria-pressed="false" onclick="toggleSdAuto()">自动 2s</button>
+              <button class="kit-btn xs" id="sd-export" onclick="exportSdDiag()" disabled>导出 JSON</button>
+            </div>
+            <div class="card-hdr">
+              <span class="metric-v sd-pill" id="sd-status" role="status">未连接</span>
+              <span class="metric-v" id="sd-payload"></span>
+            </div>
+            <div id="sd-note"></div>
+            <div id="sd-data" hidden>
+              <div class="grid-2" id="sd-grid">
+                <div class="metric-pill"><span class="metric-k">A · 挂载 / FSM</span><span class="metric-v" id="sd-a"></span></div>
+                <div class="metric-pill"><span class="metric-k">B · 挂载 / FSM</span><span class="metric-v" id="sd-b"></span></div>
+                <div class="metric-pill"><span class="metric-k">SAFE.FLAG</span><span class="metric-v" id="sd-safe"></span></div>
+                <div class="metric-pill"><span class="metric-k">打开 / 关闭</span><span class="metric-v" id="sd-handles"></span></div>
+                <div class="metric-pill"><span class="metric-k">CRC32</span><span class="metric-v" id="sd-crc"></span></div>
+                <div class="metric-pill"><span class="metric-k">SHA-256</span><span class="metric-v" id="sd-sha"></span></div>
+                <div class="metric-pill"><span class="metric-k">Pool 0 余 / 低 (MiB)</span><span class="metric-v" id="sd-pool"></span></div>
+                <div class="metric-pill"><span class="metric-k">754 ready / DMA / BootStep</span><span class="metric-v" id="sd-ipu"></span></div>
+              </div>
+              <details>
+                <summary><span>近期事件</span> · poll / state / error / detail</summary>
+                <div class="log-well" id="sd-ring"></div>
+              </details>
+            </div>
+          </section>
+
           <!-- PTP Telemetry Log -->
           <div class="card">
             <div class="card-hdr">
@@ -798,6 +843,7 @@ const fpwToken = "__FPW_TOKEN__";
 const demoMode = !fpwToken || location.protocol === "file:" ||
   new URLSearchParams(location.search).get("demo") === "1";
 const apiHeaders = { "Content-Type": "application/json", "X-FPW-Token": fpwToken };
+const sdToken = location.protocol === "file:" ? "" : (demoMode ? "__SD_DEMO_TOKEN__" : fpwToken);
 const SUBJ_NAMES = {0:"Off", 1:"Auto", 2:"People", 3:"Animal", 4:"Vehicle", 5:"Birds", 6:"Furry"};
 // Firmware-verified Nikon Z5II C 1.20 0xD05D enum table (VA 0x43F89028 / 0x43F89010)
 const AFAREA_NAMES = {
@@ -960,6 +1006,111 @@ async function sendCmd(action, payload) {
 function toggleAutoSample() {
   const next = !(lastState.auto_sample);
   sendCmd("set_auto_sample", { enabled: next });
+}
+
+const sdEl = name => document.getElementById("sd-" + name);
+let sdState = {}, sdTimer = null, sdReading = false, sdGeneration = 0;
+function renderSdDiag() {
+  const en = curLang === "en";
+  const d = sdState, s = d.snapshot;
+  const online = !!sdToken && (demoMode || lastState.connected);
+  const labels = {
+    idle: en ? "Ready to read" : "待读取",
+    disconnected: en ? "Disconnected" : "未连接",
+    unsupported: en ? "Unsupported" : "不支持",
+    denied_by_camera_mode: en ? "Denied in current mode" : "当前模式拒绝",
+    observer_busy: en ? "Observer busy" : "观测器忙",
+    capture_busy: en ? "Paused during capture" : "拍摄或采样中，暂停读取",
+    invalid_param: en ? "Invalid parameter" : "参数无效",
+    no_session: en ? "No session" : "会话未建立",
+    invalid_payload: en ? "Invalid snapshot" : "快照格式错误",
+    transport_error: en ? "Transport error" : "传输错误",
+    ptp_error: en ? "PTP error" : "PTP 错误",
+  };
+  const code = d.resp != null && d.resp !== 0x2001 ? " 0x" + d.resp.toString(16).toUpperCase() : "";
+  const busy = sdReading || d.pending;
+  const status = !online ? "disconnected" : busy ? "reading" : d.status || "idle";
+  const pill = sdEl("status");
+  pill.textContent = status === "reading" ? (en ? "Reading…" : "读取中…") :
+    status === "ok" ? (s.state_name || (en ? "FKSD absent" : "无 FKSD")) : (labels[status] || status) + code;
+  const tone = status === "ok" ? ({VERIFIED_READONLY:"good", SAFE:"warn", REJECTED:"err"}[s.state_name] || "") :
+    (["idle","reading","disconnected"].includes(status) ? "" : "warn");
+  pill.className = "metric-v sd-pill " + tone;
+  pill.title = d.error || "";
+  sdEl("read").disabled = !online || busy;
+  sdEl("auto").disabled = !online;
+  sdEl("export").disabled = !s || busy;
+  sdEl("count").textContent = (demoMode ? "DEMO · " : "") + "#" + (d.sample_count || 0);
+  sdEl("version").textContent = s ? [s.project_version, s.build_tag].filter(Boolean).join(" · ") : "";
+  sdEl("payload").textContent = s?.known_payload === "stock" ? "stock (CRC)" : s?.known_payload || "";
+  sdEl("payload").className = "metric-v" + (status === "ok" && s?.known_payload === "V3.3C" ? " good" : "");
+  sdEl("data").hidden = !s;
+  const notes = [];
+  if (s && status !== "ok") notes.push(en ? "Previous snapshot" : "显示上次快照");
+  if (s?.changed_during_snapshot) notes.push(en ? "Changed during read" : "读取期间数据发生变化");
+  if (s?.last_err) notes.push(s.last_err_name + " · " + s.native_status_hex);
+  sdEl("note").textContent = notes.join(" · ");
+  if (!s) return;
+  const mounts = en ? ["Empty", "Ready", "Error"] : ["未挂载", "就绪", "错误"];
+  for (const slot of ["a", "b"]) {
+    const mount = s["mount_slot_" + slot];
+    sdEl(slot).textContent = (mounts[mount] ?? mount) + " / " + s["slot_fsm_" + slot];
+  }
+  sdEl("safe").textContent = !s.fksd_present ? "—" : s.safe_latched ? (en ? "Latched" : "已锁定") : (en ? "Clear" : "未锁定");
+  sdEl("handles").textContent = s.fksd_present ? s.opened + " / " + s.closed : "—";
+  sdEl("handles").classList.toggle("warn", s.opened !== s.closed);
+  sdEl("crc").textContent = s.verified_crc32_hex || "—";
+  sdEl("sha").textContent = s.verified_sha256 ? s.verified_sha256.slice(0, 12) + "…" : "—";
+  sdEl("sha").title = s.verified_sha256 || "";
+  const mib = v => v == null ? "—" : (v / 1048576).toFixed(2);
+  sdEl("pool").textContent = mib(s.pool_valid ? s.pool0_tail_free_bytes : null) + " / " + mib(d.pool0_min_free_bytes);
+  sdEl("ipu").textContent = [s.ready_754, s.dma_count, s.boot_step].join(" / ");
+  sdEl("ring").textContent = [...s.ring].reverse().map(e =>
+    [e.poll, e.state_name, e.error_name, "0x" + e.detail.toString(16).toUpperCase().padStart(8, "0")].join(" · ")
+  ).join("\n") || "—";
+}
+
+async function sdRequest(action) {
+  const options = action ? {method:"POST", headers:{...apiHeaders, "X-FPW-Token":sdToken}, body:"{}"} : {cache:"no-store"};
+  const r = await fetch("/api/sd_diag" + action, options);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function readSdDiag(probe = true) {
+  if (!sdToken || sdReading || (!demoMode && !lastState.connected)) return;
+  const generation = sdGeneration;
+  sdReading = true;
+  renderSdDiag();
+  try {
+    let next = await sdRequest(probe ? "/poll" : "");
+    while (next.pending && generation === sdGeneration) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      next = await sdRequest("");
+    }
+    if (generation === sdGeneration) sdState = next;
+  } catch (e) {
+    if (generation === sdGeneration) sdState = {...sdState, status:"transport_error", resp:null, error:e.message};
+  } finally {
+    if (generation === sdGeneration) {
+      sdReading = false;
+      renderSdDiag();
+    }
+  }
+}
+function toggleSdAuto() {
+  if (sdTimer) { clearInterval(sdTimer); sdTimer = null; }
+  else { sdTimer = setInterval(readSdDiag, 2000); readSdDiag(); }
+  sdEl("auto").classList.toggle("active", !!sdTimer);
+  sdEl("auto").setAttribute("aria-pressed", String(!!sdTimer));
+}
+async function exportSdDiag() {
+  try {
+    const result = await sdRequest("/export");
+    if (!result.ok) throw new Error(result.error);
+    showToast(result.path);
+  } catch (e) {
+    showToast((curLang === "en" ? "Export failed · " : "导出失败 · ") + e.message);
+  }
 }
 function toggleAfTrace() {
   sendCmd("toggle_af_trace", { tag: traceTag, storage_mode: traceStorageMode });
@@ -1281,7 +1432,25 @@ async function pollState() {
   try {
     const r = await fetch("/api/state", { cache: "no-store" });
     const st = await r.json();
+    const cameraChanged = lastState.connected !== st.connected || lastState.device_id !== st.device_id ||
+      lastState.camera_session !== st.camera_session;
     lastState = st;
+    if (cameraChanged) {
+      if (sdTimer && !st.connected) {
+        // Keep auto-poll paused while offline, without discarding already collected B3 snapshot/metrics
+        toggleSdAuto();
+      }
+      sdGeneration++;
+      if (st.connected && sdState && sdState._deviceId && st.device_id && sdState._deviceId !== st.device_id) {
+        sdState = {};
+      } else if (sdState && sdState.snapshot) {
+        sdState = {...sdState, ok: false, status: st.connected ? "idle" : "disconnected"};
+      }
+      sdReading = false;
+      renderSdDiag();
+      if (st.connected) readSdDiag(false);
+    }
+    if (st.connected && st.device_id && sdState) sdState._deviceId = st.device_id;
 
     // Monotonic epoch-gated MJPEG attach (sequential poll loop prevents out-of-order epoch rollback)
     if (st.connected && st.lv_active && st.has_frame) {
@@ -1446,7 +1615,7 @@ window.addEventListener("keydown", (ev) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (ev.key === "Escape") { closeCamPopover(); return; }
   if (ev.key === "Tab") { ev.preventDefault(); toggleLightbox(); return; }
-  if (tag === "BUTTON" && (ev.code === "Space" || ev.key === "Enter")) return;
+  if ((tag === "BUTTON" || tag === "SUMMARY") && (ev.code === "Space" || ev.key === "Enter")) return;
   if (ev.code === "Space") { ev.preventDefault(); sendCmd("af_drive", {}); }
   else if (ev.key === "Enter") { ev.preventDefault(); sendCmd("capture_card", {}); }
   else if (ev.key === "g" || ev.key === "G") { toggleGrid(); }
@@ -1495,6 +1664,11 @@ const I18N_ZH_TO_EN = [
   ["输出至 studio/captures/（快捷键 S 单帧）", "Saves to studio/captures/ (Key S)"],
   ["💾 单帧采样 (S)", "💾 Single Snap (S)"], ["📂 采样目录", "📂 Captures Dir"],
   ["PTP 指令日志", "PTP Telemetry Log"], ["清空", "Clear"],
+  ["Z5II SD 观测器诊断 (B3 只读)", "Z5II SD Observer Diag (B3 RO)"],
+  ["读取", "Read"], ["自动 2s", "Auto 2s"], ["导出 JSON", "Export JSON"],
+  ["A · 挂载 / FSM", "A · Mount / FSM"], ["B · 挂载 / FSM", "B · Mount / FSM"],
+  ["打开 / 关闭", "Open / Close"], ["Pool 0 余 / 低 (MiB)", "Pool 0 free / min (MiB)"],
+  ["近期事件", "Recent events"],
   ["Nikon USB-C 相机", "Nikon USB-C Cameras"], ["↻ 刷新", "↻ Refresh"],
   ["插线 / 唤醒后自动重连", "Auto-Connect on Plug / Wake"],
   ["单机零点击直连，多机弹出选择", "Zero-click on 1 body; prompts on 2+"],
@@ -1525,6 +1699,7 @@ function applyLang(lang) {
     }
   }
   setAfMoreOpen(afMoreOpen);
+  renderSdDiag();
   if (demoMode && typeof window._renderDemoDynamic === "function") {
     window._renderDemoDynamic();
   }
@@ -1541,6 +1716,8 @@ function toggleLang() { applyLang(curLang === "en" ? "zh" : "en"); }
   const qTab = qs.get("tab");
   if (qTab === "trace" || qTab === "shoot") setSideTab(qTab);
   if (curLang === "en") applyLang("en");
+  renderSdDiag();
+  if (demoMode) readSdDiag(false);
 
   if (demoMode) {
     const badgeImg = document.querySelector(".brand-badge img");

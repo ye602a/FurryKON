@@ -36,6 +36,14 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
 
 Run `python studio\z5ii_fpw_studio.py --demo` for an offline preview without opening a camera session. The local HTTP server binds to a system-assigned loopback port by default.
 
+## Z5II SD Observer Diag (B3 RO) · Z5II SD 观测器诊断（只读）
+
+In **Trace & Debug → Z5II SD Observer Diag**, choose **Read** for one FKB3 v1 snapshot. **Auto 2s** starts off. The camera thread serializes the read (`0x94F0`, parameter `0x464B5344`) with LiveView and skips it during Studio video recording, AF trace recording and continuous sampling. It never changes camera control mode. Use **Read** in `--demo` to preview synthetic V3.3C data. For a standalone check with Studio closed, run `python studio/z5ii_ptp_companion.py sd-diag --json`.
+
+The card shows the project version and observer build, slot mounts, SAFE.FLAG, payload digests, file handles, IPU counters and the lowest valid Pool 0 free space since connection. Expand **Recent events** for the newest entries first. V3.3C requires matching CRC32 and SHA-256. The stock label matches CRC32 only. **Export JSON** saves parsed telemetry and up to 64 events in chronological order to `studio/exports/fkb3_diag_<timestamp>.json` or `$FURRYKON_EXPORT_DIR`. Failed reads retain the previous snapshot with a warning.
+
+在「轨迹与调试」中点「读取」即可查看，默认关闭自动轮询。原厂或未提供 B3 诊断的固件可能返回 `0x2005`，当前模式拒绝读取时显示 `0x200F`，观测器忙时（`0x2019`）等下一轮再读。切换或断开相机会重置本次最低水位。演示数据带有 DEMO 标记。
+
 ## Recording AF Debugging Videos & Telemetry Traces（录制对焦调试视频与遥测轨迹）
 No HDMI capture card or firmware modification is required:
 1. **Start LiveView HUD**: Connect your Nikon camera over USB-C and launch `studio\Launch_FurryKON_Studio.vbs` (or `python studio\z5ii_fpw_studio.py`). The window displays real-time LiveView with overlaid AF boxes, subject/AF status, and RGB/Luma histogram.

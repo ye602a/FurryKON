@@ -172,6 +172,37 @@
     ]
   },
   "layers": {
+    "sd_loader_ro": {
+      "mode": "readonly_observer_b3",
+      "experimental": true,
+      "default": false,
+      "option": "--with-sd-loader-ro",
+      "live_camera_golden_verified": false,
+      "fixed_bss_bytes": 0,
+      "units": [],
+      "opt_in_preferred_units": [29, 128, 214],
+      "ptp_hook": {
+        "va": "0x40803f68",
+        "original_b_target": "0x40803b7c",
+        "pre_sha256": "953318d55a02426070c85e62608cf8542171873607822d89d1f63df326b2c089"
+      },
+      "hook": {
+        "va": "0x40d6de54",
+        "original_bl_target": "0x40185d98",
+        "pre_sha256": "905cdb4e71405b547d8bcf6af8400c757ed7a4d060ffbf93727f41bf8a4ee133"
+      },
+      "cave": {
+        "preferred_va": "0x401d0000",
+        "preferred_end_exclusive": "0x401e0000",
+        "capacity": 65536,
+        "alignment": 4096,
+        "stock_and_parent_zero_guard_each_side": 64,
+        "size": 7460,
+        "sha256": "564bbea76a60a71fc4e67df13b645c208a271b3986c1414c4bddf8b29a1b0ad8",
+        "check_offset": 7088,
+        "exec_offset": 7204
+      }
+    },
     "model_754": {
       "eg_offset": "0x2490000",
       "size": 1540736,

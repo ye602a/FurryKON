@@ -19,6 +19,83 @@ import time
 
 BRIDGE_EXE = pathlib.Path(__file__).resolve().parent / "bridge" / "Z5iiPtpBridge.exe"
 
+FK_PTP_DIAG_OPCODE = 0x94F0
+FK_PTP_DIAG_PARAM1 = 0x464B5344
+FK_KNOWN_PAYLOAD_DIGESTS = {
+    "V3.3C": {"crc32": 0xEEDC884B, "sha256": "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"},
+    "stock": {"crc32": 0xA00B1350, "sha256": None},  # Only the payload CRC is known.
+}
+FK_STATES = ("BASE", "WAIT", "SCAN", "READ", "VERIFIED_READONLY", "SAFE", "REJECTED")
+FK_ERRORS = ("OK", "MOUNT", "FLAG", "IO", "REQUEST", "CONFLICT", "CHANGED", "SIZE",
+             "FORMAT", "HEADER_CRC", "PAYLOAD_CRC", "SHA", "SLEEP", "REGISTER")
+
+
+def classify_fkb3_ptp_response(resp_code: int) -> str:
+    return {
+        0x2001: "ok", 0x2005: "unsupported", 0x200F: "denied_by_camera_mode",
+        0x2019: "observer_busy", 0x201D: "invalid_param", 0x2003: "no_session",
+    }.get(resp_code, "transport_error" if resp_code & 0x80000000 else "ptp_error")
+
+
+def _fk_name(names: tuple[str, ...], value: int) -> str:
+    return names[value] if value < len(names) else f"UNKNOWN({value})"
+
+
+def _fk_ascii(field: bytes) -> str:
+    text, nul, padding = field.partition(b"\0")
+    if not nul or any(padding) or any(c < 32 or c > 126 for c in text):
+        raise ValueError("Invalid FKB3 version or build tag encoding")
+    return text.decode("ascii")
+
+
+def parse_fkb3_diag(raw: bytes) -> dict:
+    """Decode a sanitized FKB3 v1 snapshot. Never forward opaque wire bytes."""
+    if len(raw) != 4096:
+        raise ValueError(f"FKB3 expected 4096 bytes, received {len(raw)}")
+    magic, version, size, flags = struct.unpack_from("<4sIII", raw)
+    if (magic, version, size) != (b"FKB3", 1, 4096):
+        raise ValueError("Invalid FKB3 magic, version or size")
+    if any(raw[0x2A:0x2C]) or any(raw[0x6C:0x80]) or any(raw[0xC8:0xD0]) or any(raw[0x800:]):
+        raise ValueError("FKB3 reserved or sanitized region is nonzero")
+
+    out = dict(magic="FKB3", version=version, size=size, flags=flags,
+               project_version=_fk_ascii(raw[0x34:0x54]), build_tag=_fk_ascii(raw[0x54:0x6C]),
+               fksd_present=bool(flags & 1), changed_during_snapshot=bool(flags & 2),
+               pool_valid=bool(flags & 4), ring=[])
+    fields = ("pool0_tail_free_bytes", "boot_step", "dma_count", "ready_754", "mount_global_ready",
+              "mount_slot_a", "mount_slot_b", "slot_fsm_a", "slot_fsm_b")
+    out.update(zip(fields, struct.unpack_from("<Q4I2B2x2I", raw, 0x10)))
+    if not out["fksd_present"]:
+        return out
+
+    if struct.unpack_from("<4sI", raw, 0x80) != (b"FKSD", 1):
+        raise ValueError("Invalid FKSD magic or version")
+    out.update(fksd_magic="FKSD", fksd_version=1)
+    fields = ("boot_gen", "state", "last_err", "safe_latched", "slot_states",
+              "hook_hit_count", "poll_count", "verified_crc32")
+    out.update(zip(fields, struct.unpack_from("<8I", raw, 0x88)))
+    out["state_name"] = _fk_name(FK_STATES, out["state"])
+    out["last_err_name"] = _fk_name(FK_ERRORS, out["last_err"])
+    out["slot_state_a"] = out["slot_states"] & 0xFF
+    out["slot_state_b"] = (out["slot_states"] >> 8) & 0xFF
+    out["verified_sha256"] = raw[0xA8:0xC8].hex()
+    out["verified_crc32_hex"] = f"0x{out['verified_crc32']:08X}"
+    out["known_payload"] = next((
+        name for name, digest in FK_KNOWN_PAYLOAD_DIGESTS.items()
+        if out["verified_crc32"] == digest["crc32"]
+        and digest["sha256"] in (None, out["verified_sha256"])
+    ), None)
+    fields = ("events", "busy", "activated", "started", "opened", "closed", "bytes_read", "native_status")
+    out.update(zip(fields, struct.unpack_from("<7Ii", raw, 0xD0)))
+    out["native_status_hex"] = f"0x{out['native_status'] & 0xFFFFFFFF:08X}"
+    count = out["events"]
+    for i in range(max(0, count - 64), count):
+        poll, state, error, detail = struct.unpack_from("<4I", raw, 0x400 + (i % 64) * 16)
+        out["ring"].append(dict(poll=poll, state=state, state_name=_fk_name(FK_STATES, state),
+                                error=error, error_name=_fk_name(FK_ERRORS, error), detail=detail))
+    return out
+
+
 SUBJECT_MODES = {
     0: "off",
     1: "auto",
@@ -124,8 +201,27 @@ class Z5iiPtpClient:
             encoded = base64.b64encode(str(out_file.resolve()).encode("utf-8")).decode("ascii")
             extra = f" --out-b64 {encoded}"
         r = self._cmd(f"read 0x{opcode:04X} {pstr}{extra}".strip())
+        if opcode == FK_PTP_DIAG_OPCODE and out_file is None:
+            rc = int(r["resp"], 16)
+            data = base64.b64decode(r["data_b64"], validate=True) if rc == 0x2001 else b""
+            return rc, [int(x, 16) for x in r.get("params", [])], data
         data = b"" if out_file is not None else base64.b64decode(r["data_b64"])
         return int(r["resp"], 16), [int(x, 16) for x in r["params"]], data
+
+    def read_fk_sd_diag(self) -> dict:
+        try:
+            rc, _, raw = self.read(FK_PTP_DIAG_OPCODE, FK_PTP_DIAG_PARAM1)
+        except Exception as exc:
+            # Bridge errors can include the entire reply. Never copy that into reports.
+            return dict(ok=False, status="transport_error", resp=None, error=type(exc).__name__)
+        status = classify_fkb3_ptp_response(rc)
+        if rc != 0x2001:
+            return dict(ok=False, status=status, resp=rc, error=f"{status} (0x{rc:04X})")
+        try:
+            snapshot = parse_fkb3_diag(raw)
+        except ValueError as exc:
+            return dict(ok=False, status="invalid_payload", resp=rc, error=str(exc))
+        return dict(ok=True, status=status, resp=rc, snapshot=snapshot, error=None)
 
     def write(self, opcode: int, payload: bytes, *params: int) -> tuple[int, list[int]]:
         pstr = " ".join(f"0x{p:X}" for p in params)
@@ -273,6 +369,8 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="Read Z5II connection and Subject Detection / Extended AF states")
+    p_diag = sub.add_parser("sd-diag", help="Read one Z5II B3 SD observer snapshot")
+    p_diag.add_argument("--json", action="store_true", help="Print all parsed fields and ring entries")
 
     p_sub = sub.add_parser("subject", help="Get or set Photo/Video subject detection mode")
     p_sub.add_argument("--video", action="store_true")
@@ -291,6 +389,25 @@ def main() -> None:
     p_bench.add_argument("--frames", type=int, default=30)
 
     args = ap.parse_args()
+
+    if args.cmd == "sd-diag":
+        try:
+            with Z5iiPtpClient() as cam:
+                result = cam.read_fk_sd_diag()
+        except (OSError, RuntimeError, ValueError) as exc:
+            result = dict(ok=False, status="transport_error", resp=None, error=type(exc).__name__)
+        if args.json:
+            print(json.dumps(result, indent=2))
+        elif result["ok"]:
+            snap = result["snapshot"]
+            pool = snap["pool0_tail_free_bytes"] if snap["pool_valid"] else "N/A"
+            print(f"FKB3 {snap['project_version']} {snap['build_tag']} | "
+                  f"{snap.get('state_name', 'FKSD absent')} | {snap.get('last_err_name', '-')} | "
+                  f"CRC {snap.get('verified_crc32_hex', '-')} | Pool 0 free: {pool} B | "
+                  f"changed: {snap['changed_during_snapshot']}")
+        else:
+            print(f"FKB3 {result['status']} | {result['error']}")
+        return
 
     with Z5iiPtpClient() as cam:
         if args.cmd == "status":

@@ -1,0 +1,278 @@
+"""Offline FKB3 v1 wire, camera worker, CLI and localhost contracts."""
+import base64
+from contextlib import redirect_stdout
+import http.client
+import io
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+from studio import z5ii_ptp_companion as ptp
+
+# The diagnostic path doesn't require the optional AF image renderer.
+with patch.dict(sys.modules, {"PIL": Mock()}), patch.object(sys, "path", sys.path.copy()):
+    from studio import z5ii_fpw_studio as app
+
+
+SHA = "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"
+VERSION = "FurryKON v1.3.0-b3-ro"
+TAG = "b3-abcdef12"
+
+
+def vector(flags=5, events=5, free=0x123456789):
+    raw = bytearray(4096)
+    struct.pack_into("<4I", raw, 0, 0x33424B46, 1, 0x1000, flags)
+    struct.pack_into("<Q", raw, 0x10, free)
+    struct.pack_into("<4I", raw, 0x18, 11, 23, 1, 1)
+    raw[0x28:0x2A] = bytes([1, 2])
+    struct.pack_into("<II", raw, 0x2C, 42, 43)
+    raw[0x34:0x34 + len(VERSION)] = VERSION.encode()
+    raw[0x54:0x54 + len(TAG)] = TAG.encode()
+    if flags & 1:
+        struct.pack_into("<4I", raw, 0x80, 0x44534B46, 1, 7, 4)
+        struct.pack_into("<4I", raw, 0x90, 0, 0, 0x0201, 12)
+        struct.pack_into("<2I", raw, 0xA0, 101, 0xEEDC884B)
+        raw[0xA8:0xC8] = bytes.fromhex(SHA)
+        struct.pack_into("<4I", raw, 0xD0, events, 0, 0, 1)
+        struct.pack_into("<4I", raw, 0xE0, 3, 3, 1540560, 0x80001003)
+        for i in range(events):
+            struct.pack_into("<4I", raw, 0x400 + (i % 64) * 16, i, i % 7, i % 14, 1000 + i)
+    return bytes(raw)
+
+
+class WireTests(unittest.TestCase):
+    def test_verified_snapshot(self):
+        snap = ptp.parse_fkb3_diag(vector())
+        expected = dict(
+            magic="FKB3", version=1, size=4096, flags=5, fksd_present=True, pool_valid=True,
+            changed_during_snapshot=False, project_version=VERSION, build_tag=TAG,
+            pool0_tail_free_bytes=0x123456789, boot_step=11, dma_count=23, ready_754=1,
+            mount_global_ready=1, mount_slot_a=1, mount_slot_b=2, slot_fsm_a=42, slot_fsm_b=43,
+            fksd_magic="FKSD", fksd_version=1, boot_gen=7, state=4, state_name="VERIFIED_READONLY",
+            last_err=0, last_err_name="OK", safe_latched=0, slot_states=0x0201,
+            slot_state_a=1, slot_state_b=2, hook_hit_count=12, poll_count=101,
+            verified_crc32=0xEEDC884B, verified_crc32_hex="0xEEDC884B", verified_sha256=SHA,
+            known_payload="V3.3C", events=5, busy=0, activated=0, started=1, opened=3,
+            closed=3, bytes_read=1540560, native_status=-2147479549, native_status_hex="0x80001003",
+        )
+        self.assertEqual({k: snap[k] for k in expected}, expected)
+        self.assertEqual(snap["ring"][-1], dict(poll=4, state=4, state_name="VERIFIED_READONLY",
+                                                error=4, error_name="REQUEST", detail=1004))
+        bad_digest = bytearray(vector())
+        bad_digest[0xC7] ^= 1
+        self.assertIsNone(ptp.parse_fkb3_diag(bad_digest)["known_payload"])
+        struct.pack_into("<I", bad_digest, 0xA4, 0xA00B1350)
+        self.assertEqual(ptp.parse_fkb3_diag(bad_digest)["known_payload"], "stock")
+
+    def test_flags_and_missing_observer(self):
+        snap = ptp.parse_fkb3_diag(vector(flags=4))
+        self.assertFalse(snap["fksd_present"])
+        self.assertNotIn("state", snap)
+        self.assertEqual(snap["ring"], [])
+        self.assertEqual((snap["project_version"], snap["build_tag"]), (VERSION, TAG))
+        snap = ptp.parse_fkb3_diag(vector(flags=3))
+        self.assertTrue(snap["changed_during_snapshot"])
+        self.assertFalse(snap["pool_valid"])
+
+    def test_ring_chronology(self):
+        for events in (0, 1, 63, 64, 70, 128):
+            with self.subTest(events=events):
+                snap = ptp.parse_fkb3_diag(vector(events=events))
+                self.assertEqual([e["poll"] for e in snap["ring"]], list(range(events))[-64:])
+
+    def test_malformed_and_unsanitized(self):
+        for raw in (vector()[:-1], vector() + b"\0"):
+            with self.assertRaises(ValueError):
+                ptp.parse_fkb3_diag(raw)
+        for offset in (0, 4, 8, 0x2A, 0x2B, 0x6C, 0x7F, 0x80, 0x84, 0xC8, 0xCF, 0x800, 0xFFF):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                raw = bytearray(vector())
+                raw[offset] ^= 1
+                ptp.parse_fkb3_diag(raw)
+        for offset, length in ((0x34, 32), (0x54, 24)):
+            for field in (b"\x7f", b"\xff", b"\n", b"x\0y", b"a" * length):
+                with self.subTest(offset=offset, field=field), self.assertRaises(ValueError):
+                    raw = bytearray(vector(flags=0))
+                    raw[offset:offset + length] = field.ljust(length, b"\0")
+                    ptp.parse_fkb3_diag(raw)
+        with self.assertRaises(ValueError):
+            ptp.parse_fkb3_diag(vector(flags=0)[:-1] + b"x")
+
+
+class ClientTests(unittest.TestCase):
+    def test_response_and_transport(self):
+        client = object.__new__(ptp.Z5iiPtpClient)
+        client._cmd = Mock()
+        for rc, status in ((0x2001, "ok"), (0x2005, "unsupported"), (0x200F, "denied_by_camera_mode"),
+                           (0x2019, "observer_busy"), (0x201D, "invalid_param"), (0x2003, "no_session"),
+                           (0x80004005, "transport_error")):
+            with self.subTest(rc=rc):
+                client._cmd.return_value = dict(ok=True, resp=hex(rc), params=[], total=4096,
+                                                data_b64=base64.b64encode(vector()) if rc == 0x2001 else "!")
+                result = client.read_fk_sd_diag()
+                client._cmd.assert_called_with("read 0x94F0 0x464B5344")
+                self.assertEqual(ptp.classify_fkb3_ptp_response(rc), status)
+                self.assertEqual((result["ok"], result["status"], result["resp"]), (rc == 0x2001, status, rc))
+                self.assertEqual("snapshot" in result, rc == 0x2001)
+        for data in (vector()[:-1], vector() + b"x", bytes(4096), vector()[:-1] + b"x"):
+            client._cmd.return_value = dict(ok=True, resp="0x2001", total=4096, data_b64=base64.b64encode(data))
+            self.assertEqual(client.read_fk_sd_diag()["status"], "invalid_payload")
+        client._cmd.side_effect = RuntimeError("COM HRESULT with private bridge reply")
+        result = client.read_fk_sd_diag()
+        self.assertEqual(result["status"], "transport_error")
+        self.assertNotIn("private", json.dumps(result))
+
+    def test_cli_json(self):
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["companion", "sd-diag", "--json"]), redirect_stdout(output), \
+                patch.object(ptp.Z5iiPtpClient, "__init__", return_value=None), \
+                patch.object(ptp.Z5iiPtpClient, "close"), \
+                patch.object(ptp.Z5iiPtpClient, "read", return_value=(0x2001, [], vector())) as read:
+            ptp.main()
+        read.assert_called_once_with(0x94F0, 0x464B5344)
+        self.assertEqual(json.loads(output.getvalue())["snapshot"]["build_tag"], TAG)
+
+
+class StudioTests(unittest.TestCase):
+    def test_watermark_busy_transport_and_disconnect(self):
+        with tempfile.TemporaryDirectory() as rec_tmp, patch.object(app, "REC_DIR", Path(rec_tmp)):
+            mgr = app.StudioCameraManager(start_thread=False)
+            self.assertEqual(mgr.poll_sd_diag()["status"], "disconnected")
+            mgr.connected = mgr.lv_active = True
+            mgr.device_id = "cam-A"
+            cam = Mock()
+            for obj, attr in ((mgr, "recording"), (mgr, "auto_sample"), (mgr.trace_rec, "active")):
+                with patch.object(obj, attr, True):
+                    self.assertEqual(mgr.poll_sd_diag()["status"], "capture_busy")
+                    self.assertIsNone(mgr._sd_pending)
+            self.assertTrue(mgr.poll_sd_diag()["pending"])
+            self.assertTrue(mgr.poll_sd_diag()["pending"])
+            with patch.object(mgr, "recording", True):
+                mgr._service_sd_diag(cam)
+            cam.read_fk_sd_diag.assert_not_called()
+            for free, flags in ((300, 5), (100, 5), (0, 1), (200, 4)):
+                mgr._sd_pending = threading.Event()
+                cam.read_fk_sd_diag.return_value = dict(ok=True, status="ok", error=None, resp=0x2001,
+                                                       snapshot=ptp.parse_fkb3_diag(vector(flags=flags, free=free)))
+                mgr._service_sd_diag(cam)
+            for error in (dict(ok=False, status="denied_by_camera_mode", resp=0x200F, error="0x200F"),
+                          OSError("HRESULT")):
+                mgr._sd_pending = threading.Event()
+                cam.read_fk_sd_diag.side_effect = [error]
+                mgr._service_sd_diag(cam)
+            state = mgr.get_sd_diag()
+            self.assertEqual(state["pool0_min_free_bytes"], 100)
+            self.assertEqual(state["sample_count"], 4)
+            self.assertEqual(state["snapshot"]["pool0_tail_free_bytes"], 200)
+            self.assertEqual(state["status"], "transport_error")
+            self.assertTrue(mgr.connected and mgr.lv_active)
+            self.assertTrue(any("0x200F" in line for line in mgr.logs))
+            self.assertTrue(any(TAG in line for line in mgr.logs))
+            cam.close.assert_not_called()
+            # Same-camera disconnect preserves collected B3 snapshot, watermark, and JSONL history
+            mgr._close_cam(None)
+            after_dc = mgr.get_sd_diag()
+            self.assertEqual(after_dc["status"], "disconnected")
+            self.assertEqual(after_dc["pool0_min_free_bytes"], 100)
+            self.assertEqual(after_dc["sample_count"], 4)
+            self.assertIsNotNone(after_dc["snapshot"])
+            hist_lines = (Path(rec_tmp) / "fkb3_diag_history.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(hist_lines), 4)
+            # Switching to a different camera device_id resets watermark and sample_count cleanly
+            mgr.connected = True
+            mgr.device_id = "cam-B"
+            mgr._sd_pending = threading.Event()
+            cam.read_fk_sd_diag.side_effect = None
+            cam.read_fk_sd_diag.return_value = dict(ok=True, status="ok", error=None, resp=0x2001,
+                                                   snapshot=ptp.parse_fkb3_diag(vector(flags=5, free=500)))
+            mgr._service_sd_diag(cam)
+            switched = mgr.get_sd_diag()
+            self.assertEqual(switched["pool0_min_free_bytes"], 500)
+            self.assertEqual(switched["sample_count"], 1)
+
+    def test_camera_thread_serialization(self):
+        with tempfile.TemporaryDirectory() as rec_tmp, patch.object(app, "REC_DIR", Path(rec_tmp)):
+            mgr = app.StudioCameraManager(start_thread=False)
+            cam = Mock()
+            mgr.connected = mgr.lv_active = True
+            mgr._attempt_auto_connect = Mock(return_value=cam)
+            frames = threading.Event()
+            owners = set()
+
+            def frame(**kwargs):
+                owners.add(threading.get_ident())
+                frames.set()
+                return 0x2001, bytes(1024), b"jpeg"
+
+            def read():
+                owners.add(threading.get_ident())
+                return dict(ok=True, status="ok", error=None, resp=0x2001, snapshot=ptp.parse_fkb3_diag(vector()))
+
+            cam.get_liveview_frame.side_effect = frame
+            cam.read_fk_sd_diag.side_effect = read
+            mgr.thread = threading.Thread(target=mgr._run, daemon=True)
+            mgr.thread.start()
+            try:
+                self.assertTrue(frames.wait(2))
+                cam.read_fk_sd_diag.assert_not_called()
+                self.assertTrue(mgr.poll_sd_diag()["ok"])
+                cam.read_fk_sd_diag.assert_called_once_with()
+                self.assertEqual(owners, {mgr.thread.ident})
+                cam.nodata.assert_not_called()
+                cam.stop_liveview.assert_not_called()
+            finally:
+                mgr.shutdown()
+
+    def test_http_demo_and_json_export(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "EXPORT_TRACE_DIR", Path(tmp)), \
+                patch.object(app.secrets, "token_urlsafe", return_value="fixture"), \
+                patch.object(app, "Z5iiPtpClient") as camera, \
+                app.ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(None, Mock())) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+
+            def request(path, method="GET", token="fixture", expected=200):
+                conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request(method, path, "{}" if method == "POST" else None,
+                                 {"Content-Type": "application/json", "X-FPW-Token": token})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, expected)
+                    if expected == 200:
+                        return json.loads(response.read())
+                finally:
+                    conn.close()
+
+            try:
+                base = "/api/sd_diag"
+                self.assertEqual(request(base)["sample_count"], 0)
+                request(base + "/poll", "POST", "wrong", 403)
+                request("/api/cmd", "POST", expected=403)
+                self.assertFalse(request(base + "/export", "POST")["ok"])
+                for count in range(1, 6):
+                    result = request(base + "/poll", "POST")
+                    self.assertEqual(result["sample_count"], count)
+                self.assertEqual(result, request(base))
+                self.assertTrue(result["demo"])
+                self.assertEqual(result["pool0_min_free_bytes"], 45 * 1024**2)
+                self.assertEqual(result["snapshot"]["state_name"], "VERIFIED_READONLY")
+                self.assertEqual(result["snapshot"]["known_payload"], "V3.3C")
+                self.assertEqual(result["snapshot"]["project_version"], VERSION)
+                self.assertEqual(result["snapshot"]["build_tag"], "b3-ro-demo")
+                self.assertTrue(result["snapshot"]["ring"])
+                path = Path(request(base + "/export", "POST")["path"])
+                self.assertEqual(path.parent, Path(tmp).resolve())
+                self.assertTrue(path.match("fkb3_diag_*.json"))
+                report = path.read_text(encoding="utf-8")
+                self.assertEqual(json.loads(report), result)
+                self.assertNotIn("data_b64", report)
+                self.assertNotIn('"raw"', report)
+                camera.assert_not_called()
+            finally:
+                server.shutdown()
+                worker.join(2)

@@ -332,6 +332,8 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     rank_bin = assembled_dir / z5ii_builder.rank_filename(profile, args.no_ba2)
     if args.stack_zplugin or args.base_eg or args.no_ui or args.no_ba2 or args.no_af_hooks:
         default_name = f"{profile}-custom-c120.zplugin"
+    if args.with_sd_loader_ro:
+        default_name = default_name.replace(".zplugin", "-sd-ro-b2.zplugin")
     out_plugin = args.out.absolute() if args.out else (out_dir / default_name)
     model_args = _model_args(assembled_dir, p0=p0_path, eg=eg_path)
     inputs = assembly_inputs(model_args) + [args.stack_zplugin, args.base_eg]
@@ -359,6 +361,7 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
             stage2b_roi=stages["stage2b_roi"] and not args.no_af_hooks,
             stage2c_bh02c=stages["stage2c_bh02c"] and not args.no_af_hooks,
             stage2d_bh02d=stages["stage2d_bh02d"] and not args.no_af_hooks,
+            with_sd_loader_ro=args.with_sd_loader_ro,
         )
     with OutputBatch(inputs) as batch:
         print("[1/2] Staging model and rank tables...")
@@ -396,7 +399,10 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
             )
         if "ui" in (summary.get("skipped_modules") or []) or profile == "z5ii-model-only":
             print("       UI Note: UI edits skipped; slot 754 keeps stock Airplane (or third-party) menu label & icon (no Furry/wolf icon).")
-    print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
+        if args.with_sd_loader_ro:
+            print("       Experimental B2 observer for offline/QEMU use only. Do not flash.")
+        else:
+            print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
 
 
 def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
