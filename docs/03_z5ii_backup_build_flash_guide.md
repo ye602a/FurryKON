@@ -1,6 +1,6 @@
 # Nikon Z5II (C 1.20) 零密钥备份、洁净组装、事务刷写与一键回滚安全手册
 
-> **v1.2.1 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
+> **v1.4.0 适用范围** 仅支持 Z5II C 1.20（`Ver.01.20.i0`）且完整原厂 EG SHA-256 匹配的机身。地区名称不能保证兼容。引导区和尾部校准区不参与补丁。
 > 在继续前请务必确认：
 > 1. **固件版本**：进入相机「设定菜单 → 固件版本」，确认严格为 **`C 1.20`**。若低于 `1.20`（如 `1.00 / 1.10`），请先去尼康官网下载**精确为 `C 1.20`** 的官方固件按标准流程升级（注意：若未来官网已推出 `C 1.30+`，切勿误升超过 `1.20`）；若机身已高于 `1.20`，**请立即停止，切勿强刷或强行降级**。
 > 2. **供电与存储卡** 使用充满电的电池或稳定的受控供电。备份存储卡并确认 MBR Entry 0 与 FAT32。刷写有导致设备无法启动的风险。
@@ -108,7 +108,7 @@ python furrykon_cli.py verify-dump --eg backups/stock_eg_c120.bin
 
 ## 四、本地洁净组装与全量离线完整性校验（Tier 1）
 
-v1.2.1 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.4.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 
 在电脑本地一行命令完成「FP16 权重注入 → Design B 低 Gate 曲线 → Stage 2A/2B/2D `BH-02d` 双眼防跳补丁 → 狼头图标与菜单 → SAPLUGIN v6 全量离线回放完整性校验」（全程不接触相机）：
 
@@ -134,6 +134,26 @@ python furrykon_cli.py build-z5ii \
 - 仅默认 `z5ii-full` 搭配原版四枚图标要求命中实机双黄金摘要。另外三套标准配置只核验各自的离线基线。自定义图标不应用标准摘要，报告中 `offline_regression_verified=false`。
   - `"eg_result_sha256": "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg: true`）
   - `"plugin_sha256": "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin: true`）
+
+### v1.4.0 可选：开启一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload`）
+
+若希望之后更换同骨架自训模型（如未来 V4 / Kiger）或临时切回原厂飞机时无需再次进 SAPP 刷机，在 `build-z5ii` 命令追加 `--with-sd-hotload`（别名 `--with-sd-loader-b41`）：
+
+```bash
+# 1. 构建带 Stage B4-2 热切引擎的插件（修改 49 个单元，默认输出 z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin）
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --with-sd-hotload --out-dir ../z5ii-build
+
+# 2. 离线校验 5,658 段骨架与 714,372 个 FP16 权重，并写入 exFAT 存储卡
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir <SD_ROOT>
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights <custom.npz> --out-dir <SD_ROOT>
+python furrykon_cli.py prepare-z5ii-sd --safe-flag --out-dir <SD_ROOT>
+```
+
+- **构建核验与刷写回滚**：刷入 `z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin`（49 单元；默认图标下目标 EG `b422fb39...8e95`、`.zplugin` `87e974c9...fca7`、`build_tag=b41-04593ae2`；仅支持纯原厂飞机或 V3.3C 作为 ROM 底包）即可一次部署到位；其 `matches_live_verified_golden_*` 保持 `false`（仅用于 45 单元纯 `v1.1.0` 基线），请核对 `offline_replay_verified: true` 及 `sd_loader_b41` 字段。
+- **使用热切卡注意事项**：
+  1. 机身内**所有已插入的 SD 卡均须为 exFAT 格式**（或另一槽留空，避免 FAT32 对 `SAFE.FLAG` 返回 `0x80001001` 锁入 `SAFE`）。
+  2. `prepare-z5ii-sd` 默认 `--req auto`（原厂飞机/V3.3C 写 `'1'`，自定义同骨架模型写 `'3'`；强制同模写入用 `--req 2`）；若目标目录已有 `SAFE.FLAG`，工具仅告警而绝不自动删除，需手动移除后才会生效。
+  3. LiveView 状态下直接插卡约 `~142–169 ms` 自动热切，拔卡或插入含 `SAFE.FLAG` 的卡约 `~156–169 ms` 自动回滚回机内 ROM 模型。**一旦锁入 `SAFE`（含拔卡回滚后）或 `REJECTED`，热切后台任务会在本次开机内安全退出；需先开关机重启相机一次，才能再热切下一张模型卡。**
 
 ### v1.2 · 叠加第三方修改（仅离线）
 
@@ -235,3 +255,4 @@ ZFlashCli --tty <PORT> history   # 确认回到 state=empty
    - **单兽头 / 移动跟拍**：使用 **自动区域 AF** 或 **宽区域 AF（S/L/C1/C2）**，默认 `BH-02d` 可稳锁兽眼、避免单眼闪烁引发的高频左右跳眼。
    - **多兽头同框合照（3 人及以上）**：强烈推荐切换至原厂 **「3D 跟踪 + `Furry`」**（将起始点对准目标兽头半按/AF-ON 咬住，即可稳定跟随该个体、不被旁边等大兽头抢主），或使用 **宽区域 AF（S/C1）** / 在自动区域下拨动方向键手动锁定主角。
 3. **兽眼对焦与 `< >` 切眼验收**：对准正脸双眼可见的兽装，确认绿色眼部对焦框旁出现 `< >` 切眼箭头，拨动多重选择器左右键（或摇杆 / 宽区域 `Fn` 切眼）丝滑切换左右眼，按 `OK` 取消手动眼锁定。
+4. **（可选）SD 卡热切只读核验（Windows WPD）**：若刷入了 `--with-sd-hotload` 版本，首次在 Windows 上请先编译一次桥接（`pwsh -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1`，或直接运行一次 `studio\Launch_FurryKON_Studio.vbs`），正常开机连上 USB-C 后运行 `python studio/z5ii_ptp_companion.py sd-diag`（加 `--json` 查看完整事件环）或打开 `FurryKON × FPW Studio` 核对版本号（`FurryKON v1.4.0-sd-rw` / `b41-04593ae2`）、生效模型 CRC32、闭门耗时与内存水位（状态排错见 [studio/README.md](../studio/README.md)）；确认所有已插卡均为 exFAT 后即可插入 `prepare-z5ii-sd` 制好的热切卡体验实时无感切换。

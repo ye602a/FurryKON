@@ -263,9 +263,29 @@ class ClientTests(unittest.TestCase):
     def test_cli_summary(self):
         self.assertIn("FKB3 v1 " + VERSION, self.run_cli(vector()))
         summary = self.run_cli(vector_v2())
-        for label in ("FKB3 v2", "B4-0 CONSISTENT", "FAULT_ISOLATED", "VERIFY_FAIL", "observer_gap"):
+        for label in ("FKB3 v2", "B4-0 CONSISTENT", "FAULT_ISOLATED", "VERIFY_FAIL",
+                      "observer_gap", "native 0x80001003", "Gate last/max: 116/117 us",
+                      "commits/rollbacks/pending: 105/106/1", "Last event:"):
             self.assertIn(label, summary)
         self.assertIn("INCONSISTENT (exclude from verdict)", self.run_cli(vector_v2(end=44)))
+
+        raw_b42 = vector_v2()
+        struct.pack_into("<32s24s", raw_b42, 0x34, b"FurryKON v1.4.0-sd-rw", b"b41-04593ae2")
+        struct.pack_into("<II", raw_b42, 0x400 + 4 * 16 + 8, 17, (1 << 4) | (1 << 31))
+        summary_b42 = self.run_cli(raw_b42)
+        self.assertIn("B4-2 CONSISTENT", summary_b42)
+        self.assertIn("quiet_diag=[q_efc0, unhealthy]", summary_b42)
+
+    def test_cli_missing_bridge_exits_nonzero(self):
+        output = io.StringIO()
+        missing = Path("__definitely_missing_Z5iiPtpBridge__.exe")
+        with patch.object(sys, "argv", ["companion", "sd-diag"]), redirect_stdout(output), \
+                patch.object(ptp, "BRIDGE_EXE", missing), \
+                patch.object(ptp.Z5iiPtpClient, "__init__", side_effect=FileNotFoundError("missing")):
+            with self.assertRaises(SystemExit) as cm:
+                ptp.main()
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("build_bridge.ps1", output.getvalue())
 
 
 class StudioTests(unittest.TestCase):
@@ -421,7 +441,7 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(result["snapshot"]["state_name"], "VERIFIED_READONLY")
                 self.assertEqual(result["snapshot"]["known_payload"], "V3.3C")
                 self.assertEqual(result["snapshot"]["version"], 2)
-                self.assertEqual(result["snapshot"]["project_version"], "FurryKON v1.3.0-b4.0-ro")
+                self.assertEqual(result["snapshot"]["project_version"], "FurryKON v1.4.0-sd-ro")
                 self.assertEqual(result["snapshot"]["build_tag"], "b40-demo")
                 b4 = result["snapshot"]["b4"]
                 self.assertTrue(b4["snapshot_consistent"])

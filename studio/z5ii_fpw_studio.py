@@ -643,7 +643,7 @@ def demo_sd_diag(sample: int) -> dict:
     digest = FK_KNOWN_PAYLOAD_DIGESTS["V3.3C"]
     free = (48 - sample % 4) * 1024**2
     struct.pack_into("<4sIIIQ4I2B2x2I", raw, 0, b"FKB3", 2, 4096, 0x0D, free, 8, 32, 1, 1, 1, 0, 4, 0)
-    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b4.0-ro", b"b40-demo")
+    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.4.0-sd-ro", b"b40-demo")
     struct.pack_into("<4s9I32s", raw, 0x80, b"FKSD", 1, 3, 4, 0, 0, 1, 1, 84 + sample,
                      digest["crc32"], bytes.fromhex(digest["sha256"]))
     struct.pack_into("<7Ii", raw, 0xD0, 5, 0, 0, 1, 2, 2, 1540560, 0)

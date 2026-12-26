@@ -15,6 +15,7 @@ import json
 import pathlib
 import struct
 import subprocess
+import sys
 import time
 
 BRIDGE_EXE = pathlib.Path(__file__).resolve().parent / "bridge" / "Z5iiPtpBridge.exe"
@@ -198,16 +199,23 @@ class Z5iiPtpClient:
             enc = base64.b64encode(device_filter.encode("utf-8")).decode("ascii")
             argv.extend(["--device-b64", enc])
         argv.append("serve")
-        self.proc = subprocess.Popen(
-            argv,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            bufsize=1,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
+        try:
+            self.proc = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                bufsize=1,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except FileNotFoundError:
+            raise FileNotFoundError(
+                "Z5iiPtpBridge.exe is not built yet. On Windows, run: "
+                "pwsh -NoProfile -ExecutionPolicy Bypass -File studio/bridge/build_bridge.ps1 "
+                "(or launch studio/Launch_FurryKON_Studio.vbs once)."
+            ) from None
         hello_line = self.proc.stdout.readline()  # type: ignore[union-attr]
         if not hello_line:
             err = self.proc.stderr.read() if self.proc.stderr else ""
@@ -432,6 +440,7 @@ def draw_af_overlay(jpg_bytes: bytes, meta: dict, out_path: pathlib.Path) -> Non
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--device", type=str, default=None, help="Optional Nikon model or USB PID filter when multiple cameras are connected")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="Read Z5II connection and Subject Detection / Extended AF states")
@@ -458,8 +467,16 @@ def main() -> None:
 
     if args.cmd == "sd-diag":
         try:
-            with Z5iiPtpClient() as cam:
+            client = Z5iiPtpClient(device_filter=args.device) if args.device else Z5iiPtpClient()
+            with client as cam:
                 result = cam.read_fk_sd_diag()
+        except FileNotFoundError:
+            hint = (
+                "Z5iiPtpBridge.exe not built (Windows: run studio/bridge/build_bridge.ps1)"
+                if not BRIDGE_EXE.exists()
+                else "FileNotFoundError"
+            )
+            result = dict(ok=False, status="transport_error", resp=None, error=hint)
         except (OSError, RuntimeError, ValueError) as exc:
             result = dict(ok=False, status="transport_error", resp=None, error=type(exc).__name__)
         if args.json:
@@ -469,25 +486,37 @@ def main() -> None:
             pool = snap["pool0_tail_free_bytes"] if snap["pool_valid"] else "N/A"
             print(f"FKB3 v{snap['version']} {snap['project_version']} {snap['build_tag']} | "
                   f"{snap.get('state_name', 'FKSD absent')} | {snap.get('last_err_name', '-')} | "
-                  f"CRC {snap.get('verified_crc32_hex', '-')} | Pool 0 free: {pool} B | "
-                  f"changed: {snap['changed_during_snapshot']}")
+                  f"native {snap.get('native_status_hex', '-')} | CRC {snap.get('verified_crc32_hex', '-')} | "
+                  f"Pool 0 free: {pool} B | changed: {snap['changed_during_snapshot']}")
             b4 = snap["b4"]
             if b4:
                 lock = "CONSISTENT" if b4["snapshot_consistent"] else "INCONSISTENT (exclude from verdict)"
-                stage = "B4-1" if snap["build_tag"].startswith("b41-") else "B4-0"
+                stage = "B4-2" if snap["build_tag"].startswith("b41-") else "B4-0"
                 print(f"{stage} {lock} | {b4['gate_state_name']} / {b4['transition_reason_name']} | "
                       f"754 submit/complete/peak: {b4['submit_754']}/{b4['complete_754']}/{b4['inflight_peak']} | "
                       f"waits/blocked: {b4['quiesce_waits']}/{b4['blocked_submits']}")
+                print(f"Gate last/max: {b4['last_gate_us']}/{b4['max_gate_us']} us | copy: {b4['last_copy_us']} us | "
+                      f"commits/rollbacks/pending: {b4['commit_count']}/{b4['rollback_count']}/{b4['rollback_pending']}")
                 print(f"CRC ROM/candidate/live: {b4['rom_crc32_hex']}/{b4['candidate_crc32_hex']}/"
                       f"{b4['live_754_crc32_hex']} | failure offset: {b4['last_failure_offset_hex']} | "
                       f"proof: {', '.join(b4['proof_flags_decoded']) or '-'}")
             elif snap["version"] == 2:
                 print("B4-0 telemetry absent")
+            ring = snap.get("ring") or []
+            if ring:
+                last = ring[-1]
+                qd = last.get("quiet_diag_decoded")
+                qd_str = f" quiet_diag=[{', '.join(qd)}]" if qd else ""
+                print(f"Last event: poll={last['poll']} {last['state_name']} err={last['error_name']} "
+                      f"detail=0x{last['detail']:08X}{qd_str}")
         else:
             print(f"FKB3 {result['status']} | {result['error']}")
+        if not result["ok"]:
+            sys.exit(1)
         return
 
-    with Z5iiPtpClient() as cam:
+    client = Z5iiPtpClient(device_filter=args.device) if args.device else Z5iiPtpClient()
+    with client as cam:
         if args.cmd == "status":
             p_sub_val = cam.get_prop_ex_u8(0x0001D005)
             v_sub_val = cam.get_prop_ex_u8(0x0001D006)

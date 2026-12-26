@@ -18,7 +18,7 @@ Subcommands:
                (alias: build-z8; zero ROM writes).
   build-z5ii   Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin build (stock or
                stackable/relocatable with --stack-zplugin / --base-eg, plus
-               live-verified Stage B4-2 SD hot-load via --with-sd-loader-b41) &
+               live-verified Stage B4-2 SD hot-load via --with-sd-hotload) &
                full SAPLUGIN v6 offline replay verification from --p0 or --eg.
   prepare-z5ii-sd  Validate a Z8M1 model (or assemble from --p0/--eg + optional
                --weights) against the exact 5,658-span skeleton & 714,372 FP16
@@ -388,7 +388,14 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     print("\n[DONE] Offline SAPLUGIN v6 replay PASSED. No camera NOR was modified.")
     if summary.get("plugin_sha256"):
-        status = "LIVE-VERIFIED GOLDEN" if summary.get("matches_live_verified_golden_plugin") else "NON-GOLDEN (offline-verified only)"
+        if summary.get("matches_live_verified_golden_plugin"):
+            status = "LIVE-VERIFIED GOLDEN"
+        elif (args.with_sd_loader_b41 and profile == "z5ii-full"
+              and not summary.get("stacked") and not summary.get("skipped_modules")
+              and summary.get("default_icons")):
+            status = "STAGE B4-2 SD-HOTLOAD (49u; non-45u-golden)"
+        else:
+            status = "NON-GOLDEN (offline-verified only)"
         print(f"       Output : {out_plugin} ({summary.get('plugin_bytes', 0):,} B, sha256={summary['plugin_sha256'][:16]}...) [{status}]")
         if summary.get("stacked") or summary.get("skipped_modules"):
             moved = [

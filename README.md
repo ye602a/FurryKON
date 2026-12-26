@@ -23,7 +23,7 @@
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.3.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> v1.4.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -234,6 +234,32 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 > USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
 
+#### Z5II v1.4.0 · 一次部署，免重刷 SD 卡模型热切（Stage B4-2 · 实机验证）
+
+如果你希望以后升级 **V4**、体验 **Kiger** 等同骨架自训模型，或者临时切回原厂**飞机**，都不再进 SAPP 重刷固件，只需在构建 Z5II 插件时加上 `--with-sd-hotload`（别名 `--with-sd-loader-b41`）：
+
+```bash
+# 1. 构建带 SD 热切引擎的 Z5II 插件（49 单元；不加此开关则保持 45 单元 v1.1.0 黄金基线完全不变）
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --with-sd-hotload --out-dir ../z5ii-build
+# 默认产物：z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin（49 单元，仅支持原厂飞机或 V3.3C 作为 ROM 底包）
+
+# 2. 用 prepare-z5ii-sd 校验并往 exFAT 存储卡写入热切包（--out-dir 必须指向仓库外或 SD 卡根目录）
+# 2a) 切回原厂飞机（自动写 REQ='1'）
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir E:\
+# 2b) 热切任意同骨架自训模型（如未来 V4 / Kiger .npz，自动离线核对 5,658 段骨架 + 714,372 个 FP16 并写 REQ='3'）
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights /path/to/custom_754.npz --out-dir E:\
+# 2c) 或直接校验并写入已有 1,540,614 B Z8M1 模型文件（--z8m1）
+python furrykon_cli.py prepare-z5ii-sd --z8m1 /path/to/PCNNP754_CUSTOM.BIN --out-dir E:\
+# 2d) 应急旁路/回滚卡（仅在根目录放一个空 SAFE.FLAG）
+python furrykon_cli.py prepare-z5ii-sd --safe-flag --out-dir E:\
+```
+
+- **实机表现（Nikon Z5II `C 1.20` 实测通过）**：LiveView 30 Hz 取景状态下无需关机、无需切菜单，插卡约 `~142–169 ms` 闭门（约拦截 4–5 帧、肉眼几乎无感）即完成模型热切；**直接拔卡**或放一张含 `SAFE.FLAG` 的卡，约 `~156–169 ms` 自动回滚回机内 ROM 模型。
+- **每次开机一轮热切规则（必读）**：一旦拔卡回滚、插入 `SAFE.FLAG`、或触发异常锁入 `SAFE` / `REJECTED`，热切后台任务会在本次开机内安全退出；**如需再热切下一张模型卡，将相机开关机重启一次即可**。
+- **双卡格式与 `SAFE.FLAG` 规则**：插入机身的存储卡必须**均为 exFAT**（或只插一张 exFAT 卡、另一槽留空；FAT32 会因 8.3 文件名限制拒绝 `SAFE.FLAG` 探测并返回 `0x80001001` 锁入 `SAFE`）。`prepare-z5ii-sd` 写入目录时若检测到已有 `SAFE.FLAG` 会给出警告但**绝不自动删除**，需你手动移除后才会热切。
+- **请求档位与双重校验**：`prepare-z5ii-sd` 默认 `--req auto`（原厂飞机 / V3.3C 写 `1`；其他合法同骨架自定义模型自动写 `3`；测试强制重刷同模型可显式传 `--req 2`）；主机与相机双重核对 5,658 段骨架 + 714,372 个 FP16 权重 + 64-bit 读回校验，任何不匹配自动拒载并保持 ROM 不变。
+- **只读诊断（Windows WPD · 不导出任意内存）**：首次在 Windows 上先编译一次桥接（`pwsh -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1`，或直接双击运行一次 `studio\Launch_FurryKON_Studio.vbs`），即可插上 USB-C 运行 `python studio/z5ii_ptp_companion.py sd-diag`（加 `--json` 输出完整 64 条事件环）或打开 `FurryKON × FPW Studio` 查看版本号（`FurryKON v1.4.0-sd-rw` / `b41-04593ae2`）、生效模型 CRC32、闭门耗时、Pool 0 内存水位和 32-bit 诊断位图（详见 [studio/README.md](studio/README.md)）。另提供 `--with-sd-loader-ro` 纯只读观测模式（零写 754）。
+
 #### Z5II v1.2 · 离线叠加与代码重定位
 
 保留 v1.1.0 四套原厂输出。始终提供纯原厂 `--p0` 或 `--eg`，再任选一个第三方输入。以下两条命令各自独立（建议把备份与第三方输入放在仓库外或 `backups/` 目录，切勿提交到 Git）。
@@ -352,7 +378,8 @@ FurryKON/
 ├── AGENT_MERGE_GUIDE.md                         # AI Agent 标准化自动核验与合包协议
 ├── model/                                       # 100% Clean-Room FP16 权重 (.npz)、曲线 (.json) 与无 PyTorch 组装器
 ├── experimental/dual_expeed6/                   # 双 EXPEED 6 实验性整数权重、Python 参考和 C99 内核
-├── z5ii/                                        # 0 原厂字节补丁构包器、4 规格定制狼头图标与上游 mksappatch
+├── z5ii/                                        # 0 原厂字节补丁构包器、Stage B4-2 SD 热切引擎（sd_loader/）、狼头图标与上游 mksappatch
+├── z8/                                          # Z8 C 3.11 六层离线补丁契约与构包器（Unicorn + QEMU 11.1.1 验证）
 ├── studio/                                      # FurryKON × FPW Studio · FPW UIKIT（作者：折纸千野）
 ├── tools/audit_cleanroom.py                     # 自动化净室防泄露安全门禁扫描器
 └── docs/
@@ -401,9 +428,9 @@ python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
 ```
 
-| Z5II `--profile` (v1.2.0) | Configuration |
+| Z5II `--profile` | Configuration |
 | :--- | :--- |
-| **`z5ii-full`** (default) | V3.3C + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. Live-verified with default icons (EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). |
+| **`z5ii-full`** (default) | V3.3C + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. Live-verified with default icons (45 units; EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). Add `--with-sd-hotload` (49 units) for Stage B4-2 live SD model hot-loading. |
 | `z5ii-full-g20_30` | Same Stage 2D stack with `valopt_g20_30` for distant eyes. |
 | `z5ii-bh02c` | Legacy rollback to the v1.0.5 / v1.0.6 full build with `valopt_g25_35` and Stage 2C `BH-02c`. |
 | `z5ii-model-only` | PCNNP 754 and the stock BA2-compatible table only. No code or UI changes. |
@@ -413,6 +440,30 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full 
 Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.com/AnyZcam/ZFlashKit) ([anyz.cam](https://anyz.cam)), [AnyZcam/ZFlashCore](https://github.com/AnyZcam/ZFlashCore), [AnyZcam/ZFlashCli](https://github.com/AnyZcam/ZFlashCli), and [AnyZcam/cardtool](https://github.com/AnyZcam/cardtool). The project observed physical slot 1. The upstream guide labels the slot differently. Verify the slot against the actual payload and camera diagram. AI Agents can follow [AGENT_MERGE_GUIDE.md](AGENT_MERGE_GUIDE.md) directly for cold-start end-to-end orchestration.
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
+
+### Z5II v1.4.0 Live SD Model Hot-Loading (Stage B4-2 · Hardware-Verified)
+
+Flash once with `--with-sd-hotload` (alias `--with-sd-loader-b41`, **49 units**, default output `z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin`; builds without it keep the exact 45-unit `v1.1.0` golden hashes) to swap future V4 / Kiger same-skeleton weights or switch back to stock Airplane directly from an **exFAT** SD card during live 30 Hz LiveView (`~142–169 ms` gated swap, zero reboot, zero menu toggle; ejecting the card or inserting a `SAFE.FLAG` card automatically restores the ROM model in `~156–169 ms`).
+
+```bash
+# 1. Build the 49-unit Z5II plugin with Stage B4-2 live SD hot-loading (requires stock Airplane or V3.3C ROM base)
+python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --with-sd-hotload --out-dir ../z5ii-build
+
+# 2. Validate 5,658 fixed skeleton spans + 714,372 FP16 halfwords and stage onto an exFAT SD card
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir /path/to/exfat_sd                      # Stock Airplane (REQ='1')
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights /path/to/custom.npz --out-dir /path/to/exfat_sd   # Custom model (auto REQ='3')
+python furrykon_cli.py prepare-z5ii-sd --z8m1 /path/to/PCNNP754_CUSTOM.BIN --out-dir /path/to/exfat_sd                       # Pre-assembled 1,540,614 B Z8M1
+python furrykon_cli.py prepare-z5ii-sd --safe-flag --out-dir /path/to/exfat_sd                                               # Emergency SAFE.FLAG bypass/rollback
+
+# 3. Inspect read-only live status on Windows WPD (build studio/bridge/build_bridge.ps1 once first)
+python studio/z5ii_ptp_companion.py sd-diag          # summary (version, state, gate timing, commits/rollbacks, quiet_diag)
+python studio/z5ii_ptp_companion.py sd-diag --json   # full parsed JSON + 64-entry ring
+```
+
+- **Expected build fingerprint**: For default-icon `z5ii-full --with-sd-hotload` (`FurryKON v1.4.0-sd-rw` / `build_tag=b41-04593ae2`), `offline_replay_verified` must be `true`, EG SHA-256 is `b422fb39...8e95`, and `.zplugin` SHA-256 is `87e974c9...fca7`. Note that `matches_live_verified_golden_*` intentionally stays `false` because those flags track the 45-unit `v1.1.0` baseline only.
+- **One hot-load + rollback cycle per boot**: Once `SAFE` is latched (including after card-eject ROM rollback, `SAFE.FLAG`, or `0x80001001`) or `REJECTED`, the background worker exits for that boot — **power-cycle the camera (OFF → ON)** before inserting another hot-load card.
+- **Dual-slot exFAT & `SAFE.FLAG` rules**: Every inserted SD card must be **exFAT** (or leave the second slot empty); a FAT32 card in either slot fails `SAFE.FLAG` 8.3 lookup with `0x80001001` and latches `SAFE`. `--req auto` writes `'1'` for allowlisted Stock/V3.3C, `'3'` for arbitrary same-skeleton models (`--req 2` forces a write on matching models). `prepare-z5ii-sd` warns if `SAFE.FLAG` already exists on the card and never auto-deletes it.
+- **Read-only observer option**: Pass `--with-sd-loader-ro` instead of `--with-sd-hotload` for a zero-write diagnostic build. See [studio/README.md](studio/README.md) for status codes (`ACTIVE`, `BUSY_IPU`, `0x80001001`, `FAULT_ISOLATED`).
 
 ### Z5II stacking and relocation (v1.2)
 

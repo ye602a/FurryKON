@@ -1,8 +1,9 @@
 # Z5II C 1.20 B4-0 observer and Stage B4-2 gated 754 SD hot-loader
 
-**Stage B4-2 (`FurryKON v1.3.0-b4.2-rw` / `b41-137e72a7`) is live-verified on physical Nikon Z5II `C 1.20` hardware**
-(142–169 ms LiveView gated hot-swap & auto ROM rollback, zero-write Noop SAFE exit, and `REQ='3'` arbitrary
-same-skeleton custom model loading; always keep your verified stock EG backup and `SAFE.FLAG` ready).
+**Stage B4-2 (`FurryKON v1.4.0-sd-rw` / `b41-04593ae2`; live-verified on physical Nikon Z5II `C 1.20` since `b41-137e72a7`)**
+delivers 142–169 ms LiveView gated hot-swap & auto ROM rollback, live-verified zero-write Noop SAFE exit,
+explicit `FAULT_ISOLATED (8)` on post-commit unhealthy IPU/DMA/reset events, and `REQ='3'` arbitrary
+same-skeleton custom model loading (always keep your verified stock EG backup and `SAFE.FLAG` ready).
 Original FurryKON code under [CC BY-NC-SA 4.0](../../LICENSE) and [EXCEPTIONS.md](../../EXCEPTIONS.md).
 No third-party loader code, firmware image, vendor model or card data is included.
 
@@ -13,8 +14,8 @@ output directory. Windows builds consume the checked-in little-endian word
 manifest without invoking a compiler.
 
 ```sh
-# Build Z5II firmware with Stage B4-2 live SD 754 hot-loader
-python -B furrykon_cli.py build-z5ii --p0 "$STOCK_P0" --out-dir "$PRIVATE_OUT" --with-sd-loader-b41
+# Build Z5II firmware with Stage B4-2 live SD 754 hot-loader (--with-sd-hotload alias)
+python -B furrykon_cli.py build-z5ii --p0 "$STOCK_P0" --out-dir "$PRIVATE_OUT" --with-sd-hotload
 
 # Validate and stage an exFAT SD card pack (auto picks REQ='1' for V3.3C/Stock, REQ='3' for custom V4/Kiger)
 python -B furrykon_cli.py prepare-z5ii-sd --z8m1 "$MODEL_Z8M1" --out-dir "$SD_ROOT"
@@ -23,7 +24,7 @@ python -B furrykon_cli.py prepare-z5ii-sd --z8m1 "$MODEL_Z8M1" --out-dir "$SD_RO
 python -B furrykon_cli.py build-z5ii --eg "$STOCK_EG" --out-dir "$PRIVATE_OUT" --with-sd-loader-ro
 ```
 
-Both loader options are off by default. The command above selects B4-0. It adds the SD and IPU observers and FKB3 v2 endpoint to the selected Z5II
+Both loader options are off by default. The third command above (`--with-sd-loader-ro`) selects B4-0. It adds the SD and IPU observers and FKB3 v2 endpoint to the selected Z5II
 profile, including model-only if explicitly requested. The underlying profile
 still makes its normal offline edits. The observer never changes the installed
 model, RANK or card. It does not issue writes to the 754 slot at
@@ -33,17 +34,18 @@ Only a hosted test build can include the commit/rollback simulator.
 The existing CLI still uses the historical filename suffix `sd-ro-b2`.
 Use the on-device version and build tag to identify the firmware.
 
-### B4-1 opt-in (offline experiment)
+### Stage B4-2 opt-in (`--with-sd-hotload` / `--with-sd-loader-b41`)
 
-Use `--with-sd-loader-b41` in place of `--with-sd-loader-ro` for the
-`sd-b41` plugin. Duplicate or conflicting switches fail. B4-2 uses
+Use `--with-sd-hotload` (or `--with-sd-loader-b41`) in place of `--with-sd-loader-ro` for the
+`sd-b41` plugin (49 units on `z5ii-full`). Duplicate or conflicting switches fail. Stage B4-2 uses
 `FK_SD_ENABLE_754_WRITE=1` and the same card layout as B4-0, with exactly
 one request byte plus EOF. ASCII `1` accepts an exact live match without
 writing (or swaps an allowlisted model). ASCII `2` forces the full transaction
 even on a match (allowlisted models). ASCII `3` accepts any custom Z8M1 model
 that passes full header/payload CRC-32, 10,614 B exact structural skeleton
 verification (111,806 fixed bytes), and all 714,372 mutable FP16 checks
-(zero NaN/Inf/subnormal). The installed ROM body is the recovery source.
+(zero NaN/Inf/subnormal). The installed ROM body is the recovery source
+(builder refuses incompatible custom ROM bases other than stock Airplane or V3.3C).
 
 The worker checks a 4 MiB Pool 0 tail floor before staging 1,540,608 bytes.
 It validates the complete candidate, closes the file and rescans both drives.
@@ -62,28 +64,32 @@ count with a retired sentinel (bit 30), which cannot satisfy the drain test.
 
 Drain requires two stable samples across a yield within 120 ticks and
 120 ms when a counter is available. It checks the observer, reservations,
-service activity, five empty queue heads, `EFC0` (empty or Nikon's boot
-`cmd=5, len=0xa8, assoc=NULL` descriptor only), 16 service free nodes,
-120..128 stable driver free nodes (`drv_free + boot_nodes <= 128`), and IRQ
-indices. On `BUSY_IPU (17)`, `ring.detail` carries a 32-bit `quiet()`
-diagnostic bitmap (`bits 0..8` queue checks, `9..15` service count,
-`16..27` reservations, `28..31` pending/count/seq/healthy) and the worker
-backs off 4 polls (~2 s) while still polling flags/request/unplug so PTP
-status queries stay responsive. Only the NC body at `[0xA013CC0B0, 0xA01544276)` is written.
-After DSB SY, all bytes are compared and CRC32 is computed on the actual
-64-bit NC DRAM readback (plus the 6-byte tail). Header hashes, boot state
-and quiescence must still match.
+service activity, five empty queue heads, `EFC0` (empty or up to two Nikon boot
+`cmd=5, len=0xa8, assoc=NULL` descriptors only), 16 service free nodes,
+126..128 stable driver free nodes (`drv_free + boot_nodes <= 128`), and IRQ
+indices. On `BUSY_IPU (17)` (including the final publish re-check), `ring.detail`
+carries a non-zero 32-bit `quiet()` diagnostic bitmap (`bits 0..8` queue checks,
+`9..15` service count, `16..27` reservations, `28..31` pending/count/seq/healthy)
+and the worker backs off 4 polls (~2 s) while still polling flags/request/unplug
+so PTP status queries stay responsive. Only the NC body at
+`[0xA013CC0B0, 0xA01544276)` is written. After DSB SY, all bytes are compared
+and CRC32 is computed on the actual 64-bit NC DRAM readback (plus the 6-byte
+tail). Header hashes, boot state and quiescence must still match.
 
-ACTIVE (7) polls flags and the exact request without rereading the model.
+ACTIVE (7) polls flags, health and the exact request without rereading the model.
+If post-commit `observer_gap`, unexpected 754 DMA, or IPU reset makes the live
+baseline unhealthy, the worker immediately clears `live_readback_valid` /
+`job_after_publish` and enters `FAULT_ISOLATED (8)` (gate state 6, rollback
+pending, `detail` bit 31 set) instead of silently remaining `ACTIVE`.
 I/O loss (including 0x80005011), a changed request or mount, or a safety
-flag latches SAFE immediately when live 754 was never modified (`live_gen == 0`
-and `live_754_crc32 == rom_crc32`), or requests full ROM restoration when live
-754 was written. Busy rollback remains visible and retries without card access. SAFE is latched only after successful ROM restoration.
+flag latches SAFE immediately only when `live_gen == 0`, the observer is healthy,
+and a live 64-bit `nc_equals_rom()` check confirms the slot still matches ROM;
+otherwise it requests full ROM restoration. Busy rollback remains visible and
+retries without card access. SAFE is latched only after successful ROM restoration.
 A failed write keeps admission closed through recovery. Failed recovery
 parks the registered worker in FAULT_ISOLATED (8), with gate state 6,
-rollback pending and SAFE clear. A persistent observer gap can prevent
-restoration indefinitely. Errors 17, 18 and 19 indicate IPU busy, staging
-failure and readback failure. No claim of physical device exclusion is made.
+rollback pending and SAFE clear. Errors 17, 18 and 19 indicate IPU busy, staging
+failure and readback failure.
 
 ### Rebuilding both images
 
@@ -200,8 +206,9 @@ remain hardware assumptions. No code blocks or rejects a submit.
 2. SCAN. On each ready drive (logical 0 = A, 1 = B) check `SAFE.FLAG` in the
    root, `FWEXT`, `FENESTRA` and `FURRYKON`. Even an empty marker on either
    drive latches SAFE for both. Only the C 1.20 directory lookup miss
-   `0x80000010` counts as absent. This mapping is based on static analysis,
-   pending real-media confirmation. Open uses flags and attributes zero.
+   `0x80000010` counts as absent (confirmed on physical Z5II `C 1.20` exFAT
+   media; a FAT32 card in either slot fails 8.3 lookup on 4-char `.FLAG` with
+   `0x80001001` and safely latches `SAFE`). Open uses flags and attributes zero.
    Handle zero is valid. Each successful open has exactly one close attempt.
 3. Require exactly one `FURRYKON/Z5II.REQ` containing one ASCII `1`, followed
    by EOF. No request returns to WAIT. Malformed or competing requests,
@@ -323,9 +330,11 @@ sample is attempted after a change. Discard a sample with bit 1 set. These
 checks cannot guarantee an atomic snapshot. Persistent busy returns `0x2019`,
 bad parameters `0x201D`, and buffer or transmit failure `0x2007`.
 
-Real USB transfers, Windows driver forwarding, camera mode compatibility,
-physical dual-card and removal tests, confirmed native error semantics,
-camera lifecycle, task capacity, latency, stack and heap use remain unverified.
-Hardware use still requires verified producer exclusion, full device drain,
-window bounds, cache visibility, forced rebinding, recovery and independent
-hardware acceptance. A matching digest alone cannot prove device use.
+**Physical Z5II `C 1.20` verification scope**: Single-card exFAT hot-loading
+(REQ=`1`/`2`/`3`, Stock Airplane ↔ V3.3C ↔ arbitrary same-skeleton custom model),
+142–169 ms LiveView gated writes and hot-eject ROM rollbacks, zero-write Noop
+SAFE exit, Pool 0 watermark stability, and Windows WPD `0x94F0` FKB3 v2
+diagnostics have been verified on physical Nikon Z5II `C 1.20` hardware.
+Simultaneous dual-card stress, sleep/resume cycles, non-exFAT dual-slot edge
+cases (keep all inserted cards exFAT or leave the second slot empty), and
+firmware versions other than exact `C 1.20` remain outside the verified matrix.

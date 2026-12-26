@@ -1,6 +1,6 @@
 # AGENT_MERGE_GUIDE.md — AI Agent 冷启动全链路落地协议（中文主版 / Cold-Start Agent Guide）
 
-> **v1.3.0** 面向 Z5II C 1.20 离线构包（支持纯原厂复现与第三方叠加/重定位）、Z8 C 3.11 完整六层离线构包（含双 bank 多头 `BH-02d`，已完成 Unicorn + QEMU 11.1.1 验证，待实体 Z8 实机验收）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站。所有写入均须单独确认。
+> **v1.4.0** 面向 Z5II C 1.20 离线构包（支持纯原厂复现、**Stage B4-2 实机验证的免重刷 SD 卡模型热切 `--with-sd-hotload` / `prepare-z5ii-sd`** 及第三方叠加/重定位）、Z8 C 3.11 完整六层离线构包（含双 bank 多头 `BH-02d`，已完成 Unicorn + QEMU 11.1.1 验证，待实体 Z8 实机验收）、跨机型 EXPEED 7 `PCNNP 754` 模型离线组装（`build-model`）与全系尼康 Z 桌面工作站（含只读 `0x94F0` 热切诊断）。所有写入均须单独确认。
 >
 > **核心铁律**：本仓库 **100% Clean-Room**，包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥或成品 `.zplugin`。**未经用户明确逐项确认，Agent 严禁向相机执行任何写入类命令，也严禁将用户的 `P0_*.bin` / `stock_eg*.bin` / `.zplugin` 提交到 Git。**
 
@@ -169,6 +169,34 @@ python furrykon_cli.py build-z5ii \
 3. 默认图标 `z5ii-full` 下：`eg_result_sha256 == "5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed"`（`matches_live_verified_golden_eg == true`）
 4. 默认图标 `z5ii-full` 下：`plugin_sha256 == "aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0"`（`matches_live_verified_golden_plugin == true`）
 
+#### v1.4.0 可选：一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload` + `prepare-z5ii-sd`）
+
+如果用户希望刷一次后免重刷即可通过 SD 卡热切未来 V4 / Kiger 同骨架权重或切回原厂飞机，在 `build-z5ii` 中附加 `--with-sd-hotload`（等价别名 `--with-sd-loader-b41`；纯只读诊断用 `--with-sd-loader-ro`，两者互斥）：
+
+```bash
+# 1. 构建 49 单元热切固件（默认输出 z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin）
+python furrykon_cli.py build-z5ii \
+  --p0 backups/P0_read1.bin \
+  --profile z5ii-full \
+  --with-sd-hotload \
+  --out-dir ../z5ii-build
+
+# 2. 离线校验并生成 exFAT SD 卡热切文件（--out-dir 必须指向仓库外或 SD 卡根目录）
+#    --req auto 会对原厂飞机/V3.3C 写 '1'，对其他合法同骨架自定义模型自动写 '3'
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir <SD_ROOT>
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights <custom.npz> --out-dir <SD_ROOT>
+python furrykon_cli.py prepare-z5ii-sd --z8m1 <PCNNP754_CUSTOM.BIN> --out-dir <SD_ROOT>
+python furrykon_cli.py prepare-z5ii-sd --safe-flag --out-dir <SD_ROOT>   # 应急旁路/回滚卡
+```
+
+**Agent 必须向用户说明并核对的 6 条硬规**：
+1. **构建报告预期**：`z5ii-full --with-sd-hotload` 修改 **49 个 NOR 单元**（含可执行空洞 Unit 29、10 处 IPU 钩子 Unit 201、1 处 PTP 钩子 Unit 128 与 1 处启动注册钩子 Unit 214，共新增 4 单元），`offline_replay_verified` 必须为 `true`；其 `matches_live_verified_golden_*` 与 `offline_regression_verified` 为 `false` 属设计预期（它们仅对应 45 单元纯 `v1.1.0` 基线），请核对 `sd_loader_b41` 字段及对应构建产物摘要（`z5ii-full` 默认图标下目标 EG `b422fb39...8e95`、`.zplugin` `87e974c9...fca7`、`build_tag=b41-04593ae2`）。
+2. **ROM 底包限制**：开启 `--with-sd-hotload` / `--with-sd-loader-ro` 时，最终固件 ROM 内的 `754` 模型必须是纯原厂飞机或 V3.3C（若叠加了修改过 754 槽的其他第三方底包，构建器会自动拒绝）。
+3. **每次开机一轮热切规则**：一旦拔卡回滚、插入 `SAFE.FLAG`、或因异常锁入 `SAFE` / `REJECTED`，热切后台任务会在本次开机内安全退出；**如需再热切下一张模型卡，必须先将相机开关机重启一次**。
+4. **双卡 exFAT 规则**：实机热切时，插入机身的 SD 卡必须**均为 exFAT**（或只插一张 exFAT 卡、另一槽留空）。若另一槽插了 FAT32 卡，相机会因 8.3 文件名拒绝探测 `SAFE.FLAG`（`0x80001001`）而安全锁进 `SAFE` 状态阻止热切。
+5. **已有 `SAFE.FLAG` 与 `--req` 档位**：`prepare-z5ii-sd` 默认 `--req auto`（原厂飞机/V3.3C 写 `'1'`，自定义同骨架模型写 `'3'`；强制同模写入用 `--req 2`）。写入目录时若检测到已有 `SAFE.FLAG` 会主动告警但**绝不自动删除**；确认需要热切时由用户手动移除 `SAFE.FLAG`。
+6. **只读联机核验（Windows WPD）**：`sd-diag` 与 `FurryKON × FPW Studio` 依赖 Windows WPD 桥接，首次使用前需先运行一次 `pwsh -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1`（或双击运行一次 `studio\Launch_FurryKON_Studio.vbs`）。刷完退出 SAPP 正常开机连接 USB-C 后，运行 `python studio/z5ii_ptp_companion.py sd-diag`（加 `--json` 看完整 64 条事件环）或打开 `FurryKON × FPW Studio` 只读确认 `project_version == "FurryKON v1.4.0-sd-rw"`、`build_tag == "b41-04593ae2"`、`live_754_crc32`、闭门耗时与 32-bit `quiet_diag`（排错表见 [studio/README.md](studio/README.md)）。若 `state == FAULT_ISOLATED (8)`，提示用户重启相机即恢复 ROM。
+
 #### v1.2 叠加构建与分诊
 
 读 [z5ii/patch_manifest.json](z5ii/patch_manifest.json) 后，保留独立的原厂输入，按来源二选一。插件须为同一原厂 C 1.20 的 SAPLUGIN v6（不支持 v5 或 v7 多成员 bundle），已修改 EG 须独立确认来源和摘要。
@@ -210,7 +238,7 @@ python furrykon_cli.py build-z5ii --eg backups/stock_eg_c120.bin --base-eg patch
    ZFlashCli --tty <PORT> install z5ii-fursuit-v3_3c-stage2d-bh02d-c120.zplugin
    ZFlashCli --tty <PORT> history
    ```
-   - **上游 `ZFlashCore 0.2.1` 异常处理**：若 `install` 已回报 `DONE PLUGIN active` 且全部 45 个单元 `status=ok`，但随后的 `history` 报 `HISTORY state=orphaned revertable=no`（`detail=10`、`archive=orphan`），此为上游 `0.2.1` `payload/history_mixed.c:29` 遗留版本比对所致（见 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1)）。**严禁执行 `history purge` 或盲试 `revert`**；核对 `status 0` / `status 3` 为 `activity_name=idle`、`detached=false` 后即可按下方步骤正常退出，保留 NAND 归档等上游修复版只读复查。
+   - **上游 `ZFlashCore 0.2.1` 异常处理**：若 `install` 已回报 `DONE PLUGIN active` 且所有预期单元（默认基线 45 单元；开启 `--with-sd-hotload` 为 49 单元；`z5ii-model-only` 为 25 单元）均回报 `status=ok`，但随后的 `history` 报 `HISTORY state=orphaned revertable=no`（`detail=10`、`archive=orphan`），此为上游 `0.2.1` `payload/history_mixed.c:29` 遗留版本比对所致（见 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1)）。**严禁执行 `history purge` 或盲试 `revert`**；核对 `status 0` / `status 3` 为 `activity_name=idle`、`detached=false` 后即可按下方步骤正常退出，保留 NAND 归档等上游修复版只读复查。
 3. **刷后引导区 0 改动抽查（仅 `dev_extract=1` 可用；正式版刻意禁用 `nor-hash`）**：
    ```bash
    # 1) 同机整段零改动自检：必须严格等于本机刷前 `verify-dump` 输出的 `bootloader_full_crc32`！
@@ -276,7 +304,9 @@ python furrykon_cli.py build-model \
 | `rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `48,068` | `5f1ec75fccfeb16f2205ab7972aeae4f3f297339558b904a87738dffba5cbb6b` | Z5II `z5ii-full-g20_30` 极限远景表 (`0.20/0.30/0.80`) |
 | `rank_table_754_v3_3c.bin` | `48,068` | `ec141b22776d816cae8029e32c361048704a9960c539c55b845a0ad90d2dbc96` | Z5II 原厂 BA2 / `z5ii-model-only` (`0.30/0.50/0.80`) |
 | `z5ii-full` Result Patched EG | `79,915,381` | `5ea6af5317c1ec0207bc86cf817efed193a99abe02dcda4dad6fa9926c844fed` | 实机验证黄金补丁 EG |
-| `z5ii-full` `.zplugin`（默认图标） | 确定性 | `aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0` | 实机验证黄金 SAPLUGIN v6 包 |
+| `z5ii-full` `.zplugin`（默认图标） | 确定性 | `aebfaa5e4fbc2f3211aa97c56f13cb7fb0b63a4f7da601af1c9a7570c79e4ae0` | 实机验证黄金 SAPLUGIN v6 包（45 单元） |
+| `z5ii-full --with-sd-hotload` Result EG | `79,915,381` | `b422fb39e59beda233cf2b9d3a49ca848bc27baa754e85be220163fa224f8e95` | `v1.4.0` Stage B4-2 热切目标 EG（`b41-04593ae2`） |
+| `z5ii-full --with-sd-hotload` `.zplugin` | `5,631,100` | `87e974c9279f9361121fdf7ae33ff2f3708b167bce9d803cf5d2593d0aeefca7` | `v1.4.0` Stage B4-2 热切插件（49 单元，默认图标） |
 
 > **关键 BA2 隔离规则**：严禁把低 Gate 表（`g25_35` / `g20_30`）配给未打补丁的原厂 BA2（`Unit 500`），否则细尺度弱候选会挤爆原厂 32 槽先到先得缓冲导致大兽头掉失。`furrykon_cli.py` 已通过 `--profile` 自动硬锁，请勿手动混搭。
 
@@ -284,18 +314,37 @@ python furrykon_cli.py build-model \
 
 ## 六、Machine-Readable Integration Contract (`JSON` · English Compact Summary)
 
-> **v1.2.1** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
+> **v1.4.0** Verify the exact stock EG, two independent P0 reads, target identity, payload compatibility and idle state before requesting approval. A standalone EG permits offline builds only. Keep power connected after USB loss. Follow the recovery section for actual power loss. A successful default `flash eg` purges NAND revert history.
 
 ```json
 {
   "project": "FurryKON",
-  "release": "v1.2.1_V3.3C_Stage2D_BH02d_Stackable",
+  "release": "v1.4.0_Z5II_Stage_B4_2_SD_Hotload",
   "stock_golden_baseline": "v1.1.0_V3.3C_Stage2D_BH02d_Golden",
   "patch_contract": "z5ii/patch_manifest.json",
   "stack_inputs_one_of": ["--stack-zplugin", "--base-eg"],
   "module_skips": ["--no-ui", "--no-ba2", "--no-af-hooks"],
   "allow_low_bss_page_by_default": false,
   "rollback_target": "pure stock C 1.20",
+  "z5ii_sd_hotload": {
+    "build_flag": "--with-sd-hotload",
+    "build_flag_alias": "--with-sd-loader-b41",
+    "readonly_observer_flag": "--with-sd-loader-ro",
+    "default_output_name_full": "z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin",
+    "units_touched_full": 49,
+    "project_version": "FurryKON v1.4.0-sd-rw",
+    "build_tag": "b41-04593ae2",
+    "z5ii_full_sd_rw_eg_sha256": "b422fb39e59beda233cf2b9d3a49ca848bc27baa754e85be220163fa224f8e95",
+    "z5ii_full_sd_rw_plugin_sha256": "87e974c9279f9361121fdf7ae33ff2f3708b167bce9d803cf5d2593d0aeefca7",
+    "prepare_command": "prepare-z5ii-sd",
+    "diag_command": "python studio/z5ii_ptp_companion.py sd-diag",
+    "card_layout": {
+      "model_path": "FWEXT/PCNNP754.BIN",
+      "request_path": "FURRYKON/Z5II.REQ",
+      "safe_flag_paths": ["SAFE.FLAG", "FWEXT/SAFE.FLAG", "FENESTRA/SAFE.FLAG", "FURRYKON/SAFE.FLAG"],
+      "filesystem_rule": "All inserted SD cards must be exFAT (or leave second slot empty); FAT32 triggers 0x80001001 on SAFE.FLAG and latches SAFE"
+    }
+  },
   "z8_c311": {
     "command": "build-z8-plugin",
     "patch_contract": "z8/patch_manifest.json",

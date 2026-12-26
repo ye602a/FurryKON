@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **v1.3.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full` 与 `v1.1.0` 实机黄金逐字节一致并支持可叠加、可重定位与机器契约构包；**Nikon Z8 (`C 3.11`) 完整六层（含双 bank + 多头筛选 `BH-02d`）已落地并通过 Unicorn 满覆盖与 `z8-qemu 11.1.1` 双布局冷启动/页表/DMA清零/菜单与三洞实跑验证（物理 Z8 实机 AF 与 CFexpress SAPP 回滚待验收）**；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连。
+> **v1.4.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full` 与 `v1.1.0` 实机黄金逐字节一致并支持可叠加、可重定位与机器契约构包，同时新增**实机全线 PASS 的 Stage B4-2 一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload` + `prepare-z5ii-sd` + `sd-diag` / FurryKON × FPW Studio v2 诊断）**；**Nikon Z8 (`C 3.11`) 完整六层（含双 bank + 多头筛选 `BH-02d`）已落地并通过 Unicorn 满覆盖与 `z8-qemu 11.1.1` 双布局冷启动/页表/DMA清零/菜单与三洞实跑验证（物理 Z8 实机 AF 与 CFexpress SAPP 回滚待验收）**；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连。
 
 ---
 
@@ -57,7 +57,7 @@
 
 ## English Roadmap
 
-> **v1.3.0 current baseline** preserves byte-identical Nikon Z5II `C 1.20` live-verified golden outputs (`v1.1.0` / `v1.2.1` stackable & relocatable) and adds full six-layer Nikon Z8 `C 3.11` composition (including full dual-bank + multi-head `BH-02d`), verified in Unicorn and `z8-qemu 11.1.1` (physical Z8 live AF & CFexpress SAPP revert pending).
+> **v1.4.0 current baseline** preserves byte-identical Nikon Z5II `C 1.20` live-verified golden outputs (`v1.1.0` / `v1.2.1` stackable & relocatable), adds **live-verified Stage B4-2 zero-reflash exFAT SD model hot-loading (`--with-sd-hotload`, `prepare-z5ii-sd`, and `FKB3 v2` read-only diagnostics)**, and includes full six-layer Nikon Z8 `C 3.11` composition (including full dual-bank + multi-head `BH-02d`), verified in Unicorn and `z8-qemu 11.1.1` (physical Z8 live AF & CFexpress SAPP revert pending).
 
 ### Three phases
 

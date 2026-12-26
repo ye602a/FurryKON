@@ -36,17 +36,28 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
 
 Run `python studio\z5ii_fpw_studio.py --demo` for an offline preview without opening a camera session. The local HTTP server binds to a system-assigned loopback port by default.
 
-## Z5II SD Observer Diag (RO) · Z5II SD 观测器诊断（只读）
+## Z5II SD Hot-Load / Observer Diag (Read-Only `0x94F0`) · Z5II SD 热切 / 观测器只读诊断
 
-In **Trace & Debug → Z5II SD Observer Diag**, choose **Read** for one FKB3 v1 (B3/B3.1) or v2 (B4-0) snapshot. **Auto 2s** starts off. The camera thread serializes the read (`0x94F0`, parameter `0x464B5344`) with LiveView and skips it during Studio video recording, AF trace recording and continuous sampling. It never changes camera control mode. Use **Read** in `--demo` to preview synthetic v2 data. For a standalone check with Studio closed, run `python studio/z5ii_ptp_companion.py sd-diag --json`.
+In **Trace & Debug → Z5II SD Hot-Load / Observer Diag**, click **Read** for one `FKB3` v1 (`B3`/`B3.1`) or v2 (**Stage B4-2 `FurryKON v1.4.0-sd-rw` / B4-0 `RO`**) snapshot. **Auto 2s** starts off. The camera thread serializes the read (`0x94F0`, parameter `0x464B5344`, 4,096 B sanitized projection — never dumps arbitrary memory) with LiveView and skips it during Studio video recording, AF trace recording and continuous sampling. It never changes camera control mode. Use **Read** in `--demo` to preview synthetic v2 data.
 
-The card shows the firmware build, mounts, SAFE.FLAG, digests, file handles and Pool 0 free space/minimum. V3.3C and v2 stock require matching CRC32 and SHA-256. Only v1 stock uses CRC32 alone. **Recent events** shows newest first. **Export JSON** saves telemetry and up to 64 events in chronological order to `studio/exports/fkb3_diag_<timestamp>.json` or `$FURRYKON_EXPORT_DIR`. Failed reads retain the previous snapshot with a warning.
+For a standalone CLI check with Studio closed (after building `studio\bridge\build_bridge.ps1` once on Windows):
+```powershell
+python studio\z5ii_ptp_companion.py sd-diag          # compact summary (version, state, native status, gate timing, commits/rollbacks, last event & quiet_diag)
+python studio\z5ii_ptp_companion.py sd-diag --json   # full parsed JSON including all up-to-64 ring entries
+```
 
-**B4-0** adds IPU gate state and reason, jobs, DMA, resets, alias faults, waits, blocked submissions, timings, ROM/candidate/live CRCs, failure offset and skeleton proof flags. Live reads append to `studio/recordings/fkb3_diag_history.jsonl`. Exclude samples with `b4.snapshot_consistent=false` (odd or mismatched sequence) from pass verdicts even when the read succeeds.
+The card shows the firmware build (`project_version` / `build_tag`), mounts, `SAFE.FLAG`, model label (`V3.3C`, `Stock`, or `Custom (skeleton OK)` for `REQ='3'`), digests, file handles, and Pool 0 free space / session minimum watermark (note: standalone `sd-diag` prints point-in-time Pool 0 free bytes, whereas Studio tracks session minimum). V3.3C and v2 stock require matching CRC32 and SHA-256. **Recent events** shows newest first. **Export JSON** saves telemetry and up to 64 events in chronological order to `studio/exports/fkb3_diag_<timestamp>.json` or `$FURRYKON_EXPORT_DIR`. Live reads append to `studio/recordings/fkb3_diag_history.jsonl`. Failed reads retain the previous snapshot with a warning; switching to a different camera resets the cached snapshot and watermark. Exclude samples with `b4.snapshot_consistent=false` (odd or mismatched sequence) or `changed_during_snapshot=true` from pass verdicts.
 
-在「轨迹与调试」中点「读取」即可查看，默认关闭自动轮询。未提供诊断的固件可能返回 `0x2005`，当前模式拒绝读取时显示 `0x200F`，观测器忙时（`0x2019`）等下一轮再读。断开后保留快照和最低水位，切换设备后重新统计。
+### Diagnostic Status & Quick Triage（常见状态与排错速查）
 
-FKB3 v1 保留原有诊断。v2 增加 B4-0 IPU 门控与任务计数、等待与耗时、三组 CRC、失败偏移和骨架校验标志。序列锁不一致的样本保留在历史和导出中，不参与通过判定。演示模式可点「读取」查看标有 DEMO 的 v2 样本。
+| State / Code | Meaning（含义） | What to do（处理方式） |
+| :--- | :--- | :--- |
+| **`ACTIVE (7)`** | Hot-loaded model is live in `754` (`live_754_crc32`, `commit_count`, `last_gate_us` ~142–169 ms; or Noop `same_bytes=true`, `commit=0`) | Normal operation. Eject card or insert `SAFE.FLAG` to auto-rollback to ROM. |
+| **`SAFE (5)`** | Worker latched `SAFE` (after card-eject rollback, `SAFE.FLAG`, or card error) and exited for this boot | Normal fail-closed state. **Power-cycle (OFF → ON) the camera** before inserting another hot-load card. |
+| **`SAFE (5)` + `0x80001001`** | Native VFS rejected `SAFE.FLAG` 8.3 lookup on a **FAT32** card in either slot | Ensure **every inserted SD card is exFAT** (or leave Slot 2 empty), then power-cycle the camera. |
+| **`BUSY_IPU (17)`** | IPU quiesce gate timed out (`quiet_diag_decoded` shows exact blocking bits); worker backs off 4 polls (~2 s) | Wait for next retry or briefly stop heavy burst/menu activity; inspect `quiet_diag_decoded` in `sd-diag` / Studio. |
+| **`FAULT_ISOLATED (8)`** | Post-commit unexpected `observer_gap` / 754 DMA / IPU reset or failed rollback (gate state 6, `rollback_pending=1`, `detail` bit 31 set) | **Power-cycle the camera** to restore clean ROM state. |
+| **`0x2005` / `0x200F` / `0x2019`** | Firmware has no `0x94F0` endpoint / camera mode denies command / worker busy | Confirm `--with-sd-hotload` or `--with-sd-loader-ro` is installed; switch to normal shooting LiveView; wait 1 poll for `0x2019`. |
 
 ## Recording AF Debugging Videos & Telemetry Traces（录制对焦调试视频与遥测轨迹）
 No HDMI capture card or firmware modification is required:

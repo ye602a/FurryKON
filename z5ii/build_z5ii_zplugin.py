@@ -1476,7 +1476,7 @@ def release_stages(profile: str) -> dict[str, bool]:
 
 def add_stack_options(parser):
     loader = parser.add_mutually_exclusive_group()
-    loader.add_argument("--with-sd-loader-b41", "--with-sd-hotload", dest="with_sd_loader_b41",
+    loader.add_argument("--with-sd-hotload", "--with-sd-loader-b41", dest="with_sd_loader_b41",
                         action=EnableOnce, nargs=0, default=False,
                         help="Stage B4-2 Z5II C 1.20 live-verified gated 754 SD hot-load and ROM rollback")
     loader.add_argument("--with-sd-loader-ro", action=EnableOnce, nargs=0, default=False,
