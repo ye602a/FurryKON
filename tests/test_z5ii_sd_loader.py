@@ -306,3 +306,72 @@ class ObserverTests(unittest.TestCase):
                 main()
             self.assertEqual(exc.exception.code, 2)
             self.assertIn(FLAG, error.getvalue())
+
+    def test_prepare_z5ii_sd_cli(self):
+        import zlib
+
+        payload = bytearray(1_540_550)
+        mask = cli._load_z5ii_sd_mutable_mask()
+        # Write a valid non-zero FP16 value (1.0 = 0x3C00) into the first mutable halfword.
+        first_mut = int(next(i for i, m in enumerate(mask) if m))
+        struct.pack_into("<H", payload, first_mut, 0x3C00)
+        # Skeleton digest for our all-zero fixed-span synthetic fixture:
+        synth_skel = sha256(bytes(1_540_550)).hexdigest()
+
+        def pack_z8m1(body: bytes) -> bytes:
+            hdr = struct.pack("<4s8I24x", b"Z8M1", 1, 4, 0, len(body), zlib.crc32(body) & 0xFFFFFFFF, 0, 0xB0, 754)
+            return hdr + struct.pack("<I", zlib.crc32(hdr) & 0xFFFFFFFF) + body
+
+        good = pack_z8m1(bytes(payload))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            z8m1_file = root / "custom.bin"
+            z8m1_file.write_bytes(good)
+            sd_out = root / "sd_custom"
+            out_buf = StringIO()
+            with patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 redirect_stdout(out_buf):
+                cli.main(["prepare-z5ii-sd", "--z8m1", str(z8m1_file), "--out-dir", str(sd_out)])
+            rep = json.loads(out_buf.getvalue())
+            self.assertEqual(rep["req_byte"], "3")
+            self.assertEqual(rep["model_kind"], "custom_same_skeleton")
+            self.assertEqual((sd_out / "FURRYKON" / "Z5II.REQ").read_bytes(), b"3")
+            self.assertEqual((sd_out / "FWEXT" / "PCNNP754.BIN").read_bytes(), good)
+
+            # Explicit --req 1 on unknown SHA must be refused.
+            with patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 self.assertRaises(SystemExit) as exc:
+                cli.main(["prepare-z5ii-sd", "--z8m1", str(z8m1_file), "--req", "1", "--out-dir", str(root / "sd_bad_req")])
+            self.assertIn("--req 3", str(exc.exception))
+
+            # Invalid FP16 NaN in mutable span must be refused.
+            bad_fp16 = bytearray(payload)
+            struct.pack_into("<H", bad_fp16, first_mut, 0x7E00)
+            bad_fp16_file = root / "bad_fp16.bin"
+            bad_fp16_file.write_bytes(pack_z8m1(bytes(bad_fp16)))
+            with patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 self.assertRaises(SystemExit) as exc:
+                cli.main(["prepare-z5ii-sd", "--z8m1", str(bad_fp16_file), "--out-dir", str(root / "sd_bad_fp16")])
+            self.assertIn("Invalid FP16", str(exc.exception))
+
+            # Corrupt immutable skeleton byte must be refused.
+            bad_skel = bytearray(payload)
+            bad_skel[0] ^= 1
+            bad_skel_file = root / "bad_skel.bin"
+            bad_skel_file.write_bytes(pack_z8m1(bytes(bad_skel)))
+            with patch("pcnnp_tools.assemble_release.STOCK_754_IMMUTABLE_SKELETON_SHA256", synth_skel), \
+                 self.assertRaises(SystemExit) as exc:
+                cli.main(["prepare-z5ii-sd", "--z8m1", str(bad_skel_file), "--out-dir", str(root / "sd_bad_skel")])
+            self.assertIn("skeleton mismatch", str(exc.exception))
+
+            # --safe-flag writes empty SAFE.FLAG only.
+            safe_out = root / "sd_safe"
+            out_buf = StringIO()
+            with redirect_stdout(out_buf):
+                cli.main(["prepare-z5ii-sd", "--safe-flag", "--out-dir", str(safe_out)])
+            self.assertEqual((safe_out / "SAFE.FLAG").read_bytes(), b"")
+
+            # Writing inside repository must be refused.
+            with self.assertRaises(SystemExit) as exc:
+                cli.main(["prepare-z5ii-sd", "--safe-flag", "--out-dir", str(cli.REPO_ROOT / "tmp_forbidden_sd")])
+            self.assertIn("inside the repository", str(exc.exception).lower())

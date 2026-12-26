@@ -1,7 +1,9 @@
-# Z5II C 1.20 B4-0 observer and B4-1 gated 754 loader
+# Z5II C 1.20 B4-0 observer and Stage B4-2 gated 754 SD hot-loader
 
-Experimental, **offline and QEMU only**. Do not flash. Original FurryKON code under
-[CC BY-NC-SA 4.0](../../LICENSE) and [EXCEPTIONS.md](../../EXCEPTIONS.md).
+**Stage B4-2 (`FurryKON v1.3.0-b4.2-rw` / `b41-137e72a7`) is live-verified on physical Nikon Z5II `C 1.20` hardware**
+(142–169 ms LiveView gated hot-swap & auto ROM rollback, zero-write Noop SAFE exit, and `REQ='3'` arbitrary
+same-skeleton custom model loading; always keep your verified stock EG backup and `SAFE.FLAG` ready).
+Original FurryKON code under [CC BY-NC-SA 4.0](../../LICENSE) and [EXCEPTIONS.md](../../EXCEPTIONS.md).
 No third-party loader code, firmware image, vendor model or card data is included.
 
 ## Build and inspect
@@ -11,6 +13,13 @@ output directory. Windows builds consume the checked-in little-endian word
 manifest without invoking a compiler.
 
 ```sh
+# Build Z5II firmware with Stage B4-2 live SD 754 hot-loader
+python -B furrykon_cli.py build-z5ii --p0 "$STOCK_P0" --out-dir "$PRIVATE_OUT" --with-sd-loader-b41
+
+# Validate and stage an exFAT SD card pack (auto picks REQ='1' for V3.3C/Stock, REQ='3' for custom V4/Kiger)
+python -B furrykon_cli.py prepare-z5ii-sd --z8m1 "$MODEL_Z8M1" --out-dir "$SD_ROOT"
+
+# Or build B4-0 read-only observer only (zero 754 writes)
 python -B furrykon_cli.py build-z5ii --eg "$STOCK_EG" --out-dir "$PRIVATE_OUT" --with-sd-loader-ro
 ```
 

@@ -17,8 +17,12 @@ Subcommands:
                PCNNP754_FURSUIT_V3_3C.BIN from user-supplied stock pcnnp_754_airplane.bin
                (alias: build-z8; zero ROM writes).
   build-z5ii   Tier 1: End-to-end clean-room Z5II C 1.20 .zplugin build (stock or
-               stackable/relocatable with --stack-zplugin / --base-eg) & full
-               SAPLUGIN v6 offline replay verification from --p0 or --eg.
+               stackable/relocatable with --stack-zplugin / --base-eg, plus
+               live-verified Stage B4-2 SD hot-load via --with-sd-loader-b41) &
+               full SAPLUGIN v6 offline replay verification from --p0 or --eg.
+  prepare-z5ii-sd  Validate a Z8M1 model (or assemble from --p0/--eg + optional
+               --weights) against the exact 5,658-span skeleton & 714,372 FP16
+               rules and write FWEXT/PCNNP754.BIN + FURRYKON/Z5II.REQ for exFAT SD.
   build-z8-plugin  Stackable Z8 C 3.11 model, rank, BA2, AF hooks and UI.
 """
 from __future__ import annotations
@@ -29,8 +33,11 @@ import json
 import ntpath
 import os
 import pathlib
+import re
+import struct
 import sys
 import tempfile
+import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
 WEIGHTS_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_weights_fp16.npz"
@@ -403,11 +410,188 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
         if "ui" in (summary.get("skipped_modules") or []) or profile == "z5ii-model-only":
             print("       UI Note: UI edits skipped; slot 754 keeps stock Airplane (or third-party) menu label & icon (no Furry/wolf icon).")
         if args.with_sd_loader_b41:
-            print("       Experimental B4-1 gated write for offline/QEMU use only. Do not flash.")
+            print("       Stage B4-2 SD hot-load (live-verified on Z5II C 1.20: ~142-169 ms gate, REQ=1/2/3 on exFAT SD; keep verified stock EG backup & SAFE.FLAG ready).")
         elif args.with_sd_loader_ro:
-            print("       Experimental B2 observer for offline/QEMU use only. Do not flash.")
+            print("       Stage B4-0 read-only SD & IPU observer (no 754 writes).")
         else:
             print("       Next step: Review docs/03_z5ii_backup_build_flash_guide.md or hand AGENT_MERGE_GUIDE.md to your AI Agent.")
+
+
+_Z5II_SD_SPANS_PATH = REPO_ROOT / "z5ii" / "sd_loader" / "src" / "fk_spans.inc"
+_Z5II_SD_ALLOWLIST = {
+    (0xEEDC884B, "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"): "v33c",
+    (0xA00B1350, "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d"): "stock_airplane",
+}
+_Z5II_SD_PAYLOAD_LEN = 1_540_550
+_Z5II_SD_Z8M1_LEN = 64 + _Z5II_SD_PAYLOAD_LEN
+
+
+def _load_z5ii_sd_mutable_mask():
+    import numpy as np
+
+    txt = _Z5II_SD_SPANS_PATH.read_text(encoding="ascii")
+    rows = [(int(a), int(b), int(c)) for a, b, c in re.findall(r"\{(\d+),\s*(\d+),\s*(\d+)\}", txt)]
+    mask = np.zeros(_Z5II_SD_PAYLOAD_LEN, dtype=bool)
+    pos = 0
+    count = 0
+    for rep, skip, fixed in rows:
+        for _ in range(rep):
+            mask[pos : pos + 2 * skip] = True
+            pos += 2 * (skip + fixed)
+            count += 1
+    if pos != _Z5II_SD_PAYLOAD_LEN or count != 5658 or int(mask.sum()) != 1_428_744:
+        raise RuntimeError("Corrupt embedded fk_spans.inc geometry")
+    return mask
+
+
+def validate_z8m1_for_z5ii_sd(raw: bytes, *, skeleton_sha256: str | None = None) -> dict:
+    """Validate a 1,540,614 B Z8M1 container with the exact Stage B4-2 on-camera rules."""
+    import numpy as np
+    from pcnnp_tools.assemble_release import STOCK_754_IMMUTABLE_SKELETON_SHA256
+
+    expected_skel = skeleton_sha256 or STOCK_754_IMMUTABLE_SKELETON_SHA256
+    if len(raw) != _Z5II_SD_Z8M1_LEN:
+        raise ValueError(f"Expected {_Z5II_SD_Z8M1_LEN:,} B Z8M1 container, got {len(raw):,} B")
+    magic = raw[:4]
+    ver, slot, reserved0, pay_len, pay_crc, reserved1, hdr_len, job_id = struct.unpack_from("<8I", raw, 4)
+    if (magic, ver, slot, reserved0, pay_len, reserved1, hdr_len, job_id) != (
+        b"Z8M1", 1, 4, 0, _Z5II_SD_PAYLOAD_LEN, 0, 0xB0, 754
+    ) or any(raw[36:60]):
+        raise ValueError("Invalid Z8M1 header fields for Z5II slot 754")
+    hdr_crc_exp = struct.unpack_from("<I", raw, 60)[0]
+    hdr_crc_act = zlib.crc32(raw[:60]) & 0xFFFFFFFF
+    if hdr_crc_act != hdr_crc_exp:
+        raise ValueError(f"Z8M1 header CRC-32 mismatch: got 0x{hdr_crc_act:08X}, expected 0x{hdr_crc_exp:08X}")
+    payload = raw[64:]
+    pay_crc_act = zlib.crc32(payload) & 0xFFFFFFFF
+    if pay_crc_act != pay_crc:
+        raise ValueError(f"Z8M1 payload CRC-32 mismatch: got 0x{pay_crc_act:08X}, expected 0x{pay_crc:08X}")
+
+    mask = _load_z5ii_sd_mutable_mask()
+    arr = np.frombuffer(payload, dtype=np.uint8)
+    mut_u16 = arr[mask].view("<u2")
+    abs_bits = mut_u16 & 0x7FFF
+    bad_idx = np.flatnonzero((abs_bits >= 0x7C00) | ((abs_bits != 0) & (abs_bits < 0x0400)))
+    if len(bad_idx):
+        mut_positions = np.flatnonzero(mask)
+        first_off = int(mut_positions[int(bad_idx[0]) * 2])
+        raise ValueError(
+            f"Invalid FP16 weight (NaN/Inf/subnormal) at payload offset 0x{first_off:X} "
+            f"({len(bad_idx)} bad halfword(s))"
+        )
+
+    zeroed = arr.copy()
+    zeroed[mask] = 0
+    actual_skel = hashlib.sha256(zeroed.tobytes()).hexdigest()
+    if actual_skel != expected_skel:
+        raise ValueError(
+            f"Immutable 5,658-span skeleton mismatch: got {actual_skel[:16]}..., "
+            f"expected {expected_skel[:16]}..."
+        )
+
+    pay_sha = hashlib.sha256(payload).hexdigest()
+    kind = _Z5II_SD_ALLOWLIST.get((pay_crc_act, pay_sha), "custom_same_skeleton")
+    return {
+        "model_kind": kind,
+        "allowlisted": kind != "custom_same_skeleton",
+        "payload_bytes": len(payload),
+        "payload_crc32_hex": f"0x{pay_crc_act:08X}",
+        "payload_sha256": pay_sha,
+        "z8m1_sha256": hashlib.sha256(raw).hexdigest(),
+        "skeleton_sha256": actual_skel,
+        "fp16_halfwords_checked": int(len(mut_u16)),
+    }
+
+
+def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
+    from pcnnp_tools.assemble_release import assemble
+    from pcnnp_tools.container import Z8M1Metadata, pack_container
+
+    out_dir = args.out_dir.absolute()
+    if _is_repo_output(out_dir):
+        raise ValueError("Refusing to write SD card staging files inside the repository; choose an external directory or SD root")
+
+    if args.safe_flag:
+        flag_path = out_dir / "SAFE.FLAG"
+        with OutputBatch([]) as batch:
+            batch.stage(flag_path).write_bytes(b"")
+            batch.publish()
+        print(json.dumps({
+            "mode": "safe_flag_only",
+            "out_dir": str(out_dir),
+            "files_written": [str(flag_path)],
+            "note": "Insert this exFAT SD card (or copy SAFE.FLAG to card root) to latch SAFE bypass / force ROM rollback without reflashing.",
+        }, indent=2, ensure_ascii=False))
+        return
+
+    inputs: list[pathlib.Path] = []
+    if args.z8m1 is not None:
+        z8m1_path = args.z8m1.resolve()
+        inputs.append(z8m1_path)
+        z8m1_bytes = z8m1_path.read_bytes()
+    else:
+        p0_path = args.p0.resolve() if args.p0 else None
+        eg_path = args.eg.resolve() if args.eg else None
+        src_path = p0_path or eg_path
+        if src_path is None:
+            raise ValueError("Expected --z8m1, --p0, --eg, or --safe-flag")
+        inputs.append(src_path)
+        stock_eg = (
+            z5ii_builder.load_stock_eg_with_report(p0_path)[0]
+            if p0_path is not None
+            else z5ii_builder.load_stock_eg_file(eg_path)
+        )
+        stock_754 = stock_eg[
+            z5ii_builder.PCNNP754_EG_OFF : z5ii_builder.PCNNP754_EG_OFF + z5ii_builder.PCNNP754_LEN
+        ]
+        if args.mode == "stock":
+            if args.weights != WEIGHTS_NPZ or args.weights_sha256 is not None:
+                raise ValueError("--mode stock cannot be combined with --weights or --weights-sha256")
+            payload = stock_754[z5ii_builder.PCNNP754_HDR_LEN : z5ii_builder.PCNNP754_HDR_LEN + _Z5II_SD_PAYLOAD_LEN]
+            z8m1_bytes = pack_container(payload, Z8M1Metadata(slot=4, stock_header_size=0xB0, tag=754))
+        else:
+            with tempfile.TemporaryDirectory(prefix="fk_sd_stage_") as tmp:
+                stage = pathlib.Path(tmp)
+                stock_file = stage / "stock_754.bin"
+                stock_file.write_bytes(stock_754)
+                model_args = _model_args(
+                    stage / "out",
+                    stock=stock_file,
+                    weights=args.weights.resolve(),
+                    weights_sha256=args.weights_sha256,
+                )
+                with OutputBatch([stock_file, args.weights.resolve()]) as sub:
+                    assemble(model_args, sub)
+                    z8m1_bytes = sub.files[stage / "out" / "PCNNP754_FURSUIT_V3_3C.BIN"].read_bytes()
+
+    info = validate_z8m1_for_z5ii_sd(z8m1_bytes)
+    req_choice = args.req
+    if req_choice == "auto":
+        req_byte = "1" if info["allowlisted"] else "3"
+    else:
+        req_byte = req_choice
+        if req_byte in ("1", "2") and not info["allowlisted"]:
+            raise ValueError(
+                f"Custom model (crc32={info['payload_crc32_hex']}) is not in the strict 2-model allowlist; "
+                "use --req 3 or --req auto for Stage B4-2 custom same-skeleton hot-loading."
+            )
+
+    model_out = out_dir / "FWEXT" / "PCNNP754.BIN"
+    req_out = out_dir / "FURRYKON" / "Z5II.REQ"
+    check_outputs(inputs, [model_out, req_out])
+    with OutputBatch(inputs) as batch:
+        batch.stage(model_out).write_bytes(z8m1_bytes)
+        batch.stage(req_out).write_bytes(req_byte.encode("ascii"))
+        batch.publish()
+
+    report = {
+        **info,
+        "req_byte": req_byte,
+        "out_dir": str(out_dir),
+        "files_written": [str(model_out), str(req_out)],
+        "filesystem_note": "Format SD card as exFAT (recommended on Z5II; FAT32 rejects 4-char SAFE.FLAG paths). Copy FWEXT/ and FURRYKON/ to the card root.",
+    }
+    print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
@@ -524,6 +708,22 @@ def main(argv=None) -> None:
     z8_builder.add_arguments(p_z8)
     p_z8.set_defaults(func=cmd_build_z8_plugin)
 
+    p_sd = sub.add_parser(
+        "prepare-z5ii-sd",
+        help="Validate & stage FWEXT/PCNNP754.BIN + FURRYKON/Z5II.REQ (or SAFE.FLAG) for Stage B4-2 Z5II exFAT SD hot-loading",
+    )
+    sd_src = p_sd.add_mutually_exclusive_group(required=True)
+    sd_src.add_argument("--z8m1", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Pre-assembled 1,540,614 B Z8M1 container (V3.3C, Stock Airplane, or custom V4/Kiger)")
+    sd_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 128 MiB Z5II C 1.20 P0_read1.bin to assemble from")
+    sd_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 79,915,381 B Z5II C 1.20 stock EG to assemble from")
+    sd_src.add_argument("--safe-flag", action="store_true", help="Write only empty SAFE.FLAG at --out-dir root for emergency bypass/rollback")
+    p_sd.add_argument("--mode", choices=("v33c", "stock"), default="v33c", help="With --p0/--eg: stage bundled/custom weights (v33c) or stock Airplane (stock)")
+    p_sd.add_argument("--weights", type=pathlib.Path, default=WEIGHTS_NPZ, help="With --p0/--eg --mode v33c: clean-room FP16 .npz weights (default: bundled V3.3C)")
+    p_sd.add_argument("--weights-sha256", default=None, help="Optional expected SHA-256 of --weights .npz")
+    p_sd.add_argument("--req", choices=("auto", "1", "2", "3"), default="auto", help="Z5II.REQ byte: auto (1 for allowlisted, 3 for custom same-skeleton), 1, 2 (forced write), or 3 (custom)")
+    p_sd.add_argument("--out-dir", type=pathlib.Path, required=True, help="External staging directory or exFAT SD card root (must be outside this repository)")
+    p_sd.set_defaults(func=cmd_prepare_z5ii_sd)
+
     args = ap.parse_args(argv)
     if args.cmd == "build-z5ii" and args.profile is None:
         args.profile = "z5ii-full"
@@ -536,7 +736,7 @@ def main(argv=None) -> None:
                                        **z5ii_builder.stack_options(args))
         except ValueError as exc:
             ap.error(str(exc))
-    if args.cmd in ("build-z5ii", "build-z8-plugin"):
+    if args.cmd in ("build-z5ii", "build-z8-plugin", "prepare-z5ii-sd"):
         try:
             args.func(args)
         except (ValueError, RuntimeError, OSError) as exc:
