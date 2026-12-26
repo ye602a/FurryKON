@@ -27,11 +27,14 @@ Use the on-device version and build tag to identify the firmware.
 ### B4-1 opt-in (offline experiment)
 
 Use `--with-sd-loader-b41` in place of `--with-sd-loader-ro` for the
-`sd-b41` plugin. Duplicate or conflicting switches fail. B4-1 uses
+`sd-b41` plugin. Duplicate or conflicting switches fail. B4-2 uses
 `FK_SD_ENABLE_754_WRITE=1` and the same card layout as B4-0, with exactly
 one request byte plus EOF. ASCII `1` accepts an exact live match without
-writing. ASCII `2` forces the full transaction even on a match. Both use
-the same two-model allowlist. The installed ROM body is the recovery source.
+writing (or swaps an allowlisted model). ASCII `2` forces the full transaction
+even on a match (allowlisted models). ASCII `3` accepts any custom Z8M1 model
+that passes full header/payload CRC-32, 10,614 B exact structural skeleton
+verification (111,806 fixed bytes), and all 714,372 mutable FP16 checks
+(zero NaN/Inf/subnormal). The installed ROM body is the recovery source.
 
 The worker checks a 4 MiB Pool 0 tail floor before staging 1,540,608 bytes.
 It validates the complete candidate, closes the file and rescans both drives.
@@ -59,12 +62,14 @@ diagnostic bitmap (`bits 0..8` queue checks, `9..15` service count,
 backs off 4 polls (~2 s) while still polling flags/request/unplug so PTP
 status queries stay responsive. Only the NC body at `[0xA013CC0B0, 0xA01544276)` is written.
 After DSB SY, all bytes are compared and CRC32 is computed on the actual
-readback. Header hashes, boot state and quiescence must still match.
+64-bit NC DRAM readback (plus the 6-byte tail). Header hashes, boot state
+and quiescence must still match.
 
 ACTIVE (7) polls flags and the exact request without rereading the model.
 I/O loss (including 0x80005011), a changed request or mount, or a safety
-flag requests restoration. Busy rollback remains visible and retries without
-card access. SAFE is latched only after successful ROM restoration.
+flag latches SAFE immediately when live 754 was never modified (`live_gen == 0`
+and `live_754_crc32 == rom_crc32`), or requests full ROM restoration when live
+754 was written. Busy rollback remains visible and retries without card access. SAFE is latched only after successful ROM restoration.
 A failed write keeps admission closed through recovery. Failed recovery
 parks the registered worker in FAULT_ISOLATED (8), with gate state 6,
 rollback pending and SAFE clear. A persistent observer gap can prevent

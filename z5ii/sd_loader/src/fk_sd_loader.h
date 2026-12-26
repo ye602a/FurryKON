@@ -144,7 +144,7 @@ _Static_assert(offsetof(struct fk_control, registered_id) == 0x58 &&
 #if FK_SD_ENABLE_754_WRITE
 _Static_assert(offsetof(struct fk_ipu, gate_word) == 108 &&
                offsetof(struct fk_ipu, service) == 116, "gate ABI");
-#define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.1.1-rw"
+#define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.2-rw"
 #define FK_BUILD_PROOF 0u
 uint64_t fk_pool_tail(void);
 int fk_boot_ready(void);

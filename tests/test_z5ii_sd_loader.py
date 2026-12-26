@@ -266,7 +266,7 @@ class ObserverTests(unittest.TestCase):
         self.assertIn("-DFK_SD_ENABLE_754_WRITE=1", doc["flags"])
         self.assertEqual(doc["build_tag"], sd.build_tag(sd.sources(), True))
         b41_raw = struct.pack(f"<{len(doc['words'])}I", *doc["words"])
-        self.assertIn(b"FurryKON v1.3.0-b4.1.1-rw\0", b41_raw)
+        self.assertIn(b"FurryKON v1.3.0-b4.2-rw\0", b41_raw)
         self.assertNotIn("fk_hook_post", ro["elf"][0]["symbols"])
         stock = stock_fixture(layer["ipu_hooks"])
         for move in (False, True):

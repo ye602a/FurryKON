@@ -438,7 +438,7 @@ static int scan(struct fk_control *c, const struct fk_rom *api, unsigned *reques
         error = read_exact(c, api, fd, 1);
 #if FK_SD_ENABLE_754_WRITE
         if (!error) {
-            if (c->buffer[0] != '1' && c->buffer[0] != '2') error = FK_REQUEST;
+            if (c->buffer[0] < '1' || c->buffer[0] > '3') error = FK_REQUEST;
             c->scanned = (i << 8) | c->buffer[0];
         }
 #else
@@ -536,7 +536,11 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     if (c->candidate_crc != little(h+20)) return FK_PAYLOAD_CRC;
     if (mismatch) return mismatch;
     t->proof_flags |= FK_SKELETON_VERIFIED;
+#if FK_SD_ENABLE_754_WRITE
+    if ((uint8_t)c->request != '3' && !allowed(c->candidate_sha, ~crc)) return FK_SHA;
+#else
     if (!allowed(c->candidate_sha, ~crc)) return FK_SHA;
+#endif
     return FK_OK;
 }
 
@@ -565,7 +569,15 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
         if (!error) error = scan(c, api, &active);
         if (!error && (!active || c->scanned != c->request)) error = FK_CHANGED;
         if (!error && !healthy(c)) error = FK_BUSY_IPU;
-        if (error) rollback(c, api, error, 0, 0);
+        if (error) {
+            if (!c->telemetry.live_gen &&
+                c->telemetry.live_754_crc32 == c->telemetry.rom_crc32) {
+                c->activated = 0;
+                record(c, FK_SAFE, error);
+            } else {
+                rollback(c, api, error, 0, 0);
+            }
+        }
         else if (c->telemetry.first_new_job_seq &&
                  LOAD(c->ipu.completes) >= c->telemetry.first_new_job_seq && !LOAD(c->ipu.gap))
             c->telemetry.proof_flags |= FK_JOB_AFTER_PUBLISH;
@@ -700,10 +712,16 @@ void fk_worker(struct fk_control *c)
         if (fk_api.delay(500)) {
             __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
 #if FK_SD_ENABLE_754_WRITE
-            if (c->activated) rollback(c, &fk_api, FK_SLEEP, 0, 0);
-            else
-#endif
+            if (c->activated && (c->telemetry.live_gen ||
+                c->telemetry.live_754_crc32 != c->telemetry.rom_crc32))
+                rollback(c, &fk_api, FK_SLEEP, 0, 0);
+            else {
+                c->activated = 0;
                 record(c, FK_SAFE, FK_SLEEP);
+            }
+#else
+            record(c, FK_SAFE, FK_SLEEP);
+#endif
             __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
 #if FK_SD_ENABLE_754_WRITE
             if (c->telemetry.rollback_pending) continue;

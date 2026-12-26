@@ -276,7 +276,21 @@ static int transfer(struct fk_control *c, const uint8_t *source, uint32_t expect
     t->last_copy_us = elapsed_us(ticks() - begin_copy);
     t->bytes_written = FK_PAYLOAD;
     uint32_t crc = ~0u, failure = UINT32_MAX;
-    for (i = 0; i < FK_PAYLOAD; ++i) {
+    for (i = 0; i + 8 <= FK_PAYLOAD; i += 8) {
+        bulk_word got = *(const volatile bulk_word *)(dst + i);
+        bulk_word exp = *(const bulk_word *)(source + i);
+        if (got != exp && failure == UINT32_MAX) {
+            bulk_word diff = got ^ exp;
+            unsigned b = 0;
+            while (!(diff & 0xffu)) { diff >>= 8; ++b; }
+            failure = i + b;
+        }
+        for (unsigned b = 0; b < 8; ++b) {
+            crc = readback_crc(crc, (uint8_t)got);
+            got >>= 8;
+        }
+    }
+    for (; i < FK_PAYLOAD; ++i) {
         uint8_t value = dst[i];
         if (value != source[i] && failure == UINT32_MAX) failure = i;
         crc = readback_crc(crc, value);
@@ -318,7 +332,7 @@ static void rollback(struct fk_control *c, const struct fk_rom *api, int why,
 static int publish(struct fk_control *c, const struct fk_rom *api, int same)
 {
     struct fk_telemetry *t = &c->telemetry;
-    if (same && (uint8_t)c->request == '1' && healthy(c)) {
+    if (same && (uint8_t)c->request != '2' && healthy(c)) {
         t->proof_flags |= FK_LIVE_READBACK_VALID;
         return 1;
     }

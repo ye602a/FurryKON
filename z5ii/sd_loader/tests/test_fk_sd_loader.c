@@ -18,14 +18,14 @@ static _Alignas(8) uint8_t rom[FK_SLOT];
 _Alignas(8) uint8_t fk_test_slot[FK_SLOT];
 int fk_test_queues_idle;
 uint32_t fk_test_queue_fail_mask;
-static int damage, outstanding, fail_stage, cancel_gate, writes;
+static int damage, damage_offset = FK_PAYLOAD - 1, outstanding, fail_stage, cancel_gate, writes;
 static uint64_t tail_record[8];
 void fk_test_after_write(void)
 {
     CHECK(control.ipu.gate_word == (1u << 31) && !control.safe_latched);
     ++writes;
     if (damage) {
-        fk_test_slot[FK_HEADER + FK_PAYLOAD - 1] ^= 1;
+        fk_test_slot[FK_HEADER + damage_offset] ^= 1;
         --damage;
     }
 }
@@ -717,7 +717,12 @@ static void gated(void)
 {
     struct fk_telemetry *t = &control.telemetry;
     reset(1); expect(FK_ACTIVE, FK_OK);
-    CHECK(!writes && !t->commit_count && !t->bytes_written && (t->proof_flags & 6) == 6);
+    CHECK(!writes && !t->commit_count && !t->live_gen && !t->bytes_written && (t->proof_flags & 6) == 6);
+    /* Noop eject/flag must transition to SAFE immediately without rewriting ROM. */
+    fs.flags = 1;
+    fk_poll(&control, &fk_api);
+    CHECK(control.state == FK_SAFE && control.last_err == FK_FLAG && !writes &&
+          !t->rollback_count && !t->live_gen && !control.activated);
     reset(1); fail_stage = 1; expect(FK_REJECTED, FK_STAGING_FAILED);
     reset(1); tail_record[2] = 4194303; expect(FK_REJECTED, FK_STAGING_FAILED);
     reset(1); fs.req = "2"; control.ipu.gate_word = 3; expect(FK_WAIT, FK_BUSY_IPU);
@@ -755,9 +760,13 @@ static void gated(void)
         else expect(FK_WAIT, FK_BUSY_IPU);
         CHECK(!writes && control.ipu.gate_word == (fault == 4 ? 1u << 30 : 0));
     }
-    reset(1); fs.req = "2"; damage = 1; expect(FK_SAFE, FK_READBACK_FAILED);
+    reset(1); fs.req = "2"; damage_offset = FK_PAYLOAD - 1; damage = 1; expect(FK_SAFE, FK_READBACK_FAILED);
     CHECK(writes == 2 && !t->commit_count && t->rollback_count == 1 &&
           t->last_failure_offset == FK_PAYLOAD-1 && !memcmp(rom,fk_test_slot,FK_SLOT));
+    reset(1); fs.req = "2"; damage_offset = 59; damage = 1; expect(FK_SAFE, FK_READBACK_FAILED);
+    CHECK(writes == 2 && !t->commit_count && t->rollback_count == 1 &&
+          t->last_failure_offset == 59 && !memcmp(rom,fk_test_slot,FK_SLOT));
+    damage_offset = FK_PAYLOAD - 1;
     reset(1); fs.req = "2"; damage = 2; expect(FK_FAULT_ISOLATED, FK_READBACK_FAILED);
     fk_poll(&control, &fk_api);
     CHECK(writes == 2 && !t->rollback_count && t->rollback_pending &&
@@ -834,6 +843,29 @@ int main(int argc, char **argv)
         file[64+59]^=0x80;  /* legal sign change, unknown SHA, valid CRC */
         seal(); reset(1); expect(FK_REJECTED,FK_SHA);
         CHECK(control.telemetry.proof_flags==(192 | FK_BUILD_PROOF) && !control.verified_crc32);
+#if FK_SD_ENABLE_754_WRITE
+        /* REQ='3' unlocks arbitrary same-skeleton FP16-valid models while keeping full ROM rollback. */
+        reset(1); fs.req = "3"; expect(FK_ACTIVE, FK_OK);
+        CHECK(writes == 1 && control.telemetry.commit_count == 1 && control.telemetry.live_gen == 1 &&
+              control.verified_crc32 == control.candidate_crc &&
+              !memcmp(fk_test_slot + FK_HEADER, file + 64, FK_PAYLOAD));
+        fs.flags = 1;
+        fk_poll(&control, &fk_api);
+        CHECK(control.state == FK_SAFE && control.telemetry.rollback_count == 1 &&
+              !memcmp(rom, fk_test_slot, FK_SLOT));
+        /* REQ='3' must still hard-reject skeleton corruption and invalid FP16 weights. */
+        file[64 + 0] ^= 1; seal();
+        reset(1); fs.req = "3"; expect(FK_REJECTED, FK_SKELETON_MISMATCH);
+        CHECK(!writes && control.telemetry.last_failure_offset == 0);
+        file[64 + 0] ^= 1;
+        uint16_t bad_nan = 0x7e00;
+        uint8_t saved2[2];
+        memcpy(saved2, file + 64 + 58, 2);
+        memcpy(file + 64 + 58, &bad_nan, 2); seal();
+        reset(1); fs.req = "3"; expect(FK_REJECTED, FK_FP16_INVALID);
+        CHECK(!writes && control.telemetry.last_failure_offset == 58);
+        memcpy(file + 64 + 58, saved2, 2);
+#endif
         file[64+59]^=0x80; seal();
         rom[0]^=1;
         reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);
