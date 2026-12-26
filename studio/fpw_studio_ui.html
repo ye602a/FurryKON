@@ -826,7 +826,7 @@ body.lightbox-dim .inspector { width: 0; padding: 0; border-left-width: 0; opaci
               </div>
               <div class="card-meta" id="sd-legacy" hidden></div>
               <details id="sd-b4" open hidden>
-                <summary><span id="sd-lock" role="status"></span><span>B4-0 · IPU 静默与骨架校验</span></summary>
+                <summary><span id="sd-lock" role="status"></span><span id="sd-title">B4-0 · IPU 静默与骨架校验</span></summary>
                 <dl>
                   <dt>门控 / 原因</dt><dd class="metric-v" id="sd-gate"></dd>
                   <dt>754 提交 / 完成 / 在途峰值</dt><dd class="metric-v" id="sd-jobs"></dd>
@@ -1043,6 +1043,9 @@ function renderB4(s, en) {
       (en ? "FKB3 v2 · No IPU telemetry" : "FKB3 v2 · 无 IPU 遥测");
     return;
   }
+  const rw = s.build_tag?.startsWith("b41-");
+  sdEl("title").textContent = rw ? (en ? "B4-1 · IPU gate and ROM rollback" : "B4-1 · IPU 门控与 ROM 回滚") :
+    (en ? "B4-0 · IPU Quiesce & Skeleton" : "B4-0 · IPU 静默与骨架校验");
   const lock = sdEl("lock");
   lock.textContent = b.snapshot_consistent ? "CONSISTENT" : "INCONSISTENT";
   lock.className = "metric-v sd-pill " + (b.snapshot_consistent ? "good" : "err");
@@ -1056,6 +1059,8 @@ function renderB4(s, en) {
   sdEl("times").textContent = [b.last_verify_us, b.last_gate_us, b.max_gate_us].join(" / ");
   sdEl("crcs").textContent = b.rom_crc32_hex + " / " + b.candidate_crc32_hex;
   sdEl("live").textContent = b.live_754_crc32_hex;
+  sdEl("live").className = "metric-v" + (rw ? " sd-pill " +
+    (s.state_name === "FAULT_ISOLATED" ? "err" : b.snapshot_consistent && (b.proof_flags & 2) ? "good" : "") : "");
   sdEl("offset").textContent = b.last_failure_offset_hex;
   sdEl("offset").classList.toggle("err", !!b.last_failure_offset);
   const labels = {
@@ -1068,6 +1073,20 @@ function renderB4(s, en) {
   const proofs = sdEl("proofs");
   proofs.title = b.proof_flags_hex;
   proofs.replaceChildren();
+  if (rw) {
+    const counters = [
+      ["commit_count", en ? "Commits" : "提交", b.commit_count],
+      ["rollback_count", en ? "Rollbacks" : "回滚", b.rollback_count],
+      ["rollback_pending", en ? "Rollback pending" : "等待回滚", b.rollback_pending],
+    ];
+    for (const [key, label, value] of counters) {
+      const badge = document.createElement("span");
+      badge.title = key;
+      badge.textContent = label + " " + value;
+      badge.className = "metric-v sd-pill" + (key === "rollback_pending" && value ? " warn" : "");
+      proofs.append(badge);
+    }
+  }
   for (const name of b.proof_flags_decoded) {
     const badge = document.createElement("span");
     badge.title = name;
@@ -1101,7 +1120,7 @@ function renderSdDiag() {
   pill.textContent = status === "reading" ? (en ? "Reading…" : "读取中…") :
     status === "ok" ? (s.state_name || (en ? "FKSD absent" : "无 FKSD")) : (labels[status] || status) + code;
   const inconsistent = s?.b4?.snapshot_consistent === false;
-  const tone = inconsistent ? "warn" : status === "ok" ? ({VERIFIED_READONLY:"good", SAFE:"warn", REJECTED:"err"}[s.state_name] || "") :
+  const tone = inconsistent ? "warn" : status === "ok" ? ({VERIFIED_READONLY:"good", ACTIVE:s.b4?.rollback_pending ? "warn" : "good", FAULT_ISOLATED:"err", SAFE:"warn", REJECTED:"err"}[s.state_name] || "") :
     (["idle","reading","disconnected"].includes(status) ? "" : "warn");
   pill.className = "metric-v sd-pill " + tone;
   pill.title = d.error || "";

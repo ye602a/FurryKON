@@ -1,5 +1,5 @@
 /* FurryKON | CC BY-NC-SA 4.0 with EXCEPTIONS.md
- * Hot path: no C, SIMD, native locks, MMIO or retry loops. Each displaced
+ * Hot path: no C, SIMD, native locks, MMIO or unbounded waits. Each displaced
  * BL uses BL to this stub and B to the original callee, retaining its LR.
  * Other sites use B in both directions and replay one instruction. */
 .section .text.ipu,"ax"
@@ -29,9 +29,96 @@ fk_resume_\name:
     b .                        // Builder binds after placement.
 .endm
 
+#if FK_SD_ENABLE_754_WRITE
+// AAPCS function entries. Keep the original LR across native tail calls.
+// 9518 only probes. 9528 and the eight single checks acquire on success.
+.global fk_hook_ready
+fk_hook_ready:
+    stp x19, x30, [sp, #-16]!
+    mov w8, #0
+    bl observe_ipu
+    cbz w8, native_only
+    add x19, x15, #108
+    ldar w10, [x19]
+    tbnz w10, #31, deny
+    // An irrecoverable observer gap retires this boot's accounting.
+    // CLOSED still takes priority, including permanent fault isolation.
+    tbnz w10, #30, native_only
+    cmp w8, #6
+    b.eq native_only
+    bl native_ready
+    tbz w0, #0, ready_out
+    mov w11, #32
+1:  ldaxr w10, [x19]
+    tbnz w10, #31, deny
+    tbnz w10, #30, untracked
+    cmp w10, #768
+    b.hs deny
+    add w10, w10, #1
+    stlxr w12, w10, [x19]
+    cbz w12, ready_out
+    subs w11, w11, #1
+    b.ne 1b
+    b deny
+untracked:
+    clrex
+    b ready_out
+deny:
+    clrex
+    mov w0, #0
+    add x10, x19, #4
+    mov w11, #32
+2:  ldaxr w12, [x10]
+    add w12, w12, #1
+    stlxr w13, w12, [x10]
+    cbz w13, ready_out
+    subs w11, w11, #1
+    b.ne 2b
+    sub x15, x19, #108
+    bl lost
+ready_out:
+    ldp x19, x30, [sp], #16
+    ret
+native_only:
+    ldp x19, x30, [sp], #16
+native_ready:
+    mov x8, #0xaf60
+resume ready
+
+// AAE0 null and AB84 return (including A8E4 tail branch) are exclusive.
+// The service wrapper spans AEAC -> C594 and all reply/retirement paths.
+.macro wrap name, service=0
+.global fk_hook_\name
+fk_hook_\name:
+    stp x29, x30, [sp, #-16]!
+.if \service
+    mov w8, #8
+    bl observe_ipu
+.endif
+    bl native_\name
+.ifc \name,take
+    cbnz x0, 1f
+.endif
+    mov w8, #(7 + 2 * \service)
+    bl observe_ipu
+1:  ldp x29, x30, [sp], #16
+    ret
+native_\name:
+.if \service
+    sub sp, sp, #128
+.else
+    str x20, [sp, #-32]!
+.endif
+resume \name
+.endm
+wrap take
+wrap post
+wrap service, 1
+#else
 observe ready, 0
     mov x8, #0xaf60
 resume ready
+#endif
 observe submit4, 1
     orr w8, wzr, #31
 resume submit4
@@ -50,16 +137,32 @@ resume reset
 
 observe_ipu:
     cbnz w8, 2f
+#if FK_SD_ENABLE_754_WRITE
+    ldr x9, [sp, #8]
+#else
     ldr x9, [sp, #88]
+#endif
     sub x9, x9, #4
     mov x10, #0x40c80000
     sub x9, x9, x10
     .irp caller,0x8c20,0x8f14,0x91f0,0x9518,0x9528,0x9d00,0xa06c,0xa3cc,0xa654,0xa7f8
     mov w10, #\caller
     cmp x9, x10
+#if FK_SD_ENABLE_754_WRITE
+    b.eq known
+#else
     b.eq done
+#endif
     .endr
     b locate
+#if FK_SD_ENABLE_754_WRITE
+known:
+    mov w10, #0x9518
+    cmp x9, x10
+    mov w8, #5
+    cinc w8, w8, eq
+    b locate
+#endif
 2:  cmp w8, #3
     b.ne locate
     ldr x9, =0xa013cc000
@@ -78,7 +181,14 @@ locate:
     movk w13, #0x4453, lsl #16
 next:
     cmp w12, #768
+#if FK_SD_ENABLE_754_WRITE
+    b.lo 1f
+    mov w8, #0
+    ret
+1:
+#else
     b.hs done
+#endif
     add w12, w12, #1
     ldp x14, x15, [x9, #16]!
     cmp x14, x12
@@ -117,6 +227,39 @@ next:
     b.ne next
     add x15, x15, #0x300
 
+#if FK_SD_ENABLE_754_WRITE
+    cmp w8, #5
+    b.lo counters
+    cmp w8, #7
+    b.lo done
+    add x9, x15, #108
+    b.eq release_admission
+    add x9, x15, #116
+    cmp w8, #8
+    b.ne release_admission
+    mov w10, #1
+    b adjust
+release_admission:
+    mov w10, #-1
+adjust:
+    mov w11, #32
+1:  ldaxr w12, [x9]
+    tbnz w12, #30, abandon
+    and w13, w12, #0x7fffffff
+    add w13, w13, w10
+    cmp w13, #768
+    b.hi lost
+    add w12, w12, w10
+    stlxr w14, w12, [x9]
+    cbz w14, done
+    subs w11, w11, #1
+    b.ne 1b
+    b lost
+abandon:
+    clrex
+    ret
+counters:
+#endif
 // One bounded attempt. A lost observation permanently taints this boot.
 // w16 holds the odd generation until all counter stores are published.
     ldaxr w16, [x15]

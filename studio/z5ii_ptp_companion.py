@@ -25,10 +25,12 @@ FK_KNOWN_PAYLOAD_DIGESTS = {
     "V3.3C": {"crc32": 0xEEDC884B, "sha256": "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"},
     "stock": {"crc32": 0xA00B1350, "sha256": "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d"},
 }
-FK_STATES = ("BASE", "WAIT", "SCAN", "READ", "VERIFIED_READONLY", "SAFE", "REJECTED")
+FK_STATES = ("BASE", "WAIT", "SCAN", "READ", "VERIFIED_READONLY", "SAFE", "REJECTED",
+             "ACTIVE", "FAULT_ISOLATED")
 FK_ERRORS = ("OK", "MOUNT", "FLAG", "IO", "REQUEST", "CONFLICT", "CHANGED", "SIZE",
              "FORMAT", "HEADER_CRC", "PAYLOAD_CRC", "SHA", "SLEEP", "REGISTER",
-             "SKELETON_MISMATCH", "FP16_INVALID", "ROM_MISMATCH", "BUSY_IPU")
+             "SKELETON_MISMATCH", "FP16_INVALID", "ROM_MISMATCH", "BUSY_IPU",
+             "STAGING_FAILED", "READBACK_FAILED")
 FK_GATE_STATES = ("OPEN", "OBSERVING", "DRAINING", "CLOSED_IDLE", "WRITING", "RESTORING", "FAULT_ISOLATED")
 FK_TRANSITION_REASONS = ("NONE", "BOOT_INIT", "OBSERVE_TICK", "PRECHECK_FAIL", "GATE_BUSY",
                          "MEDIA_CHANGED", "SAFE_FLAG", "DMA_OBSERVED", "RESET_OBSERVED",
@@ -444,7 +446,8 @@ def main() -> None:
             b4 = snap["b4"]
             if b4:
                 lock = "CONSISTENT" if b4["snapshot_consistent"] else "INCONSISTENT (exclude from verdict)"
-                print(f"B4-0 {lock} | {b4['gate_state_name']} / {b4['transition_reason_name']} | "
+                stage = "B4-1" if snap["build_tag"].startswith("b41-") else "B4-0"
+                print(f"{stage} {lock} | {b4['gate_state_name']} / {b4['transition_reason_name']} | "
                       f"754 submit/complete/peak: {b4['submit_754']}/{b4['complete_754']}/{b4['inflight_peak']} | "
                       f"waits/blocked: {b4['quiesce_waits']}/{b4['blocked_submits']}")
                 print(f"CRC ROM/candidate/live: {b4['rom_crc32_hex']}/{b4['candidate_crc32_hex']}/"

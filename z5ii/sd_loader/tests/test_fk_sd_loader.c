@@ -12,7 +12,25 @@ static uint8_t file[64 + FK_PAYLOAD + 1], digest[32], volumes[2 * FK_VOL_STRIDE]
 #define STATUS(i) volumes[(i) * FK_VOL_STRIDE + FK_VOL_STATUS]
 #define NAME(i) ((char *)volumes + (i) * FK_VOL_STRIDE + FK_VOL_NAME)
 static uint32_t ready;
-static uint8_t rom[FK_SLOT];
+static _Alignas(8) uint8_t rom[FK_SLOT];
+#if FK_SD_ENABLE_754_WRITE
+#define SUCCESS FK_ACTIVE
+_Alignas(8) uint8_t fk_test_slot[FK_SLOT];
+int fk_test_queues_idle;
+static int damage, outstanding, fail_stage, cancel_gate, writes;
+static uint64_t tail_record[8];
+void fk_test_after_write(void)
+{
+    CHECK(control.ipu.gate_word == (1u << 31) && !control.safe_latched);
+    ++writes;
+    if (damage) {
+        fk_test_slot[FK_HEADER + FK_PAYLOAD - 1] ^= 1;
+        --damage;
+    }
+}
+#else
+#define SUCCESS FK_VERIFIED_READONLY
+#endif
 static uintptr_t registry[2*769], base;
 static uint8_t pool[FK_ALLOC+1];
 static uint32_t pool_bytes = sizeof(pool);
@@ -28,6 +46,14 @@ static struct {
 
 static void *allocate(uint32_t size, uint32_t id)
 {
+#if FK_SD_ENABLE_754_WRITE
+    if (size == 1540608) {
+        CHECK(!id && !outstanding && !(control.ipu.gate_word >> 31));
+        if (fail_stage) return NULL;
+        ++outstanding;
+        return malloc(size);
+    }
+#endif
     CHECK(size == FK_ALLOC && !id);
     allocs++;
     return oom ? NULL : pool + 1;
@@ -35,6 +61,14 @@ static void *allocate(uint32_t size, uint32_t id)
 
 static void release(void *raw)
 {
+#if FK_SD_ENABLE_754_WRITE
+    if (raw != pool + 1) {
+        CHECK(raw == control.staging_raw && outstanding == 1);
+        free(raw);
+        --outstanding;
+        return;
+    }
+#endif
     CHECK(raw == pool + 1);
     released++;
 }
@@ -70,7 +104,7 @@ static int32_t open_ro(const char *p, uint32_t mode, uint32_t attr)
     unsigned drive = p[0] - 'A';
     CHECK(drive < 2 && p[1]==':' && p[2]=='\\');
     CHECK((STATUS(0) && *NAME(0) == p[0]) || (STATUS(1) && *NAME(1) == p[0]));
-    if (++fs.opens == fs.fail_open) return -9;
+    if (++fs.opens == fs.fail_open) return (int32_t)0x80005011u;
     if (fs.change_during_scan) STATUS(1) = 1;
     fs.offset = 0;
     if (!strcmp(p+3,"FURRYKON\\Z5II.REQ")) {
@@ -157,6 +191,15 @@ static int32_t read_ro(int32_t fd, void *p, uint32_t n, uint32_t *got)
 static int32_t delay(uint32_t ticks)
 {
     CHECK(ticks == 1 || ticks == 500);
+#if FK_SD_ENABLE_754_WRITE
+    if (control.ipu.gate_word >> 31) {
+        if (cancel_gate == 1) ready = 0;
+        if (cancel_gate == 2) ++control.ipu.dma;
+        if (cancel_gate == 3) ++control.ipu.resets;
+        if (cancel_gate == 4) control.ipu.gap = 1;
+        if (cancel_gate == 5) fk_test_slot[0] ^= 1;
+    }
+#endif
     ++fs.delays;
     return fs.delay_error;
 }
@@ -170,9 +213,18 @@ const struct fk_rom fk_api = {
 
 static void reset(unsigned mask)
 {
+#if FK_SD_ENABLE_754_WRITE
+    CHECK(!outstanding && !control.staging_raw);
+    damage = fail_stage = cancel_gate = writes = 0;
+    base = fk_test_handle = (uintptr_t)tail_record;
+    pool_bytes = sizeof(tail_record);
+    tail_record[2] = 0x9bcde0;
+    fk_test_queues_idle = 1;
+    memcpy(fk_test_slot, rom, FK_SLOT);
+#endif
     memset(&control,0,sizeof(control));
     control.telemetry.last_failure_offset = UINT32_MAX;
-    control.telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
+    control.telemetry.proof_flags = FK_BUILD_PROOF;
     memset(&fs,0,sizeof(fs));
     ready = 1;
     strcpy(NAME(0), "A:");
@@ -190,6 +242,9 @@ static void expect(unsigned state, unsigned error)
     fk_poll(&control, &fk_api);
     fk_poll(&control, &fk_api);
     CHECK(fs.pre == fs.reads && fs.post == fs.reads);
+#if FK_SD_ENABLE_754_WRITE
+    CHECK(!outstanding && !control.staging_raw);
+#endif
     CHECK(control.state == state && control.last_err == error);
     CHECK(control.safe_latched == (state == FK_SAFE));
     CHECK(!fs.active && control.opened == fs.closes && control.closed == fs.closes);
@@ -199,7 +254,7 @@ static void expect(unsigned state, unsigned error)
         CHECK(last.error == error && last.detail == computed && control.candidate_crc == computed);
         CHECK(!memcmp(control.verified_sha256, (uint8_t[32]){0}, 32));
     }
-    if (state != FK_VERIFIED_READONLY) CHECK(!control.activated && !control.verified_crc32);
+    if (state != SUCCESS) CHECK(!control.activated && !control.verified_crc32);
     cases++;
 }
 
@@ -232,7 +287,7 @@ static void containers(void)
     fk_sha256(file+64,FK_PAYLOAD,digest);
     reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);
     fk_test_digest = digest;
-    reset(1); fs.limit = 37; fs.reenter = 1; expect(FK_VERIFIED_READONLY,0);
+    reset(1); fs.limit = 37; fs.reenter = 1; expect(SUCCESS,0);
     CHECK(!memcmp(control.verified_sha256,digest,32) && control.bytes_read == FK_PAYLOAD);
     fk_poll(&control,&fk_api);
     CHECK(fs.models == 1 && !fs.reenter);
@@ -240,8 +295,8 @@ static void containers(void)
     fk_poll(&control,&fk_api);
     CHECK(control.safe_latched && fs.models == 1 && !fs.active);
     cases++;
-    reset(2); expect(FK_VERIFIED_READONLY,0);
-    reset(3); fs.requests = 1; expect(FK_VERIFIED_READONLY,0);
+    reset(2); expect(SUCCESS,0);
+    reset(3); fs.requests = 1; expect(SUCCESS,0);
     for (unsigned i = 0; i < 60; i++) {
         if (i >= 20 && i < 24) continue;
         reset(1); file[i] ^= 0x80; put(60,fk_crc32(file,60));
@@ -268,7 +323,7 @@ static void volume_order(void)
     reset(1);
     *NAME(0) = 'B';
     fs.requests = 2;
-    expect(FK_VERIFIED_READONLY, FK_OK);
+    expect(SUCCESS, FK_OK);
     CHECK(control.slot_states == 0x100 && fs.paths == 0xf0 && fs.opens == 11 && fs.models == 1);
     CHECK(fs.initial == 1 && fs.full_chunks == (FK_PAYLOAD - 448) / FK_CHUNK);
     CHECK(fs.tail == (FK_PAYLOAD - 448) % FK_CHUNK && fs.delays == FK_PAYLOAD / 16384);
@@ -277,7 +332,7 @@ static void volume_order(void)
     *NAME(0) = 'B';
     *NAME(1) = 'A';
     fs.requests = 1;
-    expect(FK_VERIFIED_READONLY, FK_OK);
+    expect(SUCCESS, FK_OK);
     CHECK(control.slot_states == 0x101 && fs.paths == 0xff && fs.models == 1);
     for (int i = 0; i < 2; ++i) {
         reset(3);
@@ -311,7 +366,7 @@ static void mount_transitions(void)
     ready = 1;
     wait_without_io();
     fk_poll(&control, &fk_api);
-    CHECK(control.state == FK_VERIFIED_READONLY && control.activated && fs.models == 1);
+    CHECK(control.state == SUCCESS && control.activated && fs.models == 1);
     CHECK(!fs.active && fs.closes == control.opened);
     cases++;
 
@@ -323,7 +378,7 @@ static void mount_transitions(void)
     ready = 1;
     wait_without_io();
     fk_poll(&control, &fk_api);
-    CHECK(control.state == FK_VERIFIED_READONLY && !control.safe_latched);
+    CHECK(control.state == SUCCESS && !control.safe_latched);
     CHECK(!fs.active && fs.closes == control.opened);
     cases++;
 
@@ -342,7 +397,7 @@ static void mount_transitions(void)
             CHECK(control.state == FK_SAFE && control.last_err == FK_CONFLICT);
             CHECK(control.safe_latched && !control.activated && !fs.models);
         } else {
-            CHECK(control.state == FK_VERIFIED_READONLY && control.last_err == FK_OK);
+            CHECK(control.state == SUCCESS && control.last_err == FK_OK);
             CHECK(!control.safe_latched && control.activated && fs.models == 1);
         }
         cases++;
@@ -485,11 +540,11 @@ static void snapshot(unsigned flags, unsigned response)
     const uint32_t header[] = {0x33424b46, 2, 4096, flags | 8, (flags & 4) ? 0x9bcde0 : 0, 0,
                                20, 15, 1, 1, 0x102, 3, 4};
     memcpy(expected, header, sizeof(header));
-    memcpy(expected+0x34, "FurryKON v1.3.0-b4.0-ro", sizeof("FurryKON v1.3.0-b4.0-ro"));
+    memcpy(expected+0x34, FK_PROJECT_VERSION, sizeof(FK_PROJECT_VERSION));
     memcpy(expected+0x54, FK_BUILD_TAG, sizeof(FK_BUILD_TAG));
     CHECK(!memcmp(b.skipped_pointer, expected+0xc8, 8));
     CHECK(!memcmp(b.skipped_buffer, expected+0x800, 2048));
-    uint32_t proof = FK_WRITE_DISABLED_BUILD;
+    uint32_t proof = FK_BUILD_PROOF;
     memcpy(expected+0x15c, &proof, 4);
     if (flags & 1) {
         uint32_t t[32] = {0};
@@ -500,7 +555,7 @@ static void snapshot(unsigned flags, unsigned response)
         t[13] = 9;
         t[14] = 2;
         t[15] = 3;
-        t[23] = 480;
+        t[23] = 224 | FK_BUILD_PROOF;
         t[24] = 9;
         t[25] = 8;
         t[27] = 7;
@@ -655,6 +710,76 @@ static void skeleton_cases(void)
     }
 }
 
+#if FK_SD_ENABLE_754_WRITE
+static void gated(void)
+{
+    struct fk_telemetry *t = &control.telemetry;
+    reset(1); expect(FK_ACTIVE, FK_OK);
+    CHECK(!writes && !t->commit_count && !t->bytes_written && (t->proof_flags & 6) == 6);
+    reset(1); fail_stage = 1; expect(FK_REJECTED, FK_STAGING_FAILED);
+    reset(1); tail_record[2] = 4194303; expect(FK_REJECTED, FK_STAGING_FAILED);
+    reset(1); fs.req = "2"; control.ipu.gate_word = 1; expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && control.ipu.gate_word == 1 && t->quiesce_waits == 120);
+    reset(1); fs.req = "2"; control.ipu.service = 1; expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && !control.ipu.gate_word);
+    reset(1); fs.req = "2"; fk_test_queues_idle = 0; expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && !control.ipu.gate_word);
+    reset(1); fs.req = "2"; control.ipu.gap = 1; control.ipu.gate_word = 1;
+    expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(control.ipu.gate_word == (1u << 30) && !writes);
+    reset(1); fs.req = "2"; cancel_gate = 1; expect(FK_SAFE, FK_CHANGED);
+    CHECK(!writes && !control.ipu.gate_word);
+    for (int fault = 2; fault <= 5; ++fault) {
+        reset(1); fs.req = "2"; cancel_gate = fault;
+        if (fault == 5) expect(FK_REJECTED, FK_ROM_MISMATCH);
+        else expect(FK_WAIT, FK_BUSY_IPU);
+        CHECK(!writes && control.ipu.gate_word == (fault == 4 ? 1u << 30 : 0));
+    }
+    reset(1); fs.req = "2"; damage = 1; expect(FK_SAFE, FK_READBACK_FAILED);
+    CHECK(writes == 2 && !t->commit_count && t->rollback_count == 1 &&
+          t->last_failure_offset == FK_PAYLOAD-1 && !memcmp(rom,fk_test_slot,FK_SLOT));
+    reset(1); fs.req = "2"; damage = 2; expect(FK_FAULT_ISOLATED, FK_READBACK_FAILED);
+    fk_poll(&control, &fk_api);
+    CHECK(writes == 2 && !t->rollback_count && t->rollback_pending &&
+          t->gate_state == FK_GATE_FAULT_ISOLATED && control.ipu.gate_word == (1u<<31));
+    for (unsigned i = 0; i < 7; ++i) {
+        reset(3); fs.requests = 1; fs.req = "2"; expect(FK_ACTIVE, FK_OK);
+        CHECK(writes == 1 && t->commit_count == 1 && t->live_gen == 1 &&
+              t->bytes_written == FK_PAYLOAD && (t->proof_flags & 7) == 7);
+        control.ipu.submits = control.ipu.completes = 1;
+        fk_poll(&control, &fk_api);
+        CHECK(t->proof_flags & FK_JOB_AFTER_PUBLISH);
+        unsigned errors[] = {FK_IO,FK_CHANGED,FK_FLAG,FK_CONFLICT,FK_CHANGED,FK_CHANGED,FK_MOUNT};
+        if (!i) fs.fail_open = fs.opens+1;
+        if (i == 1) ready = 0;
+        if (i == 2) fs.flags = 128;
+        if (i == 3) fs.requests = 3;
+        if (i == 4) fs.requests = 0;
+        if (i == 5) fs.req = "1";
+        if (i == 6) fs.disagree = 1;
+        control.ipu.gate_word = 1;
+        fk_poll(&control, &fk_api);
+        CHECK(t->rollback_pending && !control.safe_latched && writes == 1);
+        if (!i) CHECK((uint32_t)control.native_status == 0x80005011);
+        control.ipu.gate_word = 0;
+        fk_poll(&control, &fk_api);
+        CHECK(writes == 2 && !t->rollback_pending && t->rollback_count == 1 &&
+              t->live_gen == 2 && (t->proof_flags & FK_BASE_RESTORED) &&
+              control.safe_latched && control.last_err == errors[i] && fs.models == 1);
+    }
+    file[64+59] ^= 0x80;
+    seal(); fk_sha256(file+64, FK_PAYLOAD, digest);
+    reset(1); expect(FK_ACTIVE, FK_OK);
+    CHECK(writes == 1 && !(t->proof_flags & FK_SAME_BYTES) &&
+          !memcmp(fk_test_slot+FK_HEADER,file+64,FK_PAYLOAD));
+    fs.flags = 1;
+    fk_poll(&control, &fk_api);
+    CHECK(!memcmp(rom, fk_test_slot, FK_SLOT) && writes == 2);
+    file[64+59] ^= 0x80;
+    seal();
+}
+#endif
+
 int main(int argc, char **argv)
 {
     registration();
@@ -664,6 +789,11 @@ int main(int argc, char **argv)
     arbitration();
     transactions();
     diagnostics();
+#if FK_SD_ENABLE_754_WRITE
+    gated();
+#else
+    reset(1); fs.req = "2"; expect(FK_SAFE,FK_REQUEST);
+#endif
     fk_test_digest = NULL;
     /* Local vectors in order: v3.3c, stock Z8M1, native unmodified slot. */
     CHECK(argc == 1 || argc == 4);
@@ -674,16 +804,16 @@ int main(int argc, char **argv)
             FILE *in = fopen(argv[i],"rb");
             CHECK(in && fread(file,1,sizeof(file),in) == sizeof(file)-1 && !fclose(in));
             reset(1);
-            expect(FK_VERIFIED_READONLY,0);
+            expect(SUCCESS,0);
             CHECK(control.verified_crc32==(i==1 ? 0xeedc884bu : 0xa00b1350u));
             CHECK(control.telemetry.rom_crc32==0xa00b1350u &&
-                  control.telemetry.proof_flags==448);
+                  control.telemetry.proof_flags==(FK_SD_ENABLE_754_WRITE ? (i==1 ? 195u : 199u) : 448u));
             uint32_t off;
             CHECK(!fk_validate_skeleton(file+64,fk_test_rom,&off) && off==UINT32_MAX);
         }
         file[64+59]^=0x80;  /* legal sign change, unknown SHA, valid CRC */
         seal(); reset(1); expect(FK_REJECTED,FK_SHA);
-        CHECK(control.telemetry.proof_flags==448 && !control.verified_crc32);
+        CHECK(control.telemetry.proof_flags==(192 | FK_BUILD_PROOF) && !control.verified_crc32);
         file[64+59]^=0x80; seal();
         rom[0]^=1;
         reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);

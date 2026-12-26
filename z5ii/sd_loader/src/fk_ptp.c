@@ -27,6 +27,29 @@ static int pool_ok(uintptr_t base, uint32_t bytes)
     return 1;
 }
 
+#if FK_SD_ENABLE_754_WRITE
+uint64_t fk_pool_tail(void)
+{
+    uintptr_t base = *fk_api.pool_base;
+    uint32_t bytes = *fk_api.pool_bytes;
+    uintptr_t handle = LIVE(uintptr_t, 0xa033664e0, fk_test_handle);
+    if (!pool_ok(base, bytes) || (handle & 7) || handle < base ||
+        handle - base > bytes - 0x30) return 0;
+    uint64_t remaining = *(const volatile uint64_t *)(handle + 0x10);
+#ifndef FK_SD_HOST_SIM
+    if (remaining > bytes) return 0;
+#endif
+    return remaining;
+}
+
+int fk_boot_ready(void)
+{
+    return LIVE(uint32_t, 0xa03057e18, fk_test_live[0]) == 20 &&
+           LIVE(uint32_t, 0xa02fbd820, fk_test_live[1]) == 15 &&
+           LIVE(uint32_t, 0xa028139f4, fk_test_live[2]) == 1;
+}
+#endif
+
 static const volatile struct fk_control *find_control(uintptr_t base, uint32_t bytes)
 {
     const volatile struct fk_control *found = NULL;
@@ -64,7 +87,7 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
         b->magic = 0x33424b46;
         b->version = 2;
         b->flags = 8;
-        b->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
+        b->telemetry.proof_flags = FK_BUILD_PROOF;
         b->length = sizeof(*b);
         project((uint8_t *)b->project_version, FK_PROJECT_VERSION, sizeof(FK_PROJECT_VERSION));
         project((uint8_t *)b->build_tag, FK_BUILD_TAG, sizeof(FK_BUILD_TAG));
@@ -104,7 +127,10 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
         struct fk_telemetry *t = &b->telemetry;
         project((uint8_t *)t, &c->telemetry, sizeof(*t));
         t->snapshot_seq = t->snapshot_seq_end = worker + seq;
-        t->proof_flags |= FK_WRITE_DISABLED_BUILD | (gap ? FK_OBSERVER_GAP : 0);
+        t->proof_flags |= FK_BUILD_PROOF | (gap ? FK_OBSERVER_GAP : 0);
+#if FK_SD_ENABLE_754_WRITE
+        t->blocked_submits = __atomic_load_n(&ipu->blocked, __ATOMIC_ACQUIRE);
+#endif
         t->pending_mask = ipu->pending;
         t->inflight_peak = ipu->peak;
         t->submit_754 = ipu->submits;
@@ -112,7 +138,9 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
         t->last_retired_seq = ipu->retired;
         t->dma754_hits = ipu->dma;
         t->reset_count = ipu->resets;
-        if (ipu->reason && seq != c->sampled_ipu_seq) t->transition_reason = ipu->reason;
+        if (ipu->reason && seq != c->sampled_ipu_seq &&
+            (!FK_SD_ENABLE_754_WRITE || !t->rollback_pending))
+            t->transition_reason = ipu->reason;
 #ifdef FK_SD_HOST_SIM
         fk_test_after_copy();
 #endif
@@ -121,7 +149,7 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
             find_control(base, bytes) != c) {
             if (!attempt) continue;
             for (unsigned i = 0x80; i < 0x800; ++i) ((uint8_t *)b)[i] = 0;
-            b->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
+            b->telemetry.proof_flags = FK_BUILD_PROOF;
             b->flags |= CHANGED;
             return OK;
         }
@@ -129,6 +157,9 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
                       error != c->last_err || slots != c->slot_states || opens != c->opened ||
                       closes != c->closed || read != c->bytes_read || mount_changed(b);
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#if FK_SD_ENABLE_754_WRITE
+        if (t->blocked_submits != __atomic_load_n(&ipu->blocked, __ATOMIC_ACQUIRE)) continue;
+#endif
         if (__atomic_load_n(&c->busy, __ATOMIC_ACQUIRE) ||
             seq != __atomic_load_n(&ipu->seq, __ATOMIC_ACQUIRE) ||
             gap != __atomic_load_n(&ipu->gap, __ATOMIC_ACQUIRE) ||

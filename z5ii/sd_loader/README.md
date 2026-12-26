@@ -1,4 +1,4 @@
-# Z5II C 1.20 SD observer and B4-0 read-only PTP diagnostics
+# Z5II C 1.20 B4-0 observer and B4-1 gated 754 loader
 
 Experimental, **offline and QEMU only**. Do not flash. Original FurryKON code under
 [CC BY-NC-SA 4.0](../../LICENSE) and [EXCEPTIONS.md](../../EXCEPTIONS.md).
@@ -14,18 +14,61 @@ manifest without invoking a compiler.
 python -B furrykon_cli.py build-z5ii --eg "$STOCK_EG" --out-dir "$PRIVATE_OUT" --with-sd-loader-ro
 ```
 
-The switch is off by default. It adds the SD and IPU observers and FKB3 v2 endpoint to the selected Z5II
+Both loader options are off by default. The command above selects B4-0. It adds the SD and IPU observers and FKB3 v2 endpoint to the selected Z5II
 profile, including model-only if explicitly requested. The underlying profile
 still makes its normal offline edits. The observer never changes the installed
 model, RANK or card. It does not issue writes to the 754 slot at
 `0xA013CC000`, create files, load executable code from a card, or close IPU
-admission. The firmware build requires `FK_SD_ENABLE_754_WRITE=0`.
+admission. The B4-0 build requires `FK_SD_ENABLE_754_WRITE=0`.
 Only a hosted test build can include the commit/rollback simulator.
 The existing CLI still uses the historical filename suffix `sd-ro-b2`.
 Use the on-device version and build tag to identify the firmware.
 
-Replace `--verify-source` with `--write` to regenerate the image and update
-its pinned cave size and digest with LLVM 21 on Linux or WSL2.
+### B4-1 opt-in (offline experiment)
+
+Use `--with-sd-loader-b41` in place of `--with-sd-loader-ro` for the
+`sd-b41` plugin. Duplicate or conflicting switches fail. B4-1 uses
+`FK_SD_ENABLE_754_WRITE=1` and the same card layout as B4-0, with exactly
+one request byte plus EOF. ASCII `1` accepts an exact live match without
+writing. ASCII `2` forces the full transaction even on a match. Both use
+the same two-model allowlist. The installed ROM body is the recovery source.
+
+The worker checks a 4 MiB Pool 0 tail floor before staging 1,540,608 bytes.
+It validates the complete candidate, closes the file and rescans both drives.
+The worker holds no filesystem or allocator locks across the gate. Staging
+is released on every return, including retries. No full model stays allocated.
+A retry reads and validates the file again.
+
+At AE28, the first of the paired 9518/9528 checks never reserves. A successful
+final check reserves in the low bits of one word, with CLOSED in bit 31.
+A closed producer returns native not-ready. AAE0 null or AB84 return ends
+the reservation. The A300 wrapper covers the service through its return.
+No completion, recovery or IRQ path waits for the worker. Atomic retries in
+these wrappers are limited to 32. Lost accounting permanently disqualifies
+this boot. In an open, disqualified epoch the worker replaces the invalid
+count with a retired sentinel (bit 30), which cannot satisfy the drain test.
+
+Drain requires two stable samples across a yield within 120 ticks and
+120 ms when a counter is available. It checks the observer, reservations,
+service activity, six empty queue heads, 16 and 128 free nodes, and IRQ
+indices. Only the NC body at `[0xA013CC0B0, 0xA01544276)` is written.
+After DSB SY, all bytes are compared and CRC32 is computed on the actual
+readback. Header hashes, boot state and quiescence must still match.
+
+ACTIVE (7) polls flags and the exact request without rereading the model.
+I/O loss (including 0x80005011), a changed request or mount, or a safety
+flag requests restoration. Busy rollback remains visible and retries without
+card access. SAFE is latched only after successful ROM restoration.
+A failed write keeps admission closed through recovery. Failed recovery
+parks the registered worker in FAULT_ISOLATED (8), with gate state 6,
+rollback pending and SAFE clear. A persistent observer gap can prevent
+restoration indefinitely. Errors 17, 18 and 19 indicate IPU busy, staging
+failure and readback failure. No claim of physical device exclusion is made.
+
+### Rebuilding both images
+
+Replace `--verify-source` with `--write` to regenerate both images and update
+their pinned cave sizes and digests with LLVM 21 on Linux or WSL2.
 The verification command rebuilds in a temporary directory without publishing.
 Both links (`0x401D0000` and `0x40196000`) must produce identical templates. The build
 checks ELF entry, sections, symbols, writable storage and relocations. It also
@@ -47,7 +90,8 @@ gcc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 python3 -B skeleton.py "$PRIVATE_REFERENCE"
 ```
 
-The observer test optionally accepts three private files in order, V3.3C and
+Compile both GCC commands again with `-DFK_SD_ENABLE_754_WRITE=1` to run
+the gated path. The default macro value is zero. The observer test optionally accepts three private files in order, V3.3C and
 stock Z8M1 containers and a 0x180000-byte native stock slot. The original
 undo-buffer test is host-only. The separate concurrency test explores
 two jobs, interleaved admission, service, IRQ, protocol reply and recovery
@@ -71,9 +115,9 @@ Each row repeats a skip and a fixed length in halfwords. The table covers
 
 The builder prechecks the BL at `0x40D6DE54` and B at `0x40803F68`, reserves a 64 KiB RX span
 (preferred Unit 29) with 64 zero bytes on each side in stock and parent,
-and checks all seven additional Unit 201 sites in both inputs before edits.
+and checks seven B4-0 or ten B4-1 Unit 201 sites in both inputs before edits.
 Placement binds each trampoline return and the two PTP callbacks. The image
-uses LLVM `-Oz` and fixes the PTP entry at +0x5000. The boot entry preserves the BL link, live registers,
+uses LLVM `-Oz` and fixes the PTP entry at +0x5000 (B4-1 +0x7000). The boot entry preserves the BL link, live registers,
 flags and enabled vector state. The tail branch to the original task exit
 uses the dead AAPCS64 scratch register IP0. No fixed BSS is allocated.
 
@@ -92,9 +136,9 @@ The task uses processor selector 1, priority 40 and a separate 16 KiB native
 stack. The boot task never waits for media or hashes files. FKSDRO sleeps
 500 RTOS ticks before every poll and one tick per 16 KiB of payload.
 The observer retains its allocation for the boot, including terminal states.
-A delay error stops observation. No busy fallback is used.
+An active B4-1 delay failure requests rollback. B4-0 stops observation.
 
-### IPU observation limits
+### B4-0 IPU observation limits
 
 All seven trampolines are assembly only. They use 96 aligned stack bytes,
 restore scratch registers and NZCV, never touch SIMD, and replay the original
@@ -119,7 +163,7 @@ activity and do not establish device retirement, full producer coverage,
 cache coherency or safe ownership. Native descriptor lifetime and mapping
 remain hardware assumptions. No code blocks or rejects a submit.
 
-## Card and state contract
+## B4-0 card and state contract
 
 1. BASE → WAIT. Each sample checks global readiness and both dynamic
    volume entries at `0xA04C59740` (stride `0xE0`). Cross-check each +0x70
@@ -204,8 +248,8 @@ are defined in [fk_sd_loader.h](src/fk_sd_loader.h).
 
 ## FKB3 v2 protocol
 
-The ordinary-command lookup at cave +0x5000 returns a resident descriptor at
-+0x5040 only for `0x94F0`. The builder fills that row's +0x28 and +0x30 callback
+The ordinary-command lookup at cave +0x5000 (B4-1 +0x7000) returns a resident
+descriptor 64 bytes later only for `0x94F0`. The builder fills that row's +0x28 and +0x30 callback
 pointers after placement. The template digest covers zero placeholders.
 The build report also records the actual cave digest, callback addresses and
 build tag. Other commands tail-call the original lookup. Native session checks,
@@ -236,8 +280,8 @@ Header flags are present, changed, pool-valid and v2 telemetry (bits 0–3).
 The extension contains 32 little-endian u32 values. Require equal even
 sequence words and discard changed samples. The worker and IPU sequences
 are both checked around projection. The wire sequence sums both generations.
-Proof bit 8 (write disabled) is always set. Bits 5, 6 and 7 are observer
-gap, skeleton verified and ROM verified. Bits 0–4 remain clear. Live CRC,
+B4-0 always sets proof bit 8 (write disabled). Bits 5, 6 and 7 are observer
+gap, skeleton verified and ROM verified. B4-0 leaves bits 0–4 clear. Its live CRC,
 commit, gate duration and copy fields remain zero. Verification time sums
 ROM checks and payload processing, excluding VFS calls and explicit yields.
 The EL1 counter frequency must be nonzero for a timing result.
@@ -246,7 +290,12 @@ The legacy `mount_slot_a` and `mount_slot_b` fields at +0x28 and +0x29
 retain raw mount order. Slot 2 alone can show 1,0 there and 0,1 in the
 canonical A/B bytes at +0x98 and +0x99.
 
-The tag is `b40-` plus the first eight hex digits of SHA-256 over compact,
+B4-1 clears bit 8. Bits 0–4 indicate successful staging, valid live
+readback, initial byte equality, base restoration and a post-publication
+job. Staging proof records validation history, independent of buffer lifetime.
+Use rollback_pending and gate state to interpret ACTIVE during recovery.
+
+The tag is `b40-` or `b41-` plus the first eight hex digits of SHA-256 over compact,
 sorted JSON of the normalized source digests. Missing or ambiguous registration
 clears bit 0 while retaining version and live telemetry. The original allocation
 pointer, task structures, scratch space and card data stay private. A second
@@ -257,6 +306,6 @@ bad parameters `0x201D`, and buffer or transmit failure `0x2007`.
 Real USB transfers, Windows driver forwarding, camera mode compatibility,
 physical dual-card and removal tests, confirmed native error semantics,
 camera lifecycle, task capacity, latency, stack and heap use remain unverified.
-Runtime writes remain disabled pending verified producer exclusion, full device drain,
+Hardware use still requires verified producer exclusion, full device drain,
 window bounds, cache visibility, forced rebinding, recovery and independent
 hardware acceptance. A matching digest alone cannot prove device use.

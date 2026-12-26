@@ -188,15 +188,15 @@ static void transaction(unsigned stop, int readback, int fail_restore)
             gate=FK_RESTORING;
             memcpy(dst,rom+FK_HEADER,FK_PAYLOAD);
             if (fail_restore) dst[0]^=1;
-            if (memcmp(live,rom,FK_SLOT)) gate=FK_FAULT_ISOLATED;
+            if (memcmp(live,rom,FK_SLOT)) gate=FK_GATE_FAULT_ISOLATED;
         }
     }
-    if (gate!=FK_FAULT_ISOLATED) {
+    if (gate!=FK_GATE_FAULT_ISOLATED) {
         CHECK(!memcmp(dst,stage,FK_PAYLOAD) || !memcmp(live,rom,FK_SLOT));
         s.admission=0;
         gate=FK_OPEN;
     }
-    CHECK((gate==FK_FAULT_ISOLATED)==fail_restore);
+    CHECK((gate==FK_GATE_FAULT_ISOLATED)==fail_restore);
     CHECK(!memcmp(live,rom,FK_HEADER) &&
           !memcmp(dst+FK_PAYLOAD,rom+FK_HEADER+FK_PAYLOAD,FK_SLOT-FK_HEADER-FK_PAYLOAD));
     CHECK((s.admission==CLOSED)==fail_restore);

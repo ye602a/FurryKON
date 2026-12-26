@@ -26,12 +26,12 @@ LAYER = builder.PATCH_MANIFEST["layers"]["sd_loader_ro"]
 IPU = LAYER["ipu_hooks"]
 
 
-def stock_fixture():
+def stock_fixture(hooks=IPU):
     buf = bytearray(0xC20000)
     struct.pack_into("<3Q", buf, 0x8098, 0x8000, 0xF8000, 0x40168000)
     struct.pack_into("<I", buf, SITE, builder.encode_branch(HOOK, 0x40185D98, True))
     struct.pack_into("<I", buf, TAIL, 0x17FFFF05)
-    for spec in IPU.values():
+    for spec in hooks.values():
         struct.pack_into("<I", buf, int(spec["va"], 16) - builder.BASE_VA,
                          int(spec["expected_word"], 16))
     return bytes(buf)
@@ -256,6 +256,43 @@ class ObserverTests(unittest.TestCase):
                     args = build.call_args.kwargs
                     self.assertIs(args["with_sd_loader_ro"], enabled)
                     self.assertEqual("sd-ro-b2" in args["out_path"].name, enabled)
+
+    def test_b41_dual_image_and_hooks(self):
+        layer = builder.PATCH_MANIFEST["layers"]["sd_loader_b41"]
+        doc = json.loads(sd.B41_IMAGE.read_bytes())
+        ro = json.loads(sd.IMAGE.read_bytes())
+        self.assertEqual(doc["source_sha256"], ro["source_sha256"])
+        self.assertEqual(doc["flags"], sd.B41_FLAGS)
+        self.assertIn("-DFK_SD_ENABLE_754_WRITE=1", doc["flags"])
+        self.assertEqual(doc["build_tag"], sd.build_tag(sd.sources(), True))
+        self.assertNotIn("fk_hook_post", ro["elf"][0]["symbols"])
+        stock = stock_fixture(layer["ipu_hooks"])
+        for move in (False, True):
+            parent = bytearray(stock)
+            if move:
+                parent[CAVE] = 1
+            meta, _ = builder._apply_sd_loader(parent, [], stock, True)
+            va = int(meta["cave_va"], 16)
+            self.assertEqual(va != PREFERRED, move)
+            self.assertTrue(meta["writes_754"])
+            for name, hook in layer["ipu_hooks"].items():
+                site = int(hook["va"], 16)
+                word, = struct.unpack_from("<I", parent, site - builder.BASE_VA)
+                self.assertEqual(builder.branch_target(site, word), va + layer["cave"]["ipu_offsets"][name][0])
+        for name in ("take", "post", "service"):
+            parent = bytearray(stock)
+            parent[int(layer["ipu_hooks"][name]["va"], 16) - builder.BASE_VA] ^= 1
+            saved = bytes(parent)
+            with self.assertRaises(builder.PatchConflictError):
+                builder._apply_sd_loader(parent, [], stock, True)
+            self.assertEqual(saved, parent)
+
+    def test_b41_flag_errors(self):
+        flag = "--with-sd-loader-b41"
+        for options in ([flag, flag], [flag, FLAG], [FLAG, flag]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exc:
+                cli.main(["build-z5ii", "--eg", "stock", *options])
+            self.assertEqual(exc.exception.code, 2)
 
     def test_duplicate_and_z8_refused(self):
         for main, prefix, options in ((cli.main, ["cli", "build-z5ii"], [FLAG, FLAG]),

@@ -241,7 +241,7 @@ static uint32_t elapsed_us(uint64_t delta)
 #endif
 }
 
-static int verify_rom(const uint8_t *rom, struct fk_telemetry *t)
+static int valid_header(const uint8_t *rom)
 {
     static const uint8_t header[32] = {
         0xd2,0x26,0x84,0x02,0x5b,0x36,0xeb,0x43,0x62,0x6b,0x2c,0xce,0x08,0xb8,0xcb,0x07,
@@ -249,7 +249,13 @@ static int verify_rom(const uint8_t *rom, struct fk_telemetry *t)
     };
     uint8_t digest[32];
     fk_sha256(rom - FK_HEADER, FK_HEADER, digest);
-    if (!equal(digest, header, 32)) return FK_ROM_MISMATCH;
+    return equal(digest, header, 32);
+}
+
+static int verify_rom(const uint8_t *rom, struct fk_telemetry *t)
+{
+    uint8_t digest[32];
+    if (!valid_header(rom)) return FK_ROM_MISMATCH;
     t->rom_crc32 = fk_crc32(rom, FK_PAYLOAD);
     fk_sha256(rom, FK_PAYLOAD, digest);
     if (!allowed(digest, t->rom_crc32)) return FK_ROM_MISMATCH;
@@ -416,6 +422,9 @@ static int scan(struct fk_control *c, const struct fk_rom *api, unsigned *reques
     }
     if (found) return FK_FLAG;
     *requests = 0;
+#if FK_SD_ENABLE_754_WRITE
+    c->scanned = 0;
+#endif
     for (unsigned i = 0; i < 2; i++) {
         if (!(c->slot_states & (1u << (8*i)))) continue;
         if ((error = resample(c, api))) return error;
@@ -423,7 +432,14 @@ static int scan(struct fk_control *c, const struct fk_rom *api, unsigned *reques
         if (fd == FK_MISSING) continue;
         if (fd < 0) return FK_IO;
         error = read_exact(c, api, fd, 1);
+#if FK_SD_ENABLE_754_WRITE
+        if (!error) {
+            if (c->buffer[0] != '1' && c->buffer[0] != '2') error = FK_REQUEST;
+            c->scanned = (i << 8) | c->buffer[0];
+        }
+#else
         if (!error && c->buffer[0] != '1') error = FK_REQUEST;
+#endif
         if (!error) error = read_exact(c, api, fd, 0);
         error = close_file(c, api, fd, error);
         if (error) return error == FK_SIZE ? FK_REQUEST : error;
@@ -448,7 +464,9 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     if (c->candidate_crc != little(h+60)) return FK_HEADER_CRC;
 
     struct fk_telemetry *t = &c->telemetry;
+#if !FK_SD_ENABLE_754_WRITE
     struct cursor cursor = {0};
+#endif
     int mismatch = FK_OK;
     uint64_t work = 0;
 #ifdef FK_SD_HOST_SIM
@@ -465,6 +483,14 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
         t->last_verify_us = elapsed_us(work);
         if (error) return error;
     }
+#if FK_SD_ENABLE_754_WRITE
+#ifdef FK_SD_HOST_SIM
+    if (fk_test_digest) t->rom_crc32 = fk_crc32(rom, FK_PAYLOAD);
+#endif
+    if (fk_pool_tail() < 4u * 1024 * 1024) return FK_STAGING_FAILED;
+    c->staging_raw = api->alloc((FK_PAYLOAD + 63u) & ~63u, 0);
+    if (!c->staging_raw || ((uintptr_t)c->staging_raw & 7)) return FK_STAGING_FAILED;
+#endif
     uint32_t crc = ~0u;
     begin(&c->hash);
     c->bytes_read = 0;
@@ -476,10 +502,14 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
         error = read_exact(c, api, fd, n);
         if (error) return error;
         uint64_t start = ticks();
+#if FK_SD_ENABLE_754_WRITE
+        copy(c->staging_raw + c->bytes_read, c->buffer, n);
+#else
         if (!mismatch)
             mismatch = compare(&cursor, c->buffer, n, rom, &t->last_failure_offset);
         crc = crc_update(crc, c->buffer, n);
         update(&c->hash, c->buffer, n);
+#endif
         work += ticks() - start;
         c->bytes_read += n;
         if (c->bytes_read >= next_delay) {
@@ -490,6 +520,11 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     error = read_exact(c, api, fd, 0);
     if (error) return error;
     uint64_t start = ticks();
+#if FK_SD_ENABLE_754_WRITE
+    mismatch = fk_validate_skeleton(c->staging_raw, rom, &t->last_failure_offset);
+    crc = crc_update(crc, c->staging_raw, FK_PAYLOAD);
+    update(&c->hash, c->staging_raw, FK_PAYLOAD);
+#endif
     finish(&c->hash, c->candidate_sha);
     t->last_verify_us = elapsed_us(work + (ticks() - start));
     t->candidate_crc32 = ~crc;
@@ -501,14 +536,38 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     return FK_OK;
 }
 
+#if FK_SD_ENABLE_754_WRITE
+#include "fk_transaction.inc"
+#endif
+
 static void observe(struct fk_control *c, const struct fk_rom *api)
 {
     c->poll_count++;
+#if FK_SD_ENABLE_754_WRITE
+    if (c->telemetry.rollback_pending) {
+        rollback(c, api, c->rollback_error, 0, 0);
+        return;
+    }
+#endif
     c->native_status = 0;
     unsigned prev = c->slot_states;
     c->slot_states = 0;
     int error = sample(c, api, &c->slot_states);
     if (prev != c->slot_states) ++c->telemetry.media_gen;
+#if FK_SD_ENABLE_754_WRITE
+    if (c->activated) {
+        unsigned active;
+        if (!error && c->slot_states != prev) error = FK_CHANGED;
+        if (!error) error = scan(c, api, &active);
+        if (!error && (!active || c->scanned != c->request)) error = FK_CHANGED;
+        if (!error && !healthy(c)) error = FK_BUSY_IPU;
+        if (error) rollback(c, api, error, 0, 0);
+        else if (c->telemetry.first_new_job_seq &&
+                 LOAD(c->ipu.completes) >= c->telemetry.first_new_job_seq && !LOAD(c->ipu.gap))
+            c->telemetry.proof_flags |= FK_JOB_AFTER_PUBLISH;
+        return;
+    }
+#endif
     if (error == FK_MOUNT || (c->activated && c->slot_states != prev)) {
         record(c, FK_SAFE, error ? error : FK_CHANGED);
         return;
@@ -529,6 +588,13 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
         record(c, c->activated ? FK_VERIFIED_READONLY : FK_WAIT, FK_OK);
         return;
     }
+#if FK_SD_ENABLE_754_WRITE
+    c->request = c->scanned;
+    c->baseline_dma = LOAD(c->ipu.dma);
+    c->baseline_reset = LOAD(c->ipu.resets);
+    c->telemetry.proof_flags = 0;
+    c->telemetry.last_failure_offset = UINT32_MAX;
+#endif
     record(c, FK_READ, FK_OK);
     int fd = open_file(c, api, requests - 1, "FWEXT\\PCNNP754.BIN");
     if (fd < 0) {
@@ -541,15 +607,34 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
         record(c, fatal ? FK_SAFE : FK_REJECTED, error);
         return;
     }
+#if FK_SD_ENABLE_754_WRITE
+    c->telemetry.proof_flags |= FK_STAGED_VALID;
+    int same = compare_live(c);
+    if (same < 0) {
+        record(c, FK_REJECTED, FK_ROM_MISMATCH);
+        return;
+    }
+#endif
     error = scan(c, api, &final_requests);
+#if FK_SD_ENABLE_754_WRITE
+    if (!error && c->request != c->scanned) error = FK_CHANGED;
+#endif
     if (error || final_requests != requests) {
         record(c, FK_SAFE, error ? error : FK_CHANGED);
         return;
     }
+#if FK_SD_ENABLE_754_WRITE
+    if (!publish(c, api, same)) return;
+#endif
     c->verified_crc32 = c->candidate_crc;
     copy(c->verified_sha256, c->candidate_sha, 32);
     c->activated = 1;
+#if FK_SD_ENABLE_754_WRITE
+    c->telemetry.transition_reason = FK_VERIFY_OK;
+    record(c, FK_ACTIVE, FK_OK);
+#else
     record(c, FK_VERIFIED_READONLY, FK_OK);
+#endif
     log_event(c, c->verified_crc32);
     for (unsigned i = 0; i < 32; i += 4) log_event(c, little(c->verified_sha256 + i));
 }
@@ -557,12 +642,24 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
 void fk_poll(struct fk_control *c, const struct fk_rom *api)
 {
     if (__atomic_exchange_n(&c->busy, 1, __ATOMIC_ACQUIRE)) return;
-    if (!c->safe_latched && c->state != FK_REJECTED) {
+    if (!c->safe_latched && c->state != FK_REJECTED &&
+        (!FK_SD_ENABLE_754_WRITE || c->state != FK_FAULT_ISOLATED)) {
         __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
         c->sampled_ipu_seq = __atomic_load_n(&c->ipu.seq, __ATOMIC_ACQUIRE);
         c->telemetry.transition_reason = FK_OBSERVE_TICK;
         if (__atomic_load_n(&c->ipu.pending, __ATOMIC_ACQUIRE)) ++c->telemetry.quiesce_waits;
         observe(c, api);
+#if FK_SD_ENABLE_754_WRITE
+        /* A failed bounded release poisons the whole epoch. Discard stale
+         * counts only in an open gate. The sentinel also defeats a delayed
+         * ready CAS and prevents any future write or counter resurrection. */
+        if (LOAD(c->ipu.gap) && !(LOAD(c->ipu.gate_word) & CLOSED))
+            __atomic_store_n(&c->ipu.gate_word, RETIRED, __ATOMIC_RELEASE);
+        if (c->staging_raw) {
+            api->release(c->staging_raw);
+            c->staging_raw = NULL;
+        }
+#endif
         __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&c->busy, 0, __ATOMIC_RELEASE);
@@ -574,10 +671,25 @@ void fk_worker(struct fk_control *c)
     c->started = 1;
     __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
     while (!c->safe_latched && c->state != FK_REJECTED) {
+#if FK_SD_ENABLE_754_WRITE
+        /* The admission hooks resolve ownership through the task registry.
+         * Keep the worker registered for the lifetime of an isolated gate. */
+        if (c->state == FK_FAULT_ISOLATED) {
+            fk_api.delay(500);
+            continue;
+        }
+#endif
         if (fk_api.delay(500)) {
             __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
-            record(c, FK_SAFE, FK_SLEEP);
+#if FK_SD_ENABLE_754_WRITE
+            if (c->activated) rollback(c, &fk_api, FK_SLEEP, 0, 0);
+            else
+#endif
+                record(c, FK_SAFE, FK_SLEEP);
             __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
+#if FK_SD_ENABLE_754_WRITE
+            if (c->telemetry.rollback_pending) continue;
+#endif
             break;
         }
         fk_poll(c, &fk_api);
@@ -614,10 +726,10 @@ void fk_register(void)
     c->magic = FK_MAGIC;
     c->version = c->boot_gen = c->hook_hit_count = 1;
     c->telemetry.boot_gen = c->boot_gen;
-    c->telemetry.gate_state = FK_OBSERVING;
+    c->telemetry.gate_state = FK_SD_ENABLE_754_WRITE ? FK_OPEN : FK_OBSERVING;
     c->telemetry.transition_reason = FK_BOOT_INIT;
     c->telemetry.last_failure_offset = UINT32_MAX;
-    c->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
+    c->telemetry.proof_flags = FK_BUILD_PROOF;
     c->proc = 1;
     c->priority = 40;
     c->stack = 0x4000;

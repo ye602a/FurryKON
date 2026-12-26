@@ -761,13 +761,13 @@ def ui_targets(stock):
 
 
 def guard_targets(stock, base, *, ui, model, rank, stage2a, stage2b_top32, stage2b_roi,
-                  stage2c_bh02c, stage2d_bh02d, with_sd_loader_ro=False):
+                  stage2c_bh02c, stage2d_bh02d, with_sd_loader_ro=False, with_sd_loader_b41=False):
     def check(layer, off, size):
         _guard(base, layer, off, stock[off:off + size])
 
-    if with_sd_loader_ro:
-        _guard_sd_hook(base)
-        _guard_sd_hook(stock)
+    if with_sd_loader_ro or with_sd_loader_b41:
+        _guard_sd_hook(base, with_sd_loader_b41)
+        _guard_sd_hook(stock, with_sd_loader_b41)
     if ui:
         for target in ui_targets(stock):
             check(*target)
@@ -1190,13 +1190,14 @@ def apply_stage2d_bh02d(buf, s2a_va=STAGE2A_PATCH2_CAVE_VA, reserve=(), allow_lo
     return _apply_bh(buf, True, s2a_va, reserve, allow_low_bss_page, stock_eg)
 
 
-def _guard_sd_hook(buf):
-    layer = PATCH_MANIFEST["layers"]["sd_loader_ro"]
+def _guard_sd_hook(buf, write=False):
+    key = "sd_loader_b41" if write else "sd_loader_ro"
+    layer = PATCH_MANIFEST["layers"][key]
     hook = layer["hook"]
     site = int(hook["va"], 16)
     original = struct.pack("<I", encode_branch(site, int(hook["original_bl_target"], 16), True))
     _require(_sha256(original) == hook["pre_sha256"], "SD boot hook contract mismatch")
-    _guard(buf, "sd_loader_ro", site - BASE_VA, original)
+    _guard(buf, key, site - BASE_VA, original)
     ptp = layer["ptp_hook"]
     tail = int(ptp["va"], 16)
     word = encode_branch(tail, int(ptp["original_b_target"], 16), False)
@@ -1204,28 +1205,32 @@ def _guard_sd_hook(buf):
     if (tail != 0x40803F68 or word != 0x17FFFF05 or
             _sha256(original) != ptp["pre_sha256"]):
         raise PatchConflictError("SD PTP hook contract mismatch at VA 0x40803f68")
-    _guard(buf, "sd_loader_ro.ptp", tail - BASE_VA, original)
+    _guard(buf, f"{key}.ptp", tail - BASE_VA, original)
     for name, spec in layer["ipu_hooks"].items():
         addr = int(spec["va"], 16)
         original = struct.pack("<I", int(spec["expected_word"], 16))
-        _guard(buf, f"sd_loader_ro.ipu.{name}", addr - BASE_VA, original)
+        _guard(buf, f"{key}.ipu.{name}", addr - BASE_VA, original)
     return site, tail
 
 
 def apply_sd_loader_ro(buf, reserve, *, stock_eg):
+    return _apply_sd_loader(buf, reserve, stock_eg, False)
+
+
+def _apply_sd_loader(buf, reserve, stock_eg, write):
     if __package__:
         from .sd_loader import build_sd_loader as sd
     else:
         from sd_loader import build_sd_loader as sd
-    site, tail = _guard_sd_hook(buf)
-    _guard_sd_hook(stock_eg)
-    layer = PATCH_MANIFEST["layers"]["sd_loader_ro"]
+    site, tail = _guard_sd_hook(buf, write)
+    _guard_sd_hook(stock_eg, write)
+    layer = PATCH_MANIFEST["layers"]["sd_loader_b41" if write else "sd_loader_ro"]
     contract = layer["cave"]
-    image = json.loads(sd.IMAGE.read_bytes())
-    _require(image["mode"] == layer["mode"] == "readonly_observer_b40"
+    image = json.loads((sd.B41_IMAGE if write else sd.IMAGE).read_bytes())
+    _require(image["mode"] == layer["mode"] == ("gated_write_b41" if write else "readonly_observer_b40")
              and image["entry_offset"] == 0 and image["source_sha256"] == sd.sources()
-             and image["build_tag"] == sd.build_tag(image["source_sha256"])
-             and image["flags"] == sd.FLAGS and image["c_flags"] == sd.C_FLAGS and len(image["elf"]) == 2
+             and image["build_tag"] == sd.build_tag(image["source_sha256"], write)
+             and image["flags"] == (sd.B41_FLAGS if write else sd.FLAGS) and image["c_flags"] == sd.C_FLAGS and len(image["elf"]) == 2
              and all(e["relocations"] == e["writable_bytes"] == e["symbols"]["fk_entry"] == 0
                      and e["vector_saves"] == e["vector_restores"] == 32
                      for e in image["elf"]), "SD image source or ELF contract mismatch")
@@ -1235,7 +1240,7 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
              and contract["stock_and_parent_zero_guard_each_side"] == RX_TEXT["guard"] == 64
              and contract["alignment"] == 4096, "Invalid SD image geometry or digest")
     raw = bytearray(_pack_words(image["words"], size // 4, contract["sha256"]))
-    lookup, row = 0x5000, 0x5040
+    lookup, row = (0x7000, 0x7040) if write else (0x5000, 0x5040)
     check, execute = contract["check_offset"], contract["exec_offset"]
     expected = dict(fk_ptp_lookup=lookup, fk_ptp_descriptor=row,
                     fk_ptp_check=check, fk_ptp_exec=execute)
@@ -1253,7 +1258,8 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
              (tail, encode_branch(tail, va + lookup, False))]
     ipu = layer["ipu_hooks"]
     _require(set(ipu) == set(contract["ipu_offsets"]) ==
-             {"ready", "submit4", "submit8", "complete", "dma_boot", "dma_late", "reset"},
+             {"ready", "submit4", "submit8", "complete", "dma_boot", "dma_late", "reset"}
+             | ({"take", "post", "service"} if write else set()),
              "Missing IPU observer")
     for name, spec in ipu.items():
         addr, word = int(spec["va"], 16), int(spec["expected_word"], 16)
@@ -1278,7 +1284,7 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
                 hook_va=hex(site), ptp_hook_va=hex(tail), ptp_descriptor_va=hex(va + row),
                 ptp_check_va=hex(va + check), ptp_exec_va=hex(va + execute),
                 build_tag=image["build_tag"], ipu_hooks=ipu,
-                fixed_bss_bytes=0, writes_754=False, live_camera_golden_verified=False), allowed
+                fixed_bss_bytes=0, writes_754=write, live_camera_golden_verified=False), allowed
 
 
 def _verify_sd_inverse(blob, stock, patched, count):
@@ -1425,10 +1431,12 @@ def audit_and_pack(
     }
     icons = {i["filename"]: i["sha256"] for i in audit_meta.get("icons", [])}
     default_icons = icons == DEFAULT_ICON_SHA256
-    if "sd_loader_ro" in audit_meta:
-        summary.update(mode=audit_meta["sd_loader_ro"]["mode"], live_camera_golden_verified=False, sd_loader_writes_754=False,
+    loader = audit_meta.get("sd_loader_ro") or audit_meta.get("sd_loader_b41")
+    if loader:
+        summary.update(mode=loader["mode"], live_camera_golden_verified=False,
+                       sd_loader_writes_754=loader["writes_754"],
                        saphist2=_verify_sd_inverse(blob, stock_eg, patched_eg, vs.records))
-    checked = ("sd_loader_ro" not in audit_meta and profile is not None
+    checked = (not loader and profile is not None
                and not summary["stacked"] and not summary["skipped_modules"]
                and (default_icons or profile == "z5ii-model-only"))
     if checked:
@@ -1467,7 +1475,10 @@ def release_stages(profile: str) -> dict[str, bool]:
 
 
 def add_stack_options(parser):
-    parser.add_argument("--with-sd-loader-ro", action=EnableOnce, nargs=0, default=False,
+    loader = parser.add_mutually_exclusive_group()
+    loader.add_argument("--with-sd-loader-b41", action=EnableOnce, nargs=0, default=False,
+                        help="Experimental gated 754 writes and ROM rollback (offline/QEMU only)")
+    loader.add_argument("--with-sd-loader-ro", action=EnableOnce, nargs=0, default=False,
                         help="Experimental read-only SD observer and B3 PTP diagnostics (offline/QEMU only)")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--stack-zplugin", type=pathlib.Path, action=StoreOnce, help="Replay a stock-based v6 plugin first")
@@ -1481,14 +1492,16 @@ def add_stack_options(parser):
 def stack_options(args):
     return {key: getattr(args, key) for key in
             ("stack_zplugin", "base_eg", "no_ui", "no_ba2", "no_af_hooks", "allow_low_bss_page",
-             "with_sd_loader_ro")}
+             "with_sd_loader_ro", "with_sd_loader_b41")}
 
 
 def check_options(mode, bh_enabled, *, stack_zplugin, base_eg, no_ui, no_ba2, no_af_hooks,
-                  allow_low_bss_page, with_sd_loader_ro=False):
+                  allow_low_bss_page, with_sd_loader_ro=False, with_sd_loader_b41=False):
+    if with_sd_loader_b41 and with_sd_loader_ro:
+        raise ValueError("SD loader modes are mutually exclusive")
     if stack_zplugin is not None and base_eg is not None:
         raise ValueError("--stack-zplugin and --base-eg are mutually exclusive")
-    if mode == "model-only" and (no_af_hooks or ((no_ui or no_ba2) and not with_sd_loader_ro)):
+    if mode == "model-only" and (no_af_hooks or ((no_ui or no_ba2) and not (with_sd_loader_ro or with_sd_loader_b41))):
         raise ValueError("model-only already skips UI, BA2 and AF hooks")
     if mode == "ui" and no_ui:
         raise ValueError("--no-ui conflicts with --mode ui")
@@ -1527,6 +1540,7 @@ def build_zplugin(
     no_af_hooks: bool = False,
     allow_low_bss_page: bool = False,
     with_sd_loader_ro: bool = False,
+    with_sd_loader_b41: bool = False,
 ) -> dict:
     if (p0_path is None) == (eg_path is None):
         raise ValueError("Provide exactly one of p0_path or eg_path")
@@ -1545,7 +1559,7 @@ def build_zplugin(
     _require(out_path.suffix.lower() == ".zplugin", "Output must be a .zplugin file")
     check_options(mode, stage2c_bh02c or stage2d_bh02d, stack_zplugin=stack_zplugin, base_eg=base_eg,
                   no_ui=no_ui, no_ba2=no_ba2, no_af_hooks=no_af_hooks, allow_low_bss_page=allow_low_bss_page,
-                  with_sd_loader_ro=with_sd_loader_ro)
+                  with_sd_loader_ro=with_sd_loader_ro, with_sd_loader_b41=with_sd_loader_b41)
     if no_af_hooks:
         stage2a = stage2b_roi = stage2c_bh02c = stage2d_bh02d = False
     if no_ba2:
@@ -1565,7 +1579,7 @@ def build_zplugin(
     guard_targets(stock_eg, base, ui=ui, model=mode != "ui", rank=rank_table_path is not None or gates is not None,
                   stage2a=stage2a, stage2b_top32=stage2b_top32, stage2b_roi=stage2b_roi,
                   stage2c_bh02c=stage2c_bh02c, stage2d_bh02d=stage2d_bh02d,
-                  with_sd_loader_ro=with_sd_loader_ro)
+                  with_sd_loader_ro=with_sd_loader_ro, with_sd_loader_b41=with_sd_loader_b41)
     buf = bytearray(base)
     skipped = [name for name, skip in (("ui", no_ui), ("ba2", no_ba2), ("af_hooks", no_af_hooks)) if skip]
     meta: dict = {
@@ -1628,8 +1642,9 @@ def build_zplugin(
         meta["bss_allocation"] = bh_info["bss_allocation"]
         allowed_code.update(bh_offs)
 
-    if with_sd_loader_ro:
-        meta["sd_loader_ro"], sd_offsets = apply_sd_loader_ro(buf, reserve, stock_eg=stock_eg)
+    if with_sd_loader_ro or with_sd_loader_b41:
+        key = "sd_loader_b41" if with_sd_loader_b41 else "sd_loader_ro"
+        meta[key], sd_offsets = _apply_sd_loader(buf, reserve, stock_eg, with_sd_loader_b41)
         allowed_code.update(sd_offsets)
 
     for name, layer in PATCH_MANIFEST["layers"].items():

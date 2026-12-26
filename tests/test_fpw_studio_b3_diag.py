@@ -62,6 +62,20 @@ def vector_v2(flags=0x0D, seq=42, end=42):
 
 
 class WireTests(unittest.TestCase):
+    def test_b41_transactions(self):
+        for state, label, gate, pending, proof in (
+                (7, "ACTIVE", 0, 0, 0xD3), (5, "SAFE", 0, 0, 0xCB),
+                (8, "FAULT_ISOLATED", 6, 1, 0xC1)):
+            raw = vector_v2()
+            struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b4.1-rw", b"b41-abcdef12")
+            struct.pack_into("<III", raw, 0x8C, state, 19 if pending else 0, int(state == 5))
+            struct.pack_into("<I", raw, 0x130, gate)
+            struct.pack_into("<4I", raw, 0x150, pending, 0xFFFFFFFF, 1540550, proof)
+            snap = ptp.parse_fkb3_diag(raw)
+            self.assertEqual(snap["state_name"], label)
+            self.assertEqual(snap["b4"]["rollback_pending"], pending)
+            self.assertNotIn("write_disabled_build", snap["b4"]["proof_flags_decoded"])
+
     def test_verified_snapshot(self):
         snap = ptp.parse_fkb3_diag(vector())
         expected = dict(

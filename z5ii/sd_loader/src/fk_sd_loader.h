@@ -7,8 +7,8 @@
 #ifndef FK_SD_ENABLE_754_WRITE
 #define FK_SD_ENABLE_754_WRITE 0
 #endif
-#if FK_SD_ENABLE_754_WRITE != 0
-#error "B4-0 has no firmware commit mode"
+#if FK_SD_ENABLE_754_WRITE != 0 && FK_SD_ENABLE_754_WRITE != 1
+#error "Invalid write mode"
 #endif
 #if defined(FK_SD_HOST_SIM) && !__STDC_HOSTED__
 #error "Host simulation requires a hosted build"
@@ -23,17 +23,19 @@ enum {
 #define FK_EMPTY ((int32_t)0x80001003u)
 
 enum fk_state {
-    FK_BASE, FK_WAIT, FK_SCAN, FK_READ, FK_VERIFIED_READONLY, FK_SAFE, FK_REJECTED
+    FK_BASE, FK_WAIT, FK_SCAN, FK_READ, FK_VERIFIED_READONLY, FK_SAFE, FK_REJECTED,
+    FK_ACTIVE, FK_FAULT_ISOLATED
 };
 enum fk_error {
     FK_OK, FK_MOUNT, FK_FLAG, FK_IO, FK_REQUEST, FK_CONFLICT, FK_CHANGED,
     FK_SIZE, FK_FORMAT, FK_HEADER_CRC, FK_PAYLOAD_CRC, FK_SHA, FK_SLEEP, FK_REGISTER,
-    FK_SKELETON_MISMATCH, FK_FP16_INVALID, FK_ROM_MISMATCH, FK_BUSY_IPU
+    FK_SKELETON_MISMATCH, FK_FP16_INVALID, FK_ROM_MISMATCH, FK_BUSY_IPU,
+    FK_STAGING_FAILED, FK_READBACK_FAILED
 };
 
 enum fk_gate {
     FK_OPEN, FK_OBSERVING, FK_DRAINING, FK_CLOSED_IDLE, FK_WRITING,
-    FK_RESTORING, FK_FAULT_ISOLATED
+    FK_RESTORING, FK_GATE_FAULT_ISOLATED
 };
 enum fk_reason {
     FK_NONE, FK_BOOT_INIT, FK_OBSERVE_TICK, FK_PRECHECK_FAIL, FK_GATE_BUSY,
@@ -59,6 +61,9 @@ struct fk_telemetry {
 struct fk_ipu {
     uint32_t seq, published, gap, pending, submits, completes, peak, dma, resets;
     uint32_t reason, retired, serial[16];
+#if FK_SD_ENABLE_754_WRITE
+    uint32_t gate_word, blocked, service;
+#endif
 };
 
 struct fk_hash {
@@ -112,6 +117,10 @@ struct fk_control {
             struct fk_telemetry telemetry;
             struct fk_ipu ipu;
             uint32_t sampled_ipu_seq;
+#if FK_SD_ENABLE_754_WRITE
+            uint8_t *staging_raw;
+            uint32_t request, scanned, rollback_error, baseline_dma, baseline_reset;
+#endif
         };
     };
     struct fk_event ring[64];
@@ -131,9 +140,27 @@ _Static_assert(offsetof(struct fk_control, registered_id) == 0x58 &&
                offsetof(struct fk_control, native_status) == 0xec &&
                offsetof(struct fk_control, buffer) == 0x800, "FKB3 projection ABI");
 
+#if FK_SD_ENABLE_754_WRITE
+_Static_assert(offsetof(struct fk_ipu, gate_word) == 108 &&
+               offsetof(struct fk_ipu, service) == 116, "gate ABI");
+#define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.1-rw"
+#define FK_BUILD_PROOF 0u
+uint64_t fk_pool_tail(void);
+int fk_boot_ready(void);
+#if defined(FK_SD_HOST_SIM)
+#ifndef FK_BUILD_TAG
+#define FK_BUILD_TAG "b41-00000000"
+#endif
+extern uint8_t fk_test_slot[FK_SLOT];
+extern int fk_test_queues_idle;
+void fk_test_after_write(void);
+#endif
+#else
+#define FK_BUILD_PROOF FK_WRITE_DISABLED_BUILD
 #define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.0-ro"
 #if defined(FK_SD_HOST_SIM) && !defined(FK_BUILD_TAG)
 #define FK_BUILD_TAG "b40-00000000"
+#endif
 #endif
 struct fk_fkb3 {
     uint32_t magic, version, length, flags;
