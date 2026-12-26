@@ -104,6 +104,7 @@ class AfTraceRecorder:
         self.unique_image_frames = 0
         self.saved_image_frames = 0
         self.dropped_image_frames = 0
+        self.fallback_raw_frames = 0
         self.dedup_skipped_frames = 0
         self._prev_hdr_extra: str = ""
         self._notable_events: list[dict] = []
@@ -170,6 +171,7 @@ class AfTraceRecorder:
         self.unique_image_frames = 0
         self.saved_image_frames = 0
         self.dropped_image_frames = 0
+        self.fallback_raw_frames = 0
         self.dedup_skipped_frames = 0
         self._prev_hdr_extra = ""
         self._notable_events = []
@@ -226,6 +228,34 @@ class AfTraceRecorder:
             return True
         except queue.Full:
             return False
+
+    def _save_image_no_drop(
+        self,
+        idx: int,
+        jpg_bytes: bytes | None,
+        *,
+        encode_webp: bool,
+    ) -> str | None:
+        """Enqueue image write; if queue is saturated, fall back to direct raw JPEG write so frames are never dropped."""
+        if self.frames_dir is None or jpg_bytes is None:
+            return None
+        ext = "webp" if encode_webp else "jpg"
+        rel = f"frames/f_{idx:06d}.{ext}"
+        target = self.frames_dir / f"f_{idx:06d}.{ext}"
+        if self._enqueue_image(target, jpg_bytes, encode_webp):
+            self.saved_image_frames += 1
+            return rel
+        # Backpressure fallback: write exact raw JPEG synchronously rather than discarding captured data
+        fb_rel = f"frames/f_{idx:06d}.jpg"
+        fb_path = self.frames_dir / f"f_{idx:06d}.jpg"
+        try:
+            fb_path.write_bytes(jpg_bytes)
+            self.saved_image_frames += 1
+            self.fallback_raw_frames += 1
+            return fb_rel
+        except OSError:
+            self.dropped_image_frames += 1
+            return None
 
     def record_frame(self, jpg: bytes, hdr: bytes, meta: dict, tel: dict) -> dict:
         """Analyze frame metrics immediately; offload raw JPEG + JSONL write to background writer."""
@@ -297,33 +327,19 @@ class AfTraceRecorder:
                 self.unique_image_frames += 1
             if self.storage_mode == "webp_dedup":
                 encode_webp = bool(jpg) and self._webp_supported
-                ext = "webp" if encode_webp else "jpg"
-                rel_frame = f"frames/f_{idx:06d}.{ext}"
                 if self.frames_dir is not None:
-                    write_path = self.frames_dir / f"f_{idx:06d}.{ext}"
-                    write_bytes = jpg
-                    if self._enqueue_image(write_path, write_bytes, encode_webp):
-                        self.saved_image_frames += 1
-                        self._last_saved_rel = rel_frame
-                    else:
-                        self.dropped_image_frames += 1
-                        rel_frame = None
-                        self._last_saved_rel = None
+                    rel_frame = self._save_image_no_drop(idx, jpg, encode_webp=encode_webp)
+                    self._last_saved_rel = rel_frame
                 else:
+                    ext = "webp" if encode_webp else "jpg"
+                    rel_frame = f"frames/f_{idx:06d}.{ext}"
                     self._last_saved_rel = rel_frame
             elif self.storage_mode == "raw_dedup":
-                rel_frame = f"frames/f_{idx:06d}.jpg"
                 if self.frames_dir is not None:
-                    write_path = self.frames_dir / f"f_{idx:06d}.jpg"
-                    write_bytes = jpg
-                    if self._enqueue_image(write_path, write_bytes, False):
-                        self.saved_image_frames += 1
-                        self._last_saved_rel = rel_frame
-                    else:
-                        self.dropped_image_frames += 1
-                        rel_frame = None
-                        self._last_saved_rel = None
+                    rel_frame = self._save_image_no_drop(idx, jpg, encode_webp=False)
+                    self._last_saved_rel = rel_frame
                 else:
+                    rel_frame = f"frames/f_{idx:06d}.jpg"
                     self._last_saved_rel = rel_frame
             else:  # event_smart: 1s pre/post ring buffer + 0.5s keepalive raw JPEG
                 if is_jump or is_drop:
@@ -335,7 +351,12 @@ class AfTraceRecorder:
                             if self._enqueue_image(bpath, bjpg, False):
                                 self.saved_image_frames += 1
                             else:
-                                self.dropped_image_frames += 1
+                                try:
+                                    bpath.write_bytes(bjpg)
+                                    self.saved_image_frames += 1
+                                    self.fallback_raw_frames += 1
+                                except OSError:
+                                    self.dropped_image_frames += 1
                 should_save = (
                     idx == 0
                     or is_jump
@@ -344,18 +365,11 @@ class AfTraceRecorder:
                     or (t_rel - self._last_keepalive_t) >= EVENT_SMART_KEEPALIVE_S
                 )
                 if should_save:
-                    rel_frame = f"frames/f_{idx:06d}.jpg"
                     if self.frames_dir is not None:
-                        write_path = self.frames_dir / f"f_{idx:06d}.jpg"
-                        write_bytes = jpg
-                        if self._enqueue_image(write_path, write_bytes, False):
-                            self.saved_image_frames += 1
-                            self._last_saved_rel = rel_frame
-                        else:
-                            self.dropped_image_frames += 1
-                            rel_frame = None
-                            self._last_saved_rel = None
+                        rel_frame = self._save_image_no_drop(idx, jpg, encode_webp=False)
+                        self._last_saved_rel = rel_frame
                     else:
+                        rel_frame = f"frames/f_{idx:06d}.jpg"
                         self._last_saved_rel = rel_frame
                     self._last_keepalive_t = t_rel
                 else:
@@ -523,6 +537,7 @@ class AfTraceRecorder:
             "unique_image_frames": self.unique_image_frames,
             "saved_image_frames": self.saved_image_frames,
             "dropped_image_frames": self.dropped_image_frames,
+            "fallback_raw_frames": self.fallback_raw_frames,
             "dedup_skipped_frames": self.dedup_skipped_frames,
             "avg_fps": round(self.frame_idx / duration_s, 2),
             "locked_frames": self.locked_frames,
@@ -681,8 +696,15 @@ class StudioCameraManager:
         line = f"[{time.strftime('%H:%M:%S')}] {msg}"
         with self.lock:
             self.logs.append(line)
-            if len(self.logs) > 80:
-                self.logs = self.logs[-80:]
+            if len(self.logs) > 200:
+                self.logs = self.logs[-200:]
+        if self.thread is not None:
+            try:
+                REC_DIR.mkdir(parents=True, exist_ok=True)
+                with (REC_DIR / "studio_session.log").open("a", encoding="utf-8") as fh:
+                    fh.write(f"{time.strftime('%Y-%m-%d')} {line}\n")
+            except OSError:
+                pass
 
     def _read_u8(self, cam: Z5iiPtpClient, pid: int) -> int | None:
         rc, _, d = cam.read(0x943B, pid)

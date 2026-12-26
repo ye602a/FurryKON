@@ -583,13 +583,15 @@ class TraceStorageOptimizationTests(unittest.TestCase):
                 self.assertEqual(summ["total_frames"], 20)
                 self.assertEqual(summ["unique_image_frames"], 10)
                 self.assertEqual(summ["dedup_skipped_frames"], 10)
-                self.assertGreater(summ["dropped_image_frames"], 0)
-                self.assertEqual(summ["saved_image_frames"] + summ["dropped_image_frames"], 10)
+                # Under backpressure, frames fall back to synchronous raw JPEG instead of being discarded
+                self.assertEqual(summ["dropped_image_frames"], 0)
+                self.assertGreater(summ["fallback_raw_frames"], 0)
+                self.assertEqual(summ["saved_image_frames"], 10)
                 disk_files = list((rec.session_dir / "frames").iterdir())
-                self.assertEqual(len(disk_files), summ["saved_image_frames"])
+                self.assertEqual(len(disk_files), 10)
                 for r in rows:
-                    if r["frame_file"] is not None:
-                        self.assertTrue((rec.session_dir / r["frame_file"]).exists(), r["frame_file"])
+                    self.assertIsNotNone(r["frame_file"])
+                    self.assertTrue((rec.session_dir / r["frame_file"]).exists(), r["frame_file"])
 
         # 2) Cross-session isolation: even if session 1 stop() times out with a stalled worker,
         # session 2 must never receive session 1 rows, never race on the new queue, and get a distinct dir
