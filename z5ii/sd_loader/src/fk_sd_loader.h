@@ -120,6 +120,7 @@ struct fk_control {
 #if FK_SD_ENABLE_754_WRITE
             uint8_t *staging_raw;
             uint32_t request, scanned, rollback_error, baseline_dma, baseline_reset;
+            uint32_t quiet_diag, busy_backoff;
 #endif
         };
     };
@@ -143,7 +144,7 @@ _Static_assert(offsetof(struct fk_control, registered_id) == 0x58 &&
 #if FK_SD_ENABLE_754_WRITE
 _Static_assert(offsetof(struct fk_ipu, gate_word) == 108 &&
                offsetof(struct fk_ipu, service) == 116, "gate ABI");
-#define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.1-rw"
+#define FK_PROJECT_VERSION "FurryKON v1.3.0-b4.1.1-rw"
 #define FK_BUILD_PROOF 0u
 uint64_t fk_pool_tail(void);
 int fk_boot_ready(void);
@@ -153,6 +154,7 @@ int fk_boot_ready(void);
 #endif
 extern uint8_t fk_test_slot[FK_SLOT];
 extern int fk_test_queues_idle;
+extern uint32_t fk_test_queue_fail_mask;
 void fk_test_after_write(void);
 #endif
 #else

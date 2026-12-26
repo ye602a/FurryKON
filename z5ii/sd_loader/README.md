@@ -50,8 +50,14 @@ count with a retired sentinel (bit 30), which cannot satisfy the drain test.
 
 Drain requires two stable samples across a yield within 120 ticks and
 120 ms when a counter is available. It checks the observer, reservations,
-service activity, six empty queue heads, 16 and 128 free nodes, and IRQ
-indices. Only the NC body at `[0xA013CC0B0, 0xA01544276)` is written.
+service activity, five empty queue heads, `EFC0` (empty or Nikon's boot
+`cmd=5, len=0xa8, assoc=NULL` descriptor only), 16 service free nodes,
+120..128 stable driver free nodes (`drv_free + boot_nodes <= 128`), and IRQ
+indices. On `BUSY_IPU (17)`, `ring.detail` carries a 32-bit `quiet()`
+diagnostic bitmap (`bits 0..8` queue checks, `9..15` service count,
+`16..27` reservations, `28..31` pending/count/seq/healthy) and the worker
+backs off 4 polls (~2 s) while still polling flags/request/unplug so PTP
+status queries stay responsive. Only the NC body at `[0xA013CC0B0, 0xA01544276)` is written.
 After DSB SY, all bytes are compared and CRC32 is computed on the actual
 readback. Header hashes, boot state and quiescence must still match.
 

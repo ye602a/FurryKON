@@ -43,34 +43,84 @@ static int empty_head(uintptr_t address)
     return head[0] == address && head[1] == address;
 }
 
-/* A dequeued but unregistered node is absent from the free list. Check
- * bounds and stride before following even one link. Never read MMIO. */
-static int all_free(uintptr_t head, uintptr_t first, unsigned stride, unsigned count)
+/* Bounded doubly-linked pool walk. Check bounds, stride and reverse link
+ * before dereferencing any node. Never read MMIO. */
+static int walk_pool(uintptr_t head, uintptr_t first, unsigned stride,
+                     unsigned max_count, uint32_t *out_count)
 {
     uintptr_t prev = head;
-    for (unsigned i = 0; i < count; ++i) {
+    unsigned n = 0;
+    for (; n <= max_count; ++n) {
         uintptr_t next = *(const volatile uintptr_t *)prev;
-        if (next - first >= stride * count || (next - first) % stride ||
+        if (next == head) {
+            if (((const volatile uintptr_t *)head)[1] != prev) return 0;
+            *out_count = n;
+            return 1;
+        }
+        if (n == max_count || next - first >= stride * max_count ||
+            (next - first) % stride ||
             ((const volatile uintptr_t *)next)[1] != prev) return 0;
         prev = next;
     }
-    return *(const volatile uintptr_t *)prev == head &&
-           ((const volatile uintptr_t *)head)[1] == prev;
+    return 0;
+}
+
+static int all_free(uintptr_t head, uintptr_t first, unsigned stride, unsigned count)
+{
+    uint32_t n = 0;
+    return walk_pool(head, first, stride, count, &n) && n == count;
+}
+
+/* C 1.20 40C9A5E0 sends boot handshake cmd=5 (len=0xa8, assoc=NULL) via
+ * 40C0C3F0, and 40C9A598 skips 40C0C34C on cmd<0x81 reply, permanently
+ * orphaning 1 driver node from 0xA02DAF0F8 (128->127) or leaving that
+ * boot cmd=5 node in EFC0. Require zero active inference/producer nodes
+ * in EFC0 and a valid, stable 120..128-node free list in F0F8. */
+static int efc0_idle(uint32_t *boot_nodes)
+{
+    uintptr_t head = 0xa02daefc0, first = 0xa02daf110, prev = head;
+    unsigned n = 0;
+    for (; n <= 128; ++n) {
+        uintptr_t next = *(const volatile uintptr_t *)prev;
+        if (next == head) {
+            if (((const volatile uintptr_t *)head)[1] != prev) return 0;
+            *boot_nodes = n;
+            return 1;
+        }
+        if (n == 128 || next - first >= 0x38u * 128u || (next - first) % 0x38u ||
+            ((const volatile uintptr_t *)next)[1] != prev) return 0;
+        uint32_t cmd = *(const volatile uint32_t *)(next + 28);
+        uint32_t len = *(const volatile uint32_t *)(next + 40);
+        uintptr_t assoc = *(const volatile uintptr_t *)(next + 48);
+        if (cmd != 5u || len != 0xa8u || assoc != 0u) return 0;
+        prev = next;
+    }
+    return 0;
 }
 #endif
 
-static int queues_idle(void)
+static uint32_t queues_diag(uint32_t *drv_free_out)
 {
 #ifdef FK_SD_HOST_SIM
-    return fk_test_queues_idle;
+    *drv_free_out = 127;
+    if (fk_test_queue_fail_mask) return fk_test_queue_fail_mask & 0x1ffu;
+    return fk_test_queues_idle ? 0u : 0x1ffu;
 #else
-    return empty_head(0xa02fbaa80) && empty_head(0xa02fbaa98) &&
-           empty_head(0xa02fbaab0) && empty_head(0xa02daf0e0) &&
-           empty_head(0xa02daefc0) && empty_head(0xa02daefa8) &&
-           *(const volatile uint32_t *)0xa02daefd8 ==
-           *(const volatile uint32_t *)0xa02daefdc &&
-           all_free(0xa02fbaac8, 0xa02fbaae0, 0x48, 16) &&
-           all_free(0xa02daf0f8, 0xa02daf110, 0x38, 128);
+    uint32_t bits = 0, boot_nodes = 0, drv_free = 0;
+    if (!empty_head(0xa02fbaa80)) bits |= 1u << 0;
+    if (!empty_head(0xa02fbaa98)) bits |= 1u << 1;
+    if (!empty_head(0xa02fbaab0)) bits |= 1u << 2;
+    if (!empty_head(0xa02daf0e0)) bits |= 1u << 3;
+    if (!efc0_idle(&boot_nodes)) bits |= 1u << 4;
+    if (!empty_head(0xa02daefa8)) bits |= 1u << 5;
+    if (*(const volatile uint32_t *)0xa02daefd8 !=
+        *(const volatile uint32_t *)0xa02daefdc) bits |= 1u << 6;
+    if (!all_free(0xa02fbaac8, 0xa02fbaae0, 0x48, 16)) bits |= 1u << 7;
+    if (!walk_pool(0xa02daf0f8, 0xa02daf110, 0x38, 128, &drv_free) ||
+        drv_free < 120u || drv_free > 128u || drv_free + boot_nodes > 128u)
+        bits |= 1u << 8;
+    *drv_free_out = drv_free;
+    return bits;
 #endif
 }
 
@@ -80,12 +130,28 @@ static int healthy(struct fk_control *c)
            LOAD(c->ipu.resets) == c->baseline_reset && fk_boot_ready();
 }
 
-static int quiet(struct fk_control *c, uint32_t seq)
+static uint32_t quiet_check(struct fk_control *c, uint32_t seq, uint32_t *drv_free_out)
 {
     struct fk_ipu *p = &c->ipu;
-    return !(seq & 1) && LOAD(p->gate_word) == CLOSED && !LOAD(p->service) &&
-           !LOAD(p->pending) && LOAD(p->submits) == LOAD(p->completes) &&
-           queues_idle() && !LOAD(p->service) && seq == LOAD(p->seq) && healthy(c);
+    uint32_t diag = queues_diag(drv_free_out);
+    uint32_t gw = LOAD(p->gate_word);
+    uint32_t svc = LOAD(p->service);
+    uint32_t res = gw & 0x7fffffffu;
+    if (res > 0xfffu) res = 0xfffu;
+    if (svc > 0x7fu) svc = 0x7fu;
+    diag |= (svc << 9) | (res << 16);
+    if (LOAD(p->pending)) diag |= 1u << 28;
+    if (LOAD(p->submits) != LOAD(p->completes)) diag |= 1u << 29;
+    if ((seq & 1u) || !(gw & CLOSED) || LOAD(p->service) || seq != LOAD(p->seq))
+        diag |= 1u << 30;
+    if (!healthy(c)) diag |= 1u << 31;
+    return diag;
+}
+
+static int quiet(struct fk_control *c, uint32_t seq)
+{
+    uint32_t drv_free = 0;
+    return quiet_check(c, seq, &drv_free) == 0u;
 }
 
 static int media_present(struct fk_control *c, const struct fk_rom *api)
@@ -115,34 +181,59 @@ static int drain(struct fk_control *c, const struct fk_rom *api, uint64_t *start
 {
     struct fk_telemetry *t = &c->telemetry;
     struct fk_ipu *p = &c->ipu;
+    c->quiet_diag = 0;
     for (unsigned i = 0; LOAD(p->pending); ++i) {
         if (!t->rollback_pending && !media_present(c, api)) return FK_CHANGED;
-        if (!healthy(c) || i >= 12 || api->delay(1)) return FK_BUSY_IPU;
+        if (!healthy(c) || i >= 12 || api->delay(1)) {
+            uint32_t dummy = 0;
+            c->quiet_diag = quiet_check(c, LOAD(p->seq), &dummy);
+            return FK_BUSY_IPU;
+        }
         ++t->quiesce_waits;
     }
     if (!t->rollback_pending && !media_present(c, api)) return FK_CHANGED;
-    if (!healthy(c)) return FK_BUSY_IPU;
+    if (!healthy(c)) {
+        uint32_t dummy = 0;
+        c->quiet_diag = quiet_check(c, LOAD(p->seq), &dummy);
+        return FK_BUSY_IPU;
+    }
     uint32_t old = LOAD(p->gate_word);
     if ((old & (CLOSED | RETIRED)) || !__atomic_compare_exchange_n(&p->gate_word, &old, old | CLOSED,
-            1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return FK_BUSY_IPU;
+            1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        uint32_t dummy = 0;
+        c->quiet_diag = quiet_check(c, LOAD(p->seq), &dummy);
+        return FK_BUSY_IPU;
+    }
     *start = ticks();
     t->gate_state = FK_DRAINING;
     int error = FK_BUSY_IPU;
-    uint32_t previous = UINT32_MAX;
+    uint32_t previous = UINT32_MAX, prev_drv_free = UINT32_MAX;
     for (unsigned i = 0; i < 120; ++i) {
         if (!t->rollback_pending && !media_present(c, api)) {
             error = FK_CHANGED;
             break;
         }
-        if (!healthy(c) || elapsed_us(ticks() - *start) >= 120000) break;
-        uint32_t seq = LOAD(p->seq);
-        if (quiet(c, seq)) {
-            if (seq == previous) {
+        uint32_t seq = LOAD(p->seq), drv_free = 0;
+        uint32_t diag = quiet_check(c, seq, &drv_free);
+        if (!healthy(c) || elapsed_us(ticks() - *start) >= 120000) {
+            c->quiet_diag = diag ? diag : (1u << 30);
+            break;
+        }
+        if (!diag) {
+            if (seq == previous && drv_free == prev_drv_free) {
+                c->quiet_diag = 0;
                 t->gate_state = FK_CLOSED_IDLE;
                 return FK_OK;
             }
+            c->quiet_diag = (previous != UINT32_MAX && drv_free != prev_drv_free)
+                            ? (1u << 8) : (1u << 30);
             previous = seq;
-        } else previous = UINT32_MAX;
+            prev_drv_free = drv_free;
+        } else {
+            c->quiet_diag = diag;
+            previous = UINT32_MAX;
+            prev_drv_free = UINT32_MAX;
+        }
         ++t->quiesce_waits;
         if (api->delay(1)) break;
     }
@@ -257,6 +348,7 @@ static int publish(struct fk_control *c, const struct fk_rom *api, int same)
     }
     if (!error) return 1;
     if (error == FK_BUSY_IPU) {
+        c->busy_backoff = 4;
         record(c, FK_WAIT, error);
         t->transition_reason = FK_GATE_BUSY;
     } else record(c, error == FK_CHANGED ? FK_SAFE : FK_REJECTED, error);

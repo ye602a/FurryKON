@@ -283,7 +283,11 @@ static void record(struct fk_control *c, unsigned state, unsigned error)
         FK_VERIFY_FAIL : FK_PRECHECK_FAIL;
     else if (state == FK_VERIFIED_READONLY) c->telemetry.transition_reason = FK_VERIFY_OK;
     int mismatch = error == FK_HEADER_CRC || error == FK_PAYLOAD_CRC || error == FK_SHA;
-    log_event(c, mismatch ? c->candidate_crc : (uint32_t)c->native_status);
+    uint32_t detail = mismatch ? c->candidate_crc : (uint32_t)c->native_status;
+#if FK_SD_ENABLE_754_WRITE
+    if (error == FK_BUSY_IPU) detail = c->quiet_diag;
+#endif
+    log_event(c, detail);
 }
 
 /* The two volume records are assigned in mount order. Only their names
@@ -578,6 +582,20 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
         return;
     }
     unsigned requests, final_requests;
+#if FK_SD_ENABLE_754_WRITE
+    if (!c->activated && c->busy_backoff) {
+        --c->busy_backoff;
+        error = scan(c, api, &requests);
+        if (error) {
+            c->busy_backoff = 0;
+            record(c, FK_SAFE, error);
+        } else if (!requests) {
+            c->busy_backoff = 0;
+            record(c, FK_WAIT, FK_OK);
+        }
+        return;
+    }
+#endif
     record(c, FK_SCAN, FK_OK);
     error = scan(c, api, &requests);
     if (error) {

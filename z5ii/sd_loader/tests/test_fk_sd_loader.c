@@ -17,6 +17,7 @@ static _Alignas(8) uint8_t rom[FK_SLOT];
 #define SUCCESS FK_ACTIVE
 _Alignas(8) uint8_t fk_test_slot[FK_SLOT];
 int fk_test_queues_idle;
+uint32_t fk_test_queue_fail_mask;
 static int damage, outstanding, fail_stage, cancel_gate, writes;
 static uint64_t tail_record[8];
 void fk_test_after_write(void)
@@ -220,6 +221,7 @@ static void reset(unsigned mask)
     pool_bytes = sizeof(tail_record);
     tail_record[2] = 0x9bcde0;
     fk_test_queues_idle = 1;
+    fk_test_queue_fail_mask = 0;
     memcpy(fk_test_slot, rom, FK_SLOT);
 #endif
     memset(&control,0,sizeof(control));
@@ -718,15 +720,33 @@ static void gated(void)
     CHECK(!writes && !t->commit_count && !t->bytes_written && (t->proof_flags & 6) == 6);
     reset(1); fail_stage = 1; expect(FK_REJECTED, FK_STAGING_FAILED);
     reset(1); tail_record[2] = 4194303; expect(FK_REJECTED, FK_STAGING_FAILED);
-    reset(1); fs.req = "2"; control.ipu.gate_word = 1; expect(FK_WAIT, FK_BUSY_IPU);
-    CHECK(!writes && control.ipu.gate_word == 1 && t->quiesce_waits == 120);
-    reset(1); fs.req = "2"; control.ipu.service = 1; expect(FK_WAIT, FK_BUSY_IPU);
-    CHECK(!writes && !control.ipu.gate_word);
+    reset(1); fs.req = "2"; control.ipu.gate_word = 3; expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && control.ipu.gate_word == 3 && t->quiesce_waits == 120 &&
+          control.ring[(control.events - 1) % 64].detail == (3u << 16));
+    CHECK(control.busy_backoff == 4 && fs.models == 1);
+    control.ipu.gate_word = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        fk_poll(&control, &fk_api);
+        CHECK(!writes && fs.models == 1 && control.state == FK_WAIT);
+    }
+    fk_poll(&control, &fk_api);
+    CHECK(writes == 1 && fs.models == 2 && control.state == FK_ACTIVE);
+    reset(1); fs.req = "2"; control.ipu.service = 2; expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && !control.ipu.gate_word &&
+          (control.ring[(control.events - 1) % 64].detail & (0x7fu << 9)) == (2u << 9));
+    fs.flags = 1;
+    fk_poll(&control, &fk_api);
+    CHECK(control.state == FK_SAFE && control.last_err == FK_FLAG && fs.models == 1);
     reset(1); fs.req = "2"; fk_test_queues_idle = 0; expect(FK_WAIT, FK_BUSY_IPU);
-    CHECK(!writes && !control.ipu.gate_word);
+    CHECK(!writes && !control.ipu.gate_word &&
+          control.ring[(control.events - 1) % 64].detail == 0x1ffu);
+    reset(1); fs.req = "2"; fk_test_queue_fail_mask = (1u << 4) | (1u << 8);
+    expect(FK_WAIT, FK_BUSY_IPU);
+    CHECK(!writes && control.ring[(control.events - 1) % 64].detail == ((1u << 4) | (1u << 8)));
     reset(1); fs.req = "2"; control.ipu.gap = 1; control.ipu.gate_word = 1;
     expect(FK_WAIT, FK_BUSY_IPU);
-    CHECK(control.ipu.gate_word == (1u << 30) && !writes);
+    CHECK(control.ipu.gate_word == (1u << 30) && !writes &&
+          (control.ring[(control.events - 1) % 64].detail & (1u << 31)) != 0);
     reset(1); fs.req = "2"; cancel_gate = 1; expect(FK_SAFE, FK_CHANGED);
     CHECK(!writes && !control.ipu.gate_word);
     for (int fault = 2; fault <= 5; ++fault) {

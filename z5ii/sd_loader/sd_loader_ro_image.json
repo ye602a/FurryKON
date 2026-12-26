@@ -21,20 +21,20 @@
   ],
   "source_sha256": {
     "src/fk_sd_entry.S": "9e931e692c8a606c0ac3860e5a1210fcd9d00e9c891dcc115b177a005bd8e60f",
-    "src/fk_sd_loader.c": "5135a0032470b9700297ea2740dfe7c3b62d71a98177f9b57c2be3bf7e2c0dae",
+    "src/fk_sd_loader.c": "59af32602a13f38bba39b1d3964cb6b559c07d02d77e50e6cb3dfdb4c3db4b79",
     "src/fk_ptp.c": "5f4d29413943b33331f81018bd0553e416b00c155a992ac8fca42b051af1169c",
     "src/fk_ipu.S": "504fa82035a413b2c0883294022e40d68c111fba30f636fad73f2a2727b59e72",
-    "src/fk_sd_loader.h": "b21bd6d077cfb130b6c397ce604647134fef5413100481c4ab47c257771ac1e5",
-    "src/fk_transaction.inc": "13857829fd422d79a1ee9894de0c78bc148e0c89e2425947217ec2c3a05acda5",
+    "src/fk_sd_loader.h": "d9a2b833eef8b46f6793abee5ea7665ef0bf6409e74cefc79c38237a6beecf00",
+    "src/fk_transaction.inc": "7233ecdd4536f204af3200581bd922df6572831451c9c19a799ed6d00c280e62",
     "src/fk_spans.inc": "098f0e853f17707fc7d79ec204f2949aaabde6480fb786bfa4d4b1b69cf2791e",
     "skeleton.py": "547f057d4bc060c894437c01302507a648cc2725a4864e3a9d47ecbf1044851b",
     "linker.ld": "a0457c919332695a35ef8099ff7b0eafccbcc976ed0296d5ee90df2cc5bdfc03",
     "build_sd_loader.py": "b479b5ee95c05dcf5dc1381deb8718eb758d2c01c6fadf4b86ed28f45a12d895"
   },
-  "build_tag": "b40-f0ac9060",
+  "build_tag": "b40-69cdb985",
   "elf": [
     {
-      "sha256": "0f86e68666c0a224cd52be27fc981219b3991df887da5fa6cad12af2a3d1928d",
+      "sha256": "a015b43dc67350c8a34c11e2652d9b37beb2f7c19fc598308427f0602da3aff3",
       "sections": {
         ".text": [
           0,
@@ -84,7 +84,7 @@
       "vector_restores": 32
     },
     {
-      "sha256": "90dff7abdef280c6d855ca12311cd66eceb374fee33addb804e190b755e5f471",
+      "sha256": "5ad69858d56b30c80c3902db94a72938084e13916fc45f93a07f38bfd599a4b6",
       "sections": {
         ".text": [
           0,
@@ -135,7 +135,7 @@
     }
   ],
   "image_bytes": 22616,
-  "sha256": "bf69fadedb4f942c8c0d3b561efcc90a542542295acf7ebee0b96d74df04dec3",
+  "sha256": "fe368436b91fcedf86d34de61f0516a754fd01e89de493fee8654c4948bfe7be",
   "words": [
     3506635775,
     2835351520,
@@ -5782,9 +5782,9 @@
     3596551104,
     1146309446,
     1644187474,
-    1714237492,
-    962814256,
-    3159600,
+    908931124,
+    1650746169,
+    3487801,
     1920103750,
     1313819513,
     774993440,

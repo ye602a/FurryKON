@@ -244,8 +244,8 @@
         "capacity": 65536,
         "alignment": 4096,
         "stock_and_parent_zero_guard_each_side": 64,
-        "size": 31056,
-        "sha256": "7974e7ebb7cea51c6294dcde3c6af04449c0cf16d2f004502dabfb873fa8f271",
+        "size": 31060,
+        "sha256": "47baec2e28d17323d048cc116725d31c30d7eebece789fe3535190e94b8f327c",
         "check_offset": 30684,
         "exec_offset": 30800,
         "ipu_offsets": {
@@ -327,7 +327,7 @@
         "alignment": 4096,
         "stock_and_parent_zero_guard_each_side": 64,
         "size": 22616,
-        "sha256": "bf69fadedb4f942c8c0d3b561efcc90a542542295acf7ebee0b96d74df04dec3",
+        "sha256": "fe368436b91fcedf86d34de61f0516a754fd01e89de493fee8654c4948bfe7be",
         "check_offset": 22244,
         "exec_offset": 22360,
         "ipu_offsets": {
