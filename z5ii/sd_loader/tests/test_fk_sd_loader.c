@@ -12,6 +12,7 @@ static uint8_t file[64 + FK_PAYLOAD + 1], digest[32], volumes[2 * FK_VOL_STRIDE]
 #define STATUS(i) volumes[(i) * FK_VOL_STRIDE + FK_VOL_STATUS]
 #define NAME(i) ((char *)volumes + (i) * FK_VOL_STRIDE + FK_VOL_NAME)
 static uint32_t ready;
+static uint8_t rom[FK_SLOT];
 static uintptr_t registry[2*769], base;
 static uint8_t pool[FK_ALLOC+1];
 static uint32_t pool_bytes = sizeof(pool);
@@ -170,6 +171,8 @@ const struct fk_rom fk_api = {
 static void reset(unsigned mask)
 {
     memset(&control,0,sizeof(control));
+    control.telemetry.last_failure_offset = UINT32_MAX;
+    control.telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
     memset(&fs,0,sizeof(fs));
     ready = 1;
     strcpy(NAME(0), "A:");
@@ -223,10 +226,11 @@ static void containers(void)
     cases++;
     memcpy(file,"Z8M1",4);
     put(4,1); put(8,4); put(16,FK_PAYLOAD); put(28,FK_HEADER); put(32,754);
-    for (unsigned i = 64; i < 64+FK_PAYLOAD; i++) file[i] = (uint8_t)(i*41u + i/11);
+    fk_test_rom = rom + FK_HEADER;
+    memset(file+64,0,FK_PAYLOAD);
     seal();
     fk_sha256(file+64,FK_PAYLOAD,digest);
-    reset(1); expect(FK_REJECTED,FK_SHA);
+    reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);
     fk_test_digest = digest;
     reset(1); fs.limit = 37; fs.reenter = 1; expect(FK_VERIFIED_READONLY,0);
     CHECK(!memcmp(control.verified_sha256,digest,32) && control.bytes_read == FK_PAYLOAD);
@@ -246,9 +250,10 @@ static void containers(void)
     }
     seal();
     file[60] ^= 1; reset(1); expect(FK_REJECTED,FK_HEADER_CRC); file[60] ^= 1;
-    file[333] ^= 1; reset(1); expect(FK_REJECTED,FK_PAYLOAD_CRC);
+    file[64+59] ^= 0x40; reset(1); expect(FK_REJECTED,FK_PAYLOAD_CRC);
     seal(); reset(1); expect(FK_REJECTED,FK_SHA);
-    file[333] ^= 1; seal();
+    CHECK(control.telemetry.proof_flags & FK_SKELETON_VERIFIED);
+    file[64+59] ^= 0x40; seal();
     const unsigned lengths[] = {0,63,64,65,FK_PAYLOAD+63,FK_PAYLOAD+65};
     for (unsigned i = 0; i < sizeof(lengths)/sizeof(*lengths); i++) {
         reset(1); fs.bytes = lengths[i]; expect(FK_REJECTED,FK_SIZE);
@@ -477,14 +482,31 @@ static void snapshot(unsigned flags, unsigned response)
     copies = 0;
     CHECK(fk_build_fkb3_snapshot(&b) == response);
     uint8_t expected[4096] = {0};
-    const uint32_t header[] = {0x33424b46, 1, 4096, flags, (flags & 4) ? 0x9bcde0 : 0, 0,
+    const uint32_t header[] = {0x33424b46, 2, 4096, flags | 8, (flags & 4) ? 0x9bcde0 : 0, 0,
                                20, 15, 1, 1, 0x102, 3, 4};
     memcpy(expected, header, sizeof(header));
-    memcpy(expected+0x34, "FurryKON v1.3.0-b3.1-ro", sizeof("FurryKON v1.3.0-b3.1-ro"));
+    memcpy(expected+0x34, "FurryKON v1.3.0-b4.0-ro", sizeof("FurryKON v1.3.0-b4.0-ro"));
     memcpy(expected+0x54, FK_BUILD_TAG, sizeof(FK_BUILD_TAG));
     CHECK(!memcmp(b.skipped_pointer, expected+0xc8, 8));
     CHECK(!memcmp(b.skipped_buffer, expected+0x800, 2048));
+    uint32_t proof = FK_WRITE_DISABLED_BUILD;
+    memcpy(expected+0x15c, &proof, 4);
     if (flags & 1) {
+        uint32_t t[32] = {0};
+        t[0] = t[31] = 12;
+        t[8] = 0xa00b1350;
+        t[9] = 0xeedc884b;
+        t[12] = 1;
+        t[13] = 9;
+        t[14] = 2;
+        t[15] = 3;
+        t[23] = 480;
+        t[24] = 9;
+        t[25] = 8;
+        t[27] = 7;
+        t[28] = 3;
+        t[29] = 1;
+        memcpy(expected+256, t, sizeof(t));
         const uint8_t *src = (const uint8_t *)&general.page[0];
         memcpy(expected+0x80, src+0x80, 72);
         memcpy(expected+0xd0, src+0xd0, 32);
@@ -512,6 +534,10 @@ static void diagnostics(void)
     c->id = c->registered_id = 768;
     c->magic = FK_MAGIC;
     c->version = 1;
+    c->telemetry = (struct fk_telemetry){.snapshot_seq=8, .rom_crc32=0xa00b1350,
+        .candidate_crc32=0xeedc884b, .gate_state=FK_OBSERVING, .proof_flags=192};
+    c->ipu = (struct fk_ipu){.seq=4, .reason=9, .gap=1, .pending=2, .peak=3,
+        .submits=9, .completes=8, .retired=7, .dma=3, .resets=1};
     c->busy = 0;
     memcpy(c->name, "FKSDRO", 7);
     snapshot(4, 0x2001);
@@ -552,6 +578,12 @@ static void diagnostics(void)
         snapshot(4, 0x2001);
         *c = saved;
     }
+    c->ipu.seq++;
+    snapshot(0, 0x2019);
+    c->ipu.seq--;
+    c->telemetry.snapshot_seq++;
+    snapshot(0, 0x2019);
+    c->telemetry.snapshot_seq--;
     c->busy = 1;
     snapshot(0, 0x2019);
     CHECK(!copies);
@@ -567,6 +599,16 @@ static void diagnostics(void)
         snapshot(7, 0x2001);
         CHECK(copies == 2);
     }
+    mutate = &c->ipu.seq;
+    changes = 1;
+    snapshot(0, 0x2019);
+    CHECK(copies == 1);
+    *c = saved;
+    mutate = &c->telemetry.snapshot_seq;
+    changes = 1;
+    snapshot(0, 0x2019);
+    CHECK(copies == 1);
+    *c = saved;
     mutate = &c->busy;
     changes = 1;
     snapshot(0, 0x2019);
@@ -576,6 +618,41 @@ static void diagnostics(void)
     changes = 1;
     snapshot(4, 0x2001);
     CHECK(copies == 1);
+}
+
+static void skeleton_cases(void)
+{
+    /* Known fixed edges, sector boundaries, first and last mutable lane. */
+    uint32_t off;
+    const unsigned fixed[] = {0, 57, 64, 89, 441, 448, 1540040,
+        FK_PAYLOAD-6, FK_PAYLOAD-5, FK_PAYLOAD-4, FK_PAYLOAD-3, FK_PAYLOAD-2, FK_PAYLOAD-1};
+    const unsigned invalid[] = {1, 0x8001, 0x3ff, 0x83ff, 0x7c00, 0xfc00, 0x7c01, 0xffff};
+    const unsigned valid[] = {0, 0x8000, 0x400, 0x8400, 0x7bff, 0xfbff};
+    memcpy(file+64,fk_test_rom,FK_PAYLOAD);
+    fk_sha256(file+64,FK_PAYLOAD,digest);
+    fk_test_digest=digest;
+    for (unsigned i=0;i<sizeof(fixed)/sizeof(*fixed);i++) {
+        unsigned at=fixed[i];
+        file[64+at]^=1;
+        CHECK(fk_validate_skeleton(file+64,fk_test_rom,&off)==FK_SKELETON_MISMATCH && off==at);
+        seal(); reset(1); expect(FK_REJECTED,FK_SKELETON_MISMATCH);
+        CHECK(control.telemetry.last_failure_offset==at &&
+              control.telemetry.candidate_crc32==control.candidate_crc);
+        file[64+at]^=1;
+    }
+    for (unsigned i=0;i<sizeof(invalid)/sizeof(*invalid);i++) {
+        unsigned at=i%3==1 ? 58 : i%3==2 ? 446 : FK_PAYLOAD-512;
+        memcpy(file+64+at,&invalid[i],2);
+        CHECK(fk_validate_skeleton(file+64,fk_test_rom,&off)==FK_FP16_INVALID && off==at);
+        seal(); reset(1); expect(FK_REJECTED,FK_FP16_INVALID);
+        CHECK(control.telemetry.last_failure_offset==at);
+        memcpy(file+64+at,fk_test_rom+at,2);
+    }
+    for (unsigned i=0;i<sizeof(valid)/sizeof(*valid);i++) {
+        memcpy(file+64+58,&valid[i],2);
+        CHECK(!fk_validate_skeleton(file+64,fk_test_rom,&off));
+        cases++;
+    }
 }
 
 int main(int argc, char **argv)
@@ -588,18 +665,33 @@ int main(int argc, char **argv)
     transactions();
     diagnostics();
     fk_test_digest = NULL;
-    /* Optional local vectors in order: v3.3c, stock rewrapped as Z8M1. */
-    for (int i=1; i<argc; i++) {
-        FILE *in = fopen(argv[i],"rb");
-        CHECK(in && fread(file,1,sizeof(file),in) == sizeof(file)-1 && !fclose(in));
-        reset(1);
-        if (i==1) {
+    /* Local vectors in order: v3.3c, stock Z8M1, native unmodified slot. */
+    CHECK(argc == 1 || argc == 4);
+    if (argc == 4) {
+        FILE *native = fopen(argv[3],"rb");
+        CHECK(native && fread(rom,1,sizeof(rom),native) == sizeof(rom) && !fclose(native));
+        for (int i=1; i<3; i++) {
+            FILE *in = fopen(argv[i],"rb");
+            CHECK(in && fread(file,1,sizeof(file),in) == sizeof(file)-1 && !fclose(in));
+            reset(1);
             expect(FK_VERIFIED_READONLY,0);
-            CHECK(control.verified_crc32==0xeedc884bu);
-        } else {
-            expect(FK_REJECTED,FK_SHA);
+            CHECK(control.verified_crc32==(i==1 ? 0xeedc884bu : 0xa00b1350u));
+            CHECK(control.telemetry.rom_crc32==0xa00b1350u &&
+                  control.telemetry.proof_flags==448);
+            uint32_t off;
+            CHECK(!fk_validate_skeleton(file+64,fk_test_rom,&off) && off==UINT32_MAX);
         }
+        file[64+59]^=0x80;  /* legal sign change, unknown SHA, valid CRC */
+        seal(); reset(1); expect(FK_REJECTED,FK_SHA);
+        CHECK(control.telemetry.proof_flags==448 && !control.verified_crc32);
+        file[64+59]^=0x80; seal();
+        rom[0]^=1;
+        reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);
+        rom[0]^=1; rom[FK_HEADER]^=1;
+        reset(1); expect(FK_REJECTED,FK_ROM_MISMATCH);
+        rom[FK_HEADER]^=1;
     }
-    printf("PASS %u cases (%d private vectors), no outstanding handles\n",cases,argc-1);
+    skeleton_cases();
+    printf("PASS %u cases (%d private inputs), no outstanding handles\n",cases,argc-1);
     return 0;
 }

@@ -1,4 +1,4 @@
-"""B2/B3 synthetic integration tests. No vendor files or LLVM required."""
+"""B4-0 synthetic integration tests. No vendor files or LLVM required."""
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
@@ -22,6 +22,8 @@ TAIL = PTP - builder.BASE_VA
 PREFERRED = 0x401D0000
 CAVE = PREFERRED - builder.BASE_VA
 FLAG = "--with-sd-loader-ro"
+LAYER = builder.PATCH_MANIFEST["layers"]["sd_loader_ro"]
+IPU = LAYER["ipu_hooks"]
 
 
 def stock_fixture():
@@ -29,6 +31,9 @@ def stock_fixture():
     struct.pack_into("<3Q", buf, 0x8098, 0x8000, 0xF8000, 0x40168000)
     struct.pack_into("<I", buf, SITE, builder.encode_branch(HOOK, 0x40185D98, True))
     struct.pack_into("<I", buf, TAIL, 0x17FFFF05)
+    for spec in IPU.values():
+        struct.pack_into("<I", buf, int(spec["va"], 16) - builder.BASE_VA,
+                         int(spec["expected_word"], 16))
     return bytes(buf)
 
 
@@ -46,8 +51,8 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(len(doc["elf"]), 2)
         self.assertEqual(doc["build_tag"], sd.build_tag(sd.sources()))
         self.assertIn(doc["build_tag"].encode() + b"\0", raw)
-        self.assertIn(b"FurryKON v1.3.0-b3.1-ro\0", raw)
-        self.assertEqual(raw[0x1640:0x1680], struct.pack("<II56x", 0x94F0, 1))
+        self.assertIn(b"FurryKON v1.3.0-b4.0-ro\0", raw)
+        self.assertEqual(raw[0x5040:0x5080], struct.pack("<II56x", 0x94F0, 1))
         self.assertNotEqual(doc["elf"][0]["sha256"], doc["elf"][1]["sha256"])
         for elf in doc["elf"]:
             self.assertEqual(set(elf["sections"]), {".text", ".rodata", ".ptp"})
@@ -86,15 +91,15 @@ class ObserverTests(unittest.TestCase):
             for fn in ("ui_targets", "apply_strings", "apply_icons", "apply_menu_reorder", "apply_imenu_reorder"):
                 stack.enter_context(patch.object(builder, fn, return_value=[]))
             meta = builder.build_zplugin(eg_path=stock, mode="ui", out_path=output, with_sd_loader_ro=True)
-            self.assertEqual(meta["mode"], "readonly_observer_b3")
+            self.assertEqual(meta["mode"], "readonly_observer_b40")
             self.assertFalse(meta["live_camera_golden_verified"])
             report = json.loads(output.with_suffix(".zplugin.json").read_bytes())
             self.assertIs(report["sd_loader_writes_754"], False)
             self.assertIs(report["details"]["sd_loader_ro"]["writes_754"], False)
             self.assertFalse(meta["matches_live_verified_golden_plugin"])
-            self.assertEqual(meta["touched_phys_nor_units"], [29, 128, 214])
+            self.assertEqual(meta["touched_phys_nor_units"], [29, 128, 201, 214])
             self.assertEqual(meta["saphist2"]["revert_sha256"], sha256(data).hexdigest())
-            self.assertEqual(meta["saphist2"]["units"], 3)
+            self.assertEqual(meta["saphist2"]["units"], 4)
             self.assertIsNone(meta["bss_allocation"])
             patched = builder.replay_zplugin(output, data)
             self.assertEqual(struct.unpack_from("<I", patched, SITE)[0],
@@ -117,8 +122,13 @@ class ObserverTests(unittest.TestCase):
                     self.assertNotEqual(va, PREFERRED)
                     self.assertEqual(va % 4096, 0)
                     off = va - builder.BASE_VA
-                    self.assertEqual(parent[off:off+0x1668], original[CAVE:CAVE+0x1668])
-                    self.assertEqual(parent[off+0x1678:off+size], original[CAVE+0x1678:CAVE+size])
+                    def template(buf, start):
+                        raw = buf[start:start+size]
+                        raw[0x5068:0x5078] = bytes(16)
+                        for _, resume in LAYER["cave"]["ipu_offsets"].values():
+                            raw[resume:resume+4] = bytes(4)
+                        return raw
+                    self.assertEqual(template(parent, off), template(original, CAVE))
                     self.assertEqual(struct.unpack_from("<I", parent, SITE)[0],
                                      builder.encode_branch(HOOK, va, True))
 
@@ -127,7 +137,7 @@ class ObserverTests(unittest.TestCase):
         layer = builder.PATCH_MANIFEST["layers"]["sd_loader_ro"]
         self.assertEqual(layer["ptp_hook"]["pre_sha256"], sha256(data[TAIL:TAIL+4]).hexdigest())
         symbols = json.loads(sd.IMAGE.read_bytes())["elf"][0]["symbols"]
-        for va, branch in ((PREFERRED, 0x17E735A6), (0x40196000, 0x17E64DA6)):
+        for va, branch in ((PREFERRED, 0x17E74426), (0x40196000, 0x17E65C26)):
             parent = bytearray(data)
             if va != PREFERRED:
                 parent[CAVE:CAVE+65536] = b"\xaa" * 65536
@@ -136,11 +146,48 @@ class ObserverTests(unittest.TestCase):
             self.assertEqual(meta["cave_va"], hex(va))
             self.assertEqual(struct.unpack_from("<I", parent, TAIL)[0], branch)
             self.assertEqual(builder.branch_target(PTP, branch), va + symbols["fk_ptp_lookup"])
-            self.assertEqual(struct.unpack_from("<8I4Q", parent, off + 0x1640),
+            self.assertEqual(struct.unpack_from("<8I4Q", parent, off + 0x5040),
                              (0x94F0, 1, 0, 0, 0, 0, 0, 0, 0, va + symbols["fk_ptp_check"],
                               va + symbols["fk_ptp_exec"], 0))
-            self.assertEqual(allowed, set(range(off, off+meta["cave_bytes"])) |
+            observed = set()
+            for key, spec in IPU.items():
+                pc, word = int(spec["va"], 16), int(spec["expected_word"], 16)
+                pos = pc - builder.BASE_VA
+                observed.update(range(pos, pos+4))
+                hook, resume = LAYER["cave"]["ipu_offsets"][key]
+                link = word >> 26 == 0x25
+                dest = builder.branch_target(pc, word) if link else pc+4
+                self.assertEqual(struct.unpack_from("<I", parent, pos)[0],
+                                 builder.encode_branch(pc, va+hook, link))
+                self.assertEqual(struct.unpack_from("<I", parent, off+resume)[0],
+                                 builder.encode_branch(va+resume, dest, False))
+            self.assertEqual(allowed, observed | set(range(off, off+meta["cave_bytes"])) |
                              set(range(SITE, SITE+4)) | set(range(TAIL, TAIL+4)))
+
+    def test_ipu_conflict_before_writes(self):
+        for spec in IPU.values():
+            for stock_side in (True, False):
+                data = stock_fixture()
+                stock, parent = bytearray(data), bytearray(data)
+                (stock if stock_side else parent)[int(spec["va"], 16)-builder.BASE_VA] ^= 1
+                before = bytes(parent)
+                with self.assertRaises(builder.PatchConflictError):
+                    builder.apply_sd_loader_ro(parent, [], stock_eg=stock)
+                self.assertEqual(parent, before)
+
+    def test_span_table(self):
+        import re
+        rows = [tuple(map(int, re.findall(r"\d+", line)))
+                for line in (sd.ROOT/"src"/"fk_spans.inc").read_text().splitlines()]
+        raw = b"".join(struct.pack("<3H", *row) for row in rows)
+        self.assertEqual(sha256(raw).hexdigest(),
+                         "7d6a5d53ab4832ce3d9425b9fe5ddbb2acf0d0a75eaeebdbff57d0ea2a8bdf20")
+        self.assertEqual((len(rows), len(raw)), (1769, 10614))
+        self.assertEqual(sum(n for n, _, _ in rows), 5658)
+        self.assertEqual(sum(n*f*2 for n, _, f in rows), 111806)
+        self.assertEqual(sum(n*s*2 for n, s, _ in rows), 1428744)
+        doc = json.loads(sd.IMAGE.read_bytes())
+        self.assertEqual(struct.pack(f"<{len(doc['words'])}I", *doc["words"]).count(raw), 1)
 
     def test_ptp_conflict_before_writes(self):
         options = dict(ui=False, model=False, rank=False, stage2a=False,

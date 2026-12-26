@@ -12,7 +12,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 IMAGE = ROOT / "sd_loader_ro_image.json"
 MANIFEST = ROOT.parent / "patch_manifest.json"
-SOURCES = ("src/fk_sd_entry.S", "src/fk_sd_loader.c", "src/fk_ptp.c", "src/fk_sd_loader.h",
+SOURCES = ("src/fk_sd_entry.S", "src/fk_sd_loader.c", "src/fk_ptp.c", "src/fk_ipu.S",
+           "src/fk_sd_loader.h", "src/fk_spans.inc", "skeleton.py",
            "linker.ld", "build_sd_loader.py")
 FLAGS = ["-target", "aarch64-none-elf", "-ffreestanding", "-fno-builtin",
          "-fno-stack-protector", "-fPIE", "-fvisibility=hidden",
@@ -29,7 +30,7 @@ def sources():
 
 
 def build_tag(hashes):
-    return "b3-" + digest(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode())[:8]
+    return "b40-" + digest(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode())[:8]
 
 
 def run(*cmd):
@@ -74,10 +75,13 @@ def check_elf(elf, base):
         addr, _, name = line.split()
         if name.startswith("fk_"):
             symbols[name] = int(addr, 16) - base
-    if symbols.get("fk_entry") != 0 or "fk_simulate" in symbols:
+    if symbols.get("fk_entry") != 0 or any(
+            name.startswith(("fk_sim", "fk_test")) for name in symbols):
         raise ValueError("Invalid target symbols")
     check_vectors(run("llvm-objdump-21", "--disassemble-symbols=fk_entry", "--no-show-raw-insn", elf))
     code = run("llvm-objdump-21", "-d", "--no-show-raw-insn", elf)
+    if "CNTVCT_EL0" not in code.upper() or "CNTFRQ_EL0" not in code.upper():
+        raise ValueError("Missing EL1 verification timer")
     for op in ("civac", "ivac"):
         if not re.search(rf"\bdc\s+{op},", code):
             raise ValueError(f"Missing dc {op} in SD loader")
@@ -90,7 +94,7 @@ def build():
         path = Path(temp)
         hashes = sources()
         tag = build_tag(hashes)
-        objects = [path / "entry.o", path / "loader.o", path / "ptp.o"]
+        objects = [path / "entry.o", path / "loader.o", path / "ptp.o", path / "ipu.o"]
         for src, obj in zip(SOURCES, objects):
             extra = C_FLAGS if src.endswith(".c") else []
             run("clang-21", *FLAGS, *extra, f'-DFK_BUILD_TAG="{tag}"', "-c", src, "-o", obj)
@@ -109,7 +113,7 @@ def build():
             raise ValueError("Invalid C 1.20 volume table")
         if checks[0]["symbols"] != checks[1]["symbols"] or tag.encode() + b"\0" not in raw:
             raise ValueError("B3 symbols or build tag mismatch")
-        return dict(mode="readonly_observer_b3", entry_offset=0, llvm=21, flags=FLAGS, c_flags=C_FLAGS,
+        return dict(mode="readonly_observer_b40", entry_offset=0, llvm=21, flags=FLAGS, c_flags=C_FLAGS,
                     source_sha256=hashes, build_tag=tag, elf=checks, image_bytes=len(raw),
                     sha256=digest(raw), words=struct.unpack(f"<{len(raw)//4}I", raw))
 
@@ -127,6 +131,10 @@ def main():
     symbols = image["elf"][0]["symbols"]
     updated = dict(cave, size=image["image_bytes"], sha256=image["sha256"],
                    check_offset=symbols["fk_ptp_check"], exec_offset=symbols["fk_ptp_exec"])
+    hooks = json.loads(manifest)["layers"]["sd_loader_ro"]["ipu_hooks"]
+    updated["ipu_offsets"] = {
+        name: [symbols[f"fk_hook_{name}"], symbols[f"fk_resume_{name}"]] for name in hooks
+    }
     if args.verify_source:
         if IMAGE.read_bytes() != content or cave != updated:
             raise SystemExit("Image or pinned cave differs from LLVM 21 rebuild")

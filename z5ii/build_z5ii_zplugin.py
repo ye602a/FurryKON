@@ -1205,6 +1205,10 @@ def _guard_sd_hook(buf):
             _sha256(original) != ptp["pre_sha256"]):
         raise PatchConflictError("SD PTP hook contract mismatch at VA 0x40803f68")
     _guard(buf, "sd_loader_ro.ptp", tail - BASE_VA, original)
+    for name, spec in layer["ipu_hooks"].items():
+        addr = int(spec["va"], 16)
+        original = struct.pack("<I", int(spec["expected_word"], 16))
+        _guard(buf, f"sd_loader_ro.ipu.{name}", addr - BASE_VA, original)
     return site, tail
 
 
@@ -1218,7 +1222,7 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
     layer = PATCH_MANIFEST["layers"]["sd_loader_ro"]
     contract = layer["cave"]
     image = json.loads(sd.IMAGE.read_bytes())
-    _require(image["mode"] == layer["mode"] == "readonly_observer_b3"
+    _require(image["mode"] == layer["mode"] == "readonly_observer_b40"
              and image["entry_offset"] == 0 and image["source_sha256"] == sd.sources()
              and image["build_tag"] == sd.build_tag(image["source_sha256"])
              and image["flags"] == sd.FLAGS and image["c_flags"] == sd.C_FLAGS and len(image["elf"]) == 2
@@ -1231,7 +1235,7 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
              and contract["stock_and_parent_zero_guard_each_side"] == RX_TEXT["guard"] == 64
              and contract["alignment"] == 4096, "Invalid SD image geometry or digest")
     raw = bytearray(_pack_words(image["words"], size // 4, contract["sha256"]))
-    lookup, row = 0x1600, 0x1640
+    lookup, row = 0x5000, 0x5040
     check, execute = contract["check_offset"], contract["exec_offset"]
     expected = dict(fk_ptp_lookup=lookup, fk_ptp_descriptor=row,
                     fk_ptp_check=check, fk_ptp_exec=execute)
@@ -1245,8 +1249,26 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
     va = find_code_cave(buf, NOR_UNIT, preferred, reserve, [site, tail], stock_eg=stock_eg,
                         alignment=contract["alignment"])
     struct.pack_into("<QQ", raw, row + 0x28, va + check, va + execute)
-    hooks = ((site, encode_branch(site, va, True)),
-             (tail, encode_branch(tail, va + lookup, False)))
+    hooks = [(site, encode_branch(site, va, True)),
+             (tail, encode_branch(tail, va + lookup, False))]
+    ipu = layer["ipu_hooks"]
+    _require(set(ipu) == set(contract["ipu_offsets"]) ==
+             {"ready", "submit4", "submit8", "complete", "dma_boot", "dma_late", "reset"},
+             "Missing IPU observer")
+    for name, spec in ipu.items():
+        addr, word = int(spec["va"], 16), int(spec["expected_word"], 16)
+        start, resume = contract["ipu_offsets"][name]
+        link = name.startswith("dma_") or name == "reset"
+        _require(addr >> 16 == 0x40C9 and link == (word >> 26 == 0x25)
+                 and 0 < start < resume < lookup and not ((start | resume) & 3)
+                 and all(e["symbols"][f"fk_hook_{name}"] == start and
+                         e["symbols"][f"fk_resume_{name}"] == resume for e in image["elf"])
+                 and struct.unpack_from("<I", raw, resume)[0] == 0x14000000
+                 and (link or struct.unpack_from("<I", raw, resume-4)[0] == word),
+                 f"Invalid IPU trampoline {name}")
+        dest = branch_target(addr, word) if link else addr + 4
+        struct.pack_into("<I", raw, resume, encode_branch(va + resume, dest, False))
+        hooks.append((addr, encode_branch(addr, va + start, link)))
     allowed = _write_cave(buf, va, struct.unpack(f"<{size // 4}I", raw))
     for addr, word in hooks:
         struct.pack_into("<I", buf, addr - BASE_VA, word)
@@ -1255,7 +1277,7 @@ def apply_sd_loader_ro(buf, reserve, *, stock_eg):
                 cave_bytes=size, sha256=_sha256(raw), template_sha256=image["sha256"],
                 hook_va=hex(site), ptp_hook_va=hex(tail), ptp_descriptor_va=hex(va + row),
                 ptp_check_va=hex(va + check), ptp_exec_va=hex(va + execute),
-                build_tag=image["build_tag"],
+                build_tag=image["build_tag"], ipu_hooks=ipu,
                 fixed_bss_bytes=0, writes_754=False, live_camera_golden_verified=False), allowed
 
 

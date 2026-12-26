@@ -107,9 +107,6 @@ static void finish(struct fk_hash *s, uint8_t out[32])
     for (unsigned i = 0; i < 32; i++) out[i] = (uint8_t)(s->h[i/4] >> (24-8*(i%4)));
 }
 
-#ifdef FK_SD_HOST_SIM
-const uint8_t *fk_test_digest;
-
 void fk_sha256(const uint8_t *p, uint32_t n, uint8_t out[32])
 {
     struct fk_hash s;
@@ -117,6 +114,9 @@ void fk_sha256(const uint8_t *p, uint32_t n, uint8_t out[32])
     update(&s, p, n);
     finish(&s, out);
 }
+
+#ifdef FK_SD_HOST_SIM
+const uint8_t *fk_test_digest, *fk_test_rom;
 
 int fk_simulate(uint8_t slot[FK_SLOT], const uint8_t payload[FK_PAYLOAD],
                 const uint8_t header_digest[32], uint8_t undo[FK_PAYLOAD],
@@ -135,7 +135,7 @@ int fk_simulate(uint8_t slot[FK_SLOT], const uint8_t payload[FK_PAYLOAD],
 }
 #endif
 
-static int allowed(const uint8_t digest[32])
+static int allowed(const uint8_t digest[32], uint32_t crc)
 {
     static const uint8_t v33c[32] = {
         0x60,0x46,0x7b,0x53,0xe0,0xe0,0xd4,0xc9,0x00,0x12,0x06,0x96,0x2c,0xb1,0x65,0x81,
@@ -144,7 +144,117 @@ static int allowed(const uint8_t digest[32])
 #ifdef FK_SD_HOST_SIM
     if (fk_test_digest) return equal(fk_test_digest, digest, 32);
 #endif
-    return equal(v33c, digest, 32);
+    static const uint8_t stock[32] = {
+        0x66,0xa3,0x4f,0x24,0x56,0x80,0x46,0x99,0x25,0x6b,0x3c,0x9d,0x79,0xda,0x3b,0xb2,
+        0x41,0xe2,0xd5,0xb6,0x17,0x87,0x7b,0x18,0x94,0x8c,0x37,0xbd,0xd8,0x98,0xd3,0x2d
+    };
+    return (crc == 0xeedc884b && equal(v33c, digest, 32)) ||
+           (crc == 0xa00b1350 && equal(stock, digest, 32));
+}
+
+struct span { uint16_t repeat, skip, fixed; };
+static const struct span spans[] = {
+#include "fk_spans.inc"
+};
+_Static_assert(sizeof(spans) == 10614, "754 RLE geometry");
+
+struct cursor {
+    unsigned row, repeats, skip, fixed, count, pos;
+};
+
+/* All logical transfers (including the six-byte tail) end on halfwords.
+ * read_exact assembles short transfers before advancing this cursor. */
+static int compare(struct cursor *s, const uint8_t *p, unsigned n, const uint8_t *rom,
+                   uint32_t *failure)
+{
+    if ((n & 1) || s->pos > FK_PAYLOAD || n > FK_PAYLOAD - s->pos) goto malformed;
+    unsigned end = s->pos + n;
+    while (s->pos < end) {
+        if (!(s->skip | s->fixed)) {
+            if (!s->repeats) {
+                if (s->row >= sizeof(spans)/sizeof(*spans)) goto malformed;
+                const struct span *r = spans + s->row++;
+                unsigned left = (FK_PAYLOAD - s->pos) / 2;
+                if (!r->repeat || !r->fixed || r->repeat > 5658 - s->count ||
+                    r->repeat > left / (r->skip + r->fixed)) goto malformed;
+                s->repeats = r->repeat;
+            }
+            --s->repeats;
+            ++s->count;
+            s->skip = 2u * spans[s->row-1].skip;
+            s->fixed = 2u * spans[s->row-1].fixed;
+        }
+        while (s->skip && s->pos < end) {
+            unsigned a = p[0] | ((p[1] & 127u) << 8);
+            if (a >= 0x7c00 || (a && a < 0x400)) {
+                *failure = s->pos;
+                return FK_FP16_INVALID;
+            }
+            p += 2;
+            s->pos += 2;
+            s->skip -= 2;
+        }
+        while (s->fixed && s->pos < end) {
+            if (*p++ != rom[s->pos]) goto malformed;
+            ++s->pos;
+            --s->fixed;
+        }
+    }
+    if (s->pos == FK_PAYLOAD && (s->count != 5658 || s->row != 1769 ||
+                                 s->skip || s->fixed || s->repeats)) goto malformed;
+    return FK_OK;
+malformed:
+    *failure = s->pos;
+    return FK_SKELETON_MISMATCH;
+}
+
+int fk_validate_skeleton(const uint8_t *candidate, const uint8_t *rom_ref,
+                         uint32_t *first_fail_offset)
+{
+    struct cursor cursor = {0};
+    *first_fail_offset = UINT32_MAX;
+    return compare(&cursor, candidate, FK_PAYLOAD, rom_ref, first_fail_offset);
+}
+
+static uint64_t ticks(void)
+{
+#ifdef FK_SD_HOST_SIM
+    return 0;
+#else
+    uint64_t value;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(value) :: "memory");
+    return value;
+#endif
+}
+
+static uint32_t elapsed_us(uint64_t delta)
+{
+#ifdef FK_SD_HOST_SIM
+    (void)delta;
+    return 0;
+#else
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    if (!hz || delta > UINT64_MAX / 1000000) return 0;
+    uint64_t us = delta * 1000000 / hz;
+    return us > UINT32_MAX ? UINT32_MAX : (uint32_t)us;
+#endif
+}
+
+static int verify_rom(const uint8_t *rom, struct fk_telemetry *t)
+{
+    static const uint8_t header[32] = {
+        0xd2,0x26,0x84,0x02,0x5b,0x36,0xeb,0x43,0x62,0x6b,0x2c,0xce,0x08,0xb8,0xcb,0x07,
+        0xe3,0x4c,0x19,0xca,0xfb,0x79,0x25,0x75,0xd5,0xa3,0x98,0xfd,0x4b,0x4d,0xcf,0xae
+    };
+    uint8_t digest[32];
+    fk_sha256(rom - FK_HEADER, FK_HEADER, digest);
+    if (!equal(digest, header, 32)) return FK_ROM_MISMATCH;
+    t->rom_crc32 = fk_crc32(rom, FK_PAYLOAD);
+    fk_sha256(rom, FK_PAYLOAD, digest);
+    if (!allowed(digest, t->rom_crc32)) return FK_ROM_MISMATCH;
+    t->proof_flags |= FK_ROM_VERIFIED;
+    return FK_OK;
 }
 
 static void log_event(struct fk_control *c, unsigned detail)
@@ -161,6 +271,11 @@ static void record(struct fk_control *c, unsigned state, unsigned error)
     c->state = state;
     c->last_err = error;
     if (state == FK_SAFE) c->safe_latched = 1;
+    if (error == FK_FLAG) c->telemetry.transition_reason = FK_SAFE_FLAG;
+    else if (error == FK_CHANGED) c->telemetry.transition_reason = FK_MEDIA_CHANGED;
+    else if (error) c->telemetry.transition_reason = state == FK_REJECTED ?
+        FK_VERIFY_FAIL : FK_PRECHECK_FAIL;
+    else if (state == FK_VERIFIED_READONLY) c->telemetry.transition_reason = FK_VERIFY_OK;
     int mismatch = error == FK_HEADER_CRC || error == FK_PAYLOAD_CRC || error == FK_SHA;
     log_event(c, mismatch ? c->candidate_crc : (uint32_t)c->native_status);
 }
@@ -332,6 +447,24 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     c->candidate_crc = fk_crc32(h, 60);
     if (c->candidate_crc != little(h+60)) return FK_HEADER_CRC;
 
+    struct fk_telemetry *t = &c->telemetry;
+    struct cursor cursor = {0};
+    int mismatch = FK_OK;
+    uint64_t work = 0;
+#ifdef FK_SD_HOST_SIM
+    const uint8_t *rom = fk_test_rom;
+    if (!rom) return FK_ROM_MISMATCH;
+    if (!fk_test_digest)
+#else
+    const uint8_t *rom = (const uint8_t *)0x425f00b0;
+#endif
+    {
+        uint64_t start = ticks();
+        error = verify_rom(rom, t);
+        work = ticks() - start;
+        t->last_verify_us = elapsed_us(work);
+        if (error) return error;
+    }
     uint32_t crc = ~0u;
     begin(&c->hash);
     c->bytes_read = 0;
@@ -342,8 +475,12 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
         else if (n > FK_CHUNK) n = FK_CHUNK;
         error = read_exact(c, api, fd, n);
         if (error) return error;
+        uint64_t start = ticks();
+        if (!mismatch)
+            mismatch = compare(&cursor, c->buffer, n, rom, &t->last_failure_offset);
         crc = crc_update(crc, c->buffer, n);
         update(&c->hash, c->buffer, n);
+        work += ticks() - start;
         c->bytes_read += n;
         if (c->bytes_read >= next_delay) {
             if (api->delay(1)) return FK_SLEEP;
@@ -352,10 +489,15 @@ static int validate(struct fk_control *c, const struct fk_rom *api, int fd)
     }
     error = read_exact(c, api, fd, 0);
     if (error) return error;
+    uint64_t start = ticks();
     finish(&c->hash, c->candidate_sha);
+    t->last_verify_us = elapsed_us(work + (ticks() - start));
+    t->candidate_crc32 = ~crc;
     c->candidate_crc = ~crc;
     if (c->candidate_crc != little(h+20)) return FK_PAYLOAD_CRC;
-    if (!allowed(c->candidate_sha)) return FK_SHA;
+    if (mismatch) return mismatch;
+    t->proof_flags |= FK_SKELETON_VERIFIED;
+    if (!allowed(c->candidate_sha, ~crc)) return FK_SHA;
     return FK_OK;
 }
 
@@ -366,6 +508,7 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
     unsigned prev = c->slot_states;
     c->slot_states = 0;
     int error = sample(c, api, &c->slot_states);
+    if (prev != c->slot_states) ++c->telemetry.media_gen;
     if (error == FK_MOUNT || (c->activated && c->slot_states != prev)) {
         record(c, FK_SAFE, error ? error : FK_CHANGED);
         return;
@@ -414,16 +557,27 @@ static void observe(struct fk_control *c, const struct fk_rom *api)
 void fk_poll(struct fk_control *c, const struct fk_rom *api)
 {
     if (__atomic_exchange_n(&c->busy, 1, __ATOMIC_ACQUIRE)) return;
-    if (!c->safe_latched && c->state != FK_REJECTED) observe(c, api);
+    if (!c->safe_latched && c->state != FK_REJECTED) {
+        __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
+        c->sampled_ipu_seq = __atomic_load_n(&c->ipu.seq, __ATOMIC_ACQUIRE);
+        c->telemetry.transition_reason = FK_OBSERVE_TICK;
+        if (__atomic_load_n(&c->ipu.pending, __ATOMIC_ACQUIRE)) ++c->telemetry.quiesce_waits;
+        observe(c, api);
+        __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
+    }
     __atomic_store_n(&c->busy, 0, __ATOMIC_RELEASE);
 }
 
 void fk_worker(struct fk_control *c)
 {
+    __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
     c->started = 1;
+    __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
     while (!c->safe_latched && c->state != FK_REJECTED) {
         if (fk_api.delay(500)) {
+            __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_ACQ_REL);
             record(c, FK_SAFE, FK_SLEEP);
+            __atomic_add_fetch(&c->telemetry.snapshot_seq, 1, __ATOMIC_RELEASE);
             break;
         }
         fk_poll(c, &fk_api);
@@ -459,6 +613,11 @@ void fk_register(void)
     c->raw = (uintptr_t)raw;
     c->magic = FK_MAGIC;
     c->version = c->boot_gen = c->hook_hit_count = 1;
+    c->telemetry.boot_gen = c->boot_gen;
+    c->telemetry.gate_state = FK_OBSERVING;
+    c->telemetry.transition_reason = FK_BOOT_INIT;
+    c->telemetry.last_failure_offset = UINT32_MAX;
+    c->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
     c->proc = 1;
     c->priority = 40;
     c->stack = 0x4000;
@@ -475,5 +634,6 @@ void fk_register(void)
         return;
     }
     record(c, FK_BASE, FK_OK);
+    __atomic_store_n(&c->ipu.published, FK_MAGIC, __ATOMIC_RELEASE);
     fk_api.start(c->task, c);
 }

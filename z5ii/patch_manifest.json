@@ -173,14 +173,23 @@
   },
   "layers": {
     "sd_loader_ro": {
-      "mode": "readonly_observer_b3",
+      "mode": "readonly_observer_b40",
       "experimental": true,
       "default": false,
       "option": "--with-sd-loader-ro",
       "live_camera_golden_verified": false,
       "fixed_bss_bytes": 0,
       "units": [],
-      "opt_in_preferred_units": [29, 128, 214],
+      "opt_in_preferred_units": [29, 128, 201, 214],
+      "ipu_hooks": {
+        "ready": {"va": "0x40c9ae28", "expected_word": "0xd295ec08"},
+        "submit4": {"va": "0x40c9a87c", "expected_word": "0x320013e8"},
+        "submit8": {"va": "0x40c9a8c8", "expected_word": "0x52800448"},
+        "complete": {"va": "0x40c9a4b4", "expected_word": "0xf9401b5c"},
+        "dma_boot": {"va": "0x40c9bc90", "expected_word": "0x940040ca"},
+        "dma_late": {"va": "0x40c9b940", "expected_word": "0x9400419e"},
+        "reset": {"va": "0x40c9a694", "expected_word": "0x97fdc6c0"}
+      },
       "ptp_hook": {
         "va": "0x40803f68",
         "original_b_target": "0x40803b7c",
@@ -197,10 +206,40 @@
         "capacity": 65536,
         "alignment": 4096,
         "stock_and_parent_zero_guard_each_side": 64,
-        "size": 7460,
-        "sha256": "564bbea76a60a71fc4e67df13b645c208a271b3986c1414c4bddf8b29a1b0ad8",
-        "check_offset": 7088,
-        "exec_offset": 7204
+        "size": 22616,
+        "sha256": "42094e733fc7870bac1fef3a72cefebbcb7ccef540b6377b9a96e2806bf002b4",
+        "check_offset": 22244,
+        "exec_offset": 22360,
+        "ipu_offsets": {
+          "ready": [
+            424,
+            492
+          ],
+          "submit4": [
+            496,
+            564
+          ],
+          "submit8": [
+            568,
+            636
+          ],
+          "complete": [
+            640,
+            708
+          ],
+          "dma_boot": [
+            712,
+            776
+          ],
+          "dma_late": [
+            780,
+            844
+          ],
+          "reset": [
+            848,
+            912
+          ]
+        }
       }
     },
     "model_754": {

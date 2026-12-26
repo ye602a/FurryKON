@@ -1,4 +1,4 @@
-"""Offline FKB3 v1 wire, camera worker, CLI and localhost contracts."""
+"""Offline FKB3 v1/v2 wire, camera worker, CLI and localhost contracts."""
 import base64
 from contextlib import redirect_stdout
 import http.client
@@ -45,6 +45,22 @@ def vector(flags=5, events=5, free=0x123456789):
     return bytes(raw)
 
 
+def vector_v2(flags=0x0D, seq=42, end=42):
+    raw = bytearray(vector(flags=flags))
+    struct.pack_into("<I", raw, 4, 2)
+    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b4.0-ro", b"b40-abcdef12")
+    if flags & 8:
+        struct.pack_into("<4I", raw, 0x100, seq, 101, 102, 103)
+        struct.pack_into("<4I", raw, 0x110, 104, 105, 106, 0x89ABCDEF)
+        struct.pack_into("<4I", raw, 0x120, 0xA00B1350, 0xEEDC884B, 110, 111)
+        struct.pack_into("<4I", raw, 0x130, 6, 11, 0x80000001, 115)
+        struct.pack_into("<4I", raw, 0x140, 116, 117, 118, 119)
+        struct.pack_into("<4I", raw, 0x150, 1, 0xAF, 122, 0x1E1)
+        struct.pack_into("<4I", raw, 0x160, 124, 125, 126, 127)
+        struct.pack_into("<4I", raw, 0x170, 128, 129, 130, end)
+    return raw
+
+
 class WireTests(unittest.TestCase):
     def test_verified_snapshot(self):
         snap = ptp.parse_fkb3_diag(vector())
@@ -61,6 +77,8 @@ class WireTests(unittest.TestCase):
             closed=3, bytes_read=1540560, native_status=-2147479549, native_status_hex="0x80001003",
         )
         self.assertEqual({k: snap[k] for k in expected}, expected)
+        self.assertFalse(snap["b4_present"])
+        self.assertIsNone(snap["b4"])
         self.assertEqual(snap["ring"][-1], dict(poll=4, state=4, state_name="VERIFIED_READONLY",
                                                 error=4, error_name="REQUEST", detail=1004))
         bad_digest = bytearray(vector())
@@ -104,6 +122,84 @@ class WireTests(unittest.TestCase):
             ptp.parse_fkb3_diag(vector(flags=0)[:-1] + b"x")
 
 
+class V2WireTests(unittest.TestCase):
+    def test_telemetry_layout_and_decoding(self):
+        snap = ptp.parse_fkb3_diag(vector_v2())
+        self.assertEqual((snap["version"], snap["flags"], snap["boot_gen"]), (2, 13, 7))
+        self.assertTrue(snap["b4_present"])
+        self.assertEqual(snap["b4"], dict(
+            snapshot_seq=42, boot_gen=101, config_gen=102, media_gen=103,
+            live_gen=104, commit_count=105, rollback_count=106, live_754_crc32=0x89ABCDEF,
+            rom_crc32=0xA00B1350, candidate_crc32=0xEEDC884B, quiesce_waits=110, blocked_submits=111,
+            gate_state=6, transition_reason=11, pending_mask=0x80000001, inflight_peak=115,
+            last_gate_us=116, max_gate_us=117, last_copy_us=118, last_verify_us=119,
+            rollback_pending=1, last_failure_offset=0xAF, bytes_written=122, proof_flags=0x1E1,
+            submit_754=124, complete_754=125, first_new_job_seq=126, last_retired_seq=127,
+            dma754_hits=128, reset_count=129, alias_faults=130, snapshot_seq_end=42,
+            snapshot_consistent=True, gate_state_name="FAULT_ISOLATED", transition_reason_name="VERIFY_FAIL",
+            live_754_crc32_hex="0x89ABCDEF", rom_crc32_hex="0xA00B1350", candidate_crc32_hex="0xEEDC884B",
+            pending_mask_hex="0x80000001", proof_flags_hex="0x000001E1", last_failure_offset_hex="0x000000AF",
+            proof_flags_decoded=["staged_valid", "observer_gap", "skeleton_verified", "rom_verified",
+                                 "write_disabled_build"],
+        ))
+
+    def test_optional_blocks_and_unknown_enums(self):
+        raw = vector_v2(flags=8)
+        struct.pack_into("<2I", raw, 0x130, 7, 13)
+        struct.pack_into("<I", raw, 0x15C, 0x8000001E)
+        snap = ptp.parse_fkb3_diag(raw)
+        self.assertFalse(snap["fksd_present"])
+        b4 = snap["b4"]
+        self.assertEqual(b4["gate_state_name"], "UNKNOWN(7)")
+        self.assertEqual(b4["transition_reason_name"], "UNKNOWN(13)")
+        self.assertEqual(b4["proof_flags_decoded"],
+                         ["live_readback_valid", "same_bytes", "base_restored", "job_after_publish"])
+        self.assertIsNone(ptp.parse_fkb3_diag(vector_v2(flags=5))["b4"])
+
+    def test_racing_snapshot_still_decodes(self):
+        for seq, end in ((42, 44), (43, 43), (43, 44)):
+            with self.subTest(seq=seq, end=end):
+                b4 = ptp.parse_fkb3_diag(vector_v2(seq=seq, end=end))["b4"]
+                self.assertFalse(b4["snapshot_consistent"])
+                self.assertEqual((b4["snapshot_seq"], b4["snapshot_seq_end"]), (seq, end))
+
+    def test_reserved_ranges_and_versions(self):
+        for version in (0, 3):
+            raw = bytearray(vector())
+            struct.pack_into("<I", raw, 4, version)
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                ptp.parse_fkb3_diag(raw)
+        for offset in (0x2A, 0x2B, 0x6C, 0x7F, 0xC8, 0xCF, 0xF0, 0xFF, 0x180, 0x3FF, 0x800, 0xFFF):
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                raw = vector_v2(flags=8)
+                raw[offset] = 1
+                ptp.parse_fkb3_diag(raw)
+        for offset in (0xF0, 0xFF, 0x100, 0x17F, 0x180, 0x3FF):
+            with self.subTest(v1_offset=offset), self.assertRaises(ValueError):
+                raw = bytearray(vector())
+                raw[offset] = 1
+                ptp.parse_fkb3_diag(raw)
+
+    def test_extended_errors(self):
+        for code, name in enumerate(("SKELETON_MISMATCH", "FP16_INVALID", "ROM_MISMATCH", "BUSY_IPU"), 14):
+            with self.subTest(code=code):
+                raw = vector_v2()
+                struct.pack_into("<I", raw, 0x90, code)
+                struct.pack_into("<I", raw, 0x408, code)
+                snap = ptp.parse_fkb3_diag(raw)
+                self.assertEqual(snap["last_err_name"], name)
+                self.assertEqual(snap["ring"][0]["error_name"], name)
+
+    def test_stock_requires_both_digests_in_v2(self):
+        raw = vector_v2()
+        struct.pack_into("<I", raw, 0xA4, 0xA00B1350)
+        self.assertIsNone(ptp.parse_fkb3_diag(raw)["known_payload"])
+        raw[0xA8:0xC8] = bytes.fromhex("66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d")
+        self.assertEqual(ptp.parse_fkb3_diag(raw)["known_payload"], "stock")
+        raw[0xA4] ^= 1
+        self.assertIsNone(ptp.parse_fkb3_diag(raw)["known_payload"])
+
+
 class ClientTests(unittest.TestCase):
     def test_response_and_transport(self):
         client = object.__new__(ptp.Z5iiPtpClient)
@@ -127,18 +223,59 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(result["status"], "transport_error")
         self.assertNotIn("private", json.dumps(result))
 
-    def test_cli_json(self):
+    def run_cli(self, raw, *args):
         output = io.StringIO()
-        with patch.object(sys, "argv", ["companion", "sd-diag", "--json"]), redirect_stdout(output), \
+        with patch.object(sys, "argv", ["companion", "sd-diag", *args]), redirect_stdout(output), \
                 patch.object(ptp.Z5iiPtpClient, "__init__", return_value=None), \
                 patch.object(ptp.Z5iiPtpClient, "close"), \
-                patch.object(ptp.Z5iiPtpClient, "read", return_value=(0x2001, [], vector())) as read:
+                patch.object(ptp.Z5iiPtpClient, "read", return_value=(0x2001, [], raw)) as read:
             ptp.main()
         read.assert_called_once_with(0x94F0, 0x464B5344)
-        self.assertEqual(json.loads(output.getvalue())["snapshot"]["build_tag"], TAG)
+        return output.getvalue()
+
+    def test_cli_json(self):
+        self.assertEqual(json.loads(self.run_cli(vector(), "--json"))["snapshot"]["build_tag"], TAG)
+        result = json.loads(self.run_cli(vector_v2(end=44), "--json"))
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["snapshot"]["b4"]["snapshot_consistent"])
+
+    def test_cli_summary(self):
+        self.assertIn("FKB3 v1 " + VERSION, self.run_cli(vector()))
+        summary = self.run_cli(vector_v2())
+        for label in ("FKB3 v2", "B4-0 CONSISTENT", "FAULT_ISOLATED", "VERIFY_FAIL", "observer_gap"):
+            self.assertIn(label, summary)
+        self.assertIn("INCONSISTENT (exclude from verdict)", self.run_cli(vector_v2(end=44)))
 
 
 class StudioTests(unittest.TestCase):
+    def test_b4_history_and_disconnected_export(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "REC_DIR", Path(tmp)), \
+                patch.object(app, "EXPORT_TRACE_DIR", Path(tmp)):
+            mgr = app.StudioCameraManager(start_thread=False)
+            mgr.connected = True
+            cam = Mock()
+            expected = []
+            for end, free in ((42, 300), (44, 1)):
+                raw = vector_v2(end=end)
+                struct.pack_into("<Q", raw, 0x10, free)
+                snap = ptp.parse_fkb3_diag(raw)
+                expected.append(snap["b4"])
+                mgr._sd_pending = threading.Event()
+                cam.read_fk_sd_diag.return_value = dict(ok=True, status="ok", resp=0x2001, error=None, snapshot=snap)
+                mgr._service_sd_diag(cam)
+            mgr._close_cam(None)
+            state = mgr.get_sd_diag()
+            self.assertEqual(state["status"], "disconnected")
+            self.assertEqual(state["pool0_min_free_bytes"], 300)
+            self.assertEqual(state["snapshot"]["b4"], expected[-1])
+            self.assertFalse(state["snapshot"]["b4"]["snapshot_consistent"])
+            history = (Path(tmp) / "fkb3_diag_history.jsonl").read_text(encoding="utf-8")
+            entries = [json.loads(line) for line in history.splitlines()]
+            self.assertEqual([e["b4"] for e in entries], expected)
+            report = json.loads(Path(mgr.export_sd_diag()["path"]).read_text(encoding="utf-8"))
+            self.assertEqual(report["timeline"], entries)
+            self.assertEqual(report["snapshot"]["b4"], expected[-1])
+
     def test_watermark_busy_transport_and_disconnect(self):
         with tempfile.TemporaryDirectory() as rec_tmp, patch.object(app, "REC_DIR", Path(rec_tmp)):
             mgr = app.StudioCameraManager(start_thread=False)
@@ -262,8 +399,16 @@ class StudioTests(unittest.TestCase):
                 self.assertEqual(result["pool0_min_free_bytes"], 45 * 1024**2)
                 self.assertEqual(result["snapshot"]["state_name"], "VERIFIED_READONLY")
                 self.assertEqual(result["snapshot"]["known_payload"], "V3.3C")
-                self.assertEqual(result["snapshot"]["project_version"], VERSION)
-                self.assertEqual(result["snapshot"]["build_tag"], "b3-ro-demo")
+                self.assertEqual(result["snapshot"]["version"], 2)
+                self.assertEqual(result["snapshot"]["project_version"], "FurryKON v1.3.0-b4.0-ro")
+                self.assertEqual(result["snapshot"]["build_tag"], "b40-demo")
+                b4 = result["snapshot"]["b4"]
+                self.assertTrue(b4["snapshot_consistent"])
+                self.assertEqual(b4["gate_state_name"], "OBSERVING")
+                self.assertIn("write_disabled_build", b4["proof_flags_decoded"])
+                self.assertEqual(b4["bytes_written"], 0)
+                self.assertEqual(b4["live_754_crc32"], b4["rom_crc32"])
+                self.assertEqual(b4["candidate_crc32"], result["snapshot"]["verified_crc32"])
                 self.assertTrue(result["snapshot"]["ring"])
                 path = Path(request(base + "/export", "POST")["path"])
                 self.assertEqual(path.parent, Path(tmp).resolve())

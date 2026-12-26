@@ -36,13 +36,17 @@ A standalone native Windows WebView2 desktop workstation that talks directly to 
 
 Run `python studio\z5ii_fpw_studio.py --demo` for an offline preview without opening a camera session. The local HTTP server binds to a system-assigned loopback port by default.
 
-## Z5II SD Observer Diag (B3 RO) · Z5II SD 观测器诊断（只读）
+## Z5II SD Observer Diag (RO) · Z5II SD 观测器诊断（只读）
 
-In **Trace & Debug → Z5II SD Observer Diag**, choose **Read** for one FKB3 v1 snapshot. **Auto 2s** starts off. The camera thread serializes the read (`0x94F0`, parameter `0x464B5344`) with LiveView and skips it during Studio video recording, AF trace recording and continuous sampling. It never changes camera control mode. Use **Read** in `--demo` to preview synthetic V3.3C data. For a standalone check with Studio closed, run `python studio/z5ii_ptp_companion.py sd-diag --json`.
+In **Trace & Debug → Z5II SD Observer Diag**, choose **Read** for one FKB3 v1 (B3/B3.1) or v2 (B4-0) snapshot. **Auto 2s** starts off. The camera thread serializes the read (`0x94F0`, parameter `0x464B5344`) with LiveView and skips it during Studio video recording, AF trace recording and continuous sampling. It never changes camera control mode. Use **Read** in `--demo` to preview synthetic v2 data. For a standalone check with Studio closed, run `python studio/z5ii_ptp_companion.py sd-diag --json`.
 
-The card shows the project version and observer build, slot mounts, SAFE.FLAG, payload digests, file handles, IPU counters and the lowest valid Pool 0 free space since connection. Expand **Recent events** for the newest entries first. V3.3C requires matching CRC32 and SHA-256. The stock label matches CRC32 only. **Export JSON** saves parsed telemetry and up to 64 events in chronological order to `studio/exports/fkb3_diag_<timestamp>.json` or `$FURRYKON_EXPORT_DIR`. Failed reads retain the previous snapshot with a warning.
+The card shows the firmware build, mounts, SAFE.FLAG, digests, file handles and Pool 0 free space/minimum. V3.3C and v2 stock require matching CRC32 and SHA-256. Only v1 stock uses CRC32 alone. **Recent events** shows newest first. **Export JSON** saves telemetry and up to 64 events in chronological order to `studio/exports/fkb3_diag_<timestamp>.json` or `$FURRYKON_EXPORT_DIR`. Failed reads retain the previous snapshot with a warning.
 
-在「轨迹与调试」中点「读取」即可查看，默认关闭自动轮询。原厂或未提供 B3 诊断的固件可能返回 `0x2005`，当前模式拒绝读取时显示 `0x200F`，观测器忙时（`0x2019`）等下一轮再读。切换或断开相机会重置本次最低水位。演示数据带有 DEMO 标记。
+**B4-0** adds IPU gate state and reason, jobs, DMA, resets, alias faults, waits, blocked submissions, timings, ROM/candidate/live CRCs, failure offset and skeleton proof flags. Live reads append to `studio/recordings/fkb3_diag_history.jsonl`. Exclude samples with `b4.snapshot_consistent=false` (odd or mismatched sequence) from pass verdicts even when the read succeeds.
+
+在「轨迹与调试」中点「读取」即可查看，默认关闭自动轮询。未提供诊断的固件可能返回 `0x2005`，当前模式拒绝读取时显示 `0x200F`，观测器忙时（`0x2019`）等下一轮再读。断开后保留快照和最低水位，切换设备后重新统计。
+
+FKB3 v1 保留原有诊断。v2 增加 B4-0 IPU 门控与任务计数、等待与耗时、三组 CRC、失败偏移和骨架校验标志。序列锁不一致的样本保留在历史和导出中，不参与通过判定。演示模式可点「读取」查看标有 DEMO 的 v2 样本。
 
 ## Recording AF Debugging Videos & Telemetry Traces（录制对焦调试视频与遥测轨迹）
 No HDMI capture card or firmware modification is required:

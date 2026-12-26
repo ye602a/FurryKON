@@ -23,11 +23,31 @@ FK_PTP_DIAG_OPCODE = 0x94F0
 FK_PTP_DIAG_PARAM1 = 0x464B5344
 FK_KNOWN_PAYLOAD_DIGESTS = {
     "V3.3C": {"crc32": 0xEEDC884B, "sha256": "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"},
-    "stock": {"crc32": 0xA00B1350, "sha256": None},  # Only the payload CRC is known.
+    "stock": {"crc32": 0xA00B1350, "sha256": "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d"},
 }
 FK_STATES = ("BASE", "WAIT", "SCAN", "READ", "VERIFIED_READONLY", "SAFE", "REJECTED")
 FK_ERRORS = ("OK", "MOUNT", "FLAG", "IO", "REQUEST", "CONFLICT", "CHANGED", "SIZE",
-             "FORMAT", "HEADER_CRC", "PAYLOAD_CRC", "SHA", "SLEEP", "REGISTER")
+             "FORMAT", "HEADER_CRC", "PAYLOAD_CRC", "SHA", "SLEEP", "REGISTER",
+             "SKELETON_MISMATCH", "FP16_INVALID", "ROM_MISMATCH", "BUSY_IPU")
+FK_GATE_STATES = ("OPEN", "OBSERVING", "DRAINING", "CLOSED_IDLE", "WRITING", "RESTORING", "FAULT_ISOLATED")
+FK_TRANSITION_REASONS = ("NONE", "BOOT_INIT", "OBSERVE_TICK", "PRECHECK_FAIL", "GATE_BUSY",
+                         "MEDIA_CHANGED", "SAFE_FLAG", "DMA_OBSERVED", "RESET_OBSERVED",
+                         "UNKNOWN_CALLER", "VERIFY_OK", "VERIFY_FAIL", "ROLLBACK_REQ")
+FK_PROOF_FLAGS = {
+    0x001: "staged_valid", 0x002: "live_readback_valid", 0x004: "same_bytes",
+    0x008: "base_restored", 0x010: "job_after_publish", 0x020: "observer_gap",
+    0x040: "skeleton_verified", 0x080: "rom_verified", 0x100: "write_disabled_build",
+}
+FK_B4_FIELDS = (
+    "snapshot_seq", "boot_gen", "config_gen", "media_gen",
+    "live_gen", "commit_count", "rollback_count", "live_754_crc32",
+    "rom_crc32", "candidate_crc32", "quiesce_waits", "blocked_submits",
+    "gate_state", "transition_reason", "pending_mask", "inflight_peak",
+    "last_gate_us", "max_gate_us", "last_copy_us", "last_verify_us",
+    "rollback_pending", "last_failure_offset", "bytes_written", "proof_flags",
+    "submit_754", "complete_754", "first_new_job_seq", "last_retired_seq",
+    "dma754_hits", "reset_count", "alias_faults", "snapshot_seq_end",
+)
 
 
 def classify_fkb3_ptp_response(resp_code: int) -> str:
@@ -48,17 +68,33 @@ def _fk_ascii(field: bytes) -> str:
     return text.decode("ascii")
 
 
+def _parse_b4(raw: bytes) -> dict:
+    b4 = dict(zip(FK_B4_FIELDS, struct.unpack_from("<32I", raw, 0x100)))
+    seq = b4["snapshot_seq"]
+    b4["snapshot_consistent"] = seq == b4["snapshot_seq_end"] and (seq & 1) == 0
+    b4["gate_state_name"] = _fk_name(FK_GATE_STATES, b4["gate_state"])
+    b4["transition_reason_name"] = _fk_name(FK_TRANSITION_REASONS, b4["transition_reason"])
+    b4["proof_flags_decoded"] = [name for bit, name in FK_PROOF_FLAGS.items() if b4["proof_flags"] & bit]
+    for field in ("rom_crc32", "candidate_crc32", "live_754_crc32", "pending_mask", "proof_flags", "last_failure_offset"):
+        b4[field + "_hex"] = f"0x{b4[field]:08X}"
+    return b4
+
+
 def parse_fkb3_diag(raw: bytes) -> dict:
-    """Decode a sanitized FKB3 v1 snapshot. Never forward opaque wire bytes."""
+    """Decode a sanitized FKB3 v1/v2 snapshot. Never forward opaque wire bytes."""
     if len(raw) != 4096:
         raise ValueError(f"FKB3 expected 4096 bytes, received {len(raw)}")
     magic, version, size, flags = struct.unpack_from("<4sIII", raw)
-    if (magic, version, size) != (b"FKB3", 1, 4096):
+    if magic != b"FKB3" or version not in (1, 2) or size != 4096:
         raise ValueError("Invalid FKB3 magic, version or size")
-    if any(raw[0x2A:0x2C]) or any(raw[0x6C:0x80]) or any(raw[0xC8:0xD0]) or any(raw[0x800:]):
+    reserved_start = 0x180 if version == 2 else 0x100
+    if (any(raw[0x2A:0x2C]) or any(raw[0x6C:0x80]) or any(raw[0xC8:0xD0])
+            or any(raw[0xF0:0x100]) or any(raw[reserved_start:0x400]) or any(raw[0x800:])):
         raise ValueError("FKB3 reserved or sanitized region is nonzero")
 
+    b4_present = version == 2 and bool(flags & 0x08)
     out = dict(magic="FKB3", version=version, size=size, flags=flags,
+               b4_present=b4_present, b4=_parse_b4(raw) if b4_present else None,
                project_version=_fk_ascii(raw[0x34:0x54]), build_tag=_fk_ascii(raw[0x54:0x6C]),
                fksd_present=bool(flags & 1), changed_during_snapshot=bool(flags & 2),
                pool_valid=bool(flags & 4), ring=[])
@@ -83,7 +119,7 @@ def parse_fkb3_diag(raw: bytes) -> dict:
     out["known_payload"] = next((
         name for name, digest in FK_KNOWN_PAYLOAD_DIGESTS.items()
         if out["verified_crc32"] == digest["crc32"]
-        and digest["sha256"] in (None, out["verified_sha256"])
+        and (digest["sha256"] == out["verified_sha256"] or (version == 1 and name == "stock"))
     ), None)
     fields = ("events", "busy", "activated", "started", "opened", "closed", "bytes_read", "native_status")
     out.update(zip(fields, struct.unpack_from("<7Ii", raw, 0xD0)))
@@ -369,7 +405,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="Read Z5II connection and Subject Detection / Extended AF states")
-    p_diag = sub.add_parser("sd-diag", help="Read one Z5II B3 SD observer snapshot")
+    p_diag = sub.add_parser("sd-diag", help="Read one Z5II FKB3 v1/v2 SD and IPU snapshot")
     p_diag.add_argument("--json", action="store_true", help="Print all parsed fields and ring entries")
 
     p_sub = sub.add_parser("subject", help="Get or set Photo/Video subject detection mode")
@@ -401,10 +437,21 @@ def main() -> None:
         elif result["ok"]:
             snap = result["snapshot"]
             pool = snap["pool0_tail_free_bytes"] if snap["pool_valid"] else "N/A"
-            print(f"FKB3 {snap['project_version']} {snap['build_tag']} | "
+            print(f"FKB3 v{snap['version']} {snap['project_version']} {snap['build_tag']} | "
                   f"{snap.get('state_name', 'FKSD absent')} | {snap.get('last_err_name', '-')} | "
                   f"CRC {snap.get('verified_crc32_hex', '-')} | Pool 0 free: {pool} B | "
                   f"changed: {snap['changed_during_snapshot']}")
+            b4 = snap["b4"]
+            if b4:
+                lock = "CONSISTENT" if b4["snapshot_consistent"] else "INCONSISTENT (exclude from verdict)"
+                print(f"B4-0 {lock} | {b4['gate_state_name']} / {b4['transition_reason_name']} | "
+                      f"754 submit/complete/peak: {b4['submit_754']}/{b4['complete_754']}/{b4['inflight_peak']} | "
+                      f"waits/blocked: {b4['quiesce_waits']}/{b4['blocked_submits']}")
+                print(f"CRC ROM/candidate/live: {b4['rom_crc32_hex']}/{b4['candidate_crc32_hex']}/"
+                      f"{b4['live_754_crc32_hex']} | failure offset: {b4['last_failure_offset_hex']} | "
+                      f"proof: {', '.join(b4['proof_flags_decoded']) or '-'}")
+            elif snap["version"] == 2:
+                print("B4-0 telemetry absent")
         else:
             print(f"FKB3 {result['status']} | {result['error']}")
         return

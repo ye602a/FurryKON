@@ -642,11 +642,20 @@ def demo_sd_diag(sample: int) -> dict:
     raw = bytearray(4096)
     digest = FK_KNOWN_PAYLOAD_DIGESTS["V3.3C"]
     free = (48 - sample % 4) * 1024**2
-    struct.pack_into("<4sIIIQ4I2B2x2I", raw, 0, b"FKB3", 1, 4096, 5, free, 8, 32, 1, 1, 1, 0, 4, 0)
-    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b3-ro", b"b3-ro-demo")
+    struct.pack_into("<4sIIIQ4I2B2x2I", raw, 0, b"FKB3", 2, 4096, 0x0D, free, 8, 32, 1, 1, 1, 0, 4, 0)
+    struct.pack_into("<32s24s", raw, 0x34, b"FurryKON v1.3.0-b4.0-ro", b"b40-demo")
     struct.pack_into("<4s9I32s", raw, 0x80, b"FKSD", 1, 3, 4, 0, 0, 1, 1, 84 + sample,
                      digest["crc32"], bytes.fromhex(digest["sha256"]))
     struct.pack_into("<7Ii", raw, 0xD0, 5, 0, 0, 1, 2, 2, 1540560, 0)
+    # Read-only observation: a verified candidate is staged, live 754 remains stock.
+    seq = 2 * (84 + sample)
+    submitted = 1680 + 40 * sample
+    stock = FK_KNOWN_PAYLOAD_DIGESTS["stock"]["crc32"]
+    struct.pack_into("<32I", raw, 0x100,
+                     seq, 3, 1, 1, 0, 0, 0, stock,
+                     stock, digest["crc32"], 0, 0, 1, 2, 1, 3,
+                     0, 0, 0, 12840, 0, 0, 0, 0x1C3,
+                     submitted, submitted - 1, 0, submitted - 1, 0, 0, 0, seq)
     for state, poll in enumerate((0, 1, 7, 8, 10)):
         struct.pack_into("<4I", raw, 0x400 + 16 * state, poll, state, 0, digest["crc32"] if state == 4 else 0)
     return parse_fkb3_diag(raw)
@@ -738,13 +747,16 @@ class StudioCameraManager:
             if self.device_id:
                 self._sd_device_id = self.device_id
             snap = result["snapshot"]
-            if snap["pool_valid"]:
+            b4 = snap.get("b4")
+            if snap["pool_valid"] and (not b4 or b4["snapshot_consistent"]):
                 free = snap["pool0_tail_free_bytes"]
                 low = self._sd["pool0_min_free_bytes"]
                 self._sd["pool0_min_free_bytes"] = free if low is None else min(low, free)
             entry = {
                 "ts": round(now_ts, 3),
                 "sample": self._sd["sample_count"],
+                "version": snap["version"],
+                "changed_during_snapshot": snap["changed_during_snapshot"],
                 "pool0_tail_free_bytes": snap.get("pool0_tail_free_bytes"),
                 "dma_count": snap.get("dma_count"),
                 "ready_754": snap.get("ready_754"),
@@ -756,6 +768,8 @@ class StudioCameraManager:
                 "slot_fsm_a": snap.get("slot_fsm_a"),
                 "slot_fsm_b": snap.get("slot_fsm_b"),
             }
+            if b4:
+                entry["b4"] = b4
             tl = self._sd.setdefault("timeline", [])
             tl.append(entry)
             if len(tl) > 2000:

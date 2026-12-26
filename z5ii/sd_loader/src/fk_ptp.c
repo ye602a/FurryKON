@@ -62,7 +62,9 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
     for (unsigned attempt = 0; attempt < 2; ++attempt) {
         for (unsigned i = 0; i < sizeof(*b); ++i) ((uint8_t *)b)[i] = 0;
         b->magic = 0x33424b46;
-        b->version = 1;
+        b->version = 2;
+        b->flags = 8;
+        b->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
         b->length = sizeof(*b);
         project((uint8_t *)b->project_version, FK_PROJECT_VERSION, sizeof(FK_PROJECT_VERSION));
         project((uint8_t *)b->build_tag, FK_BUILD_TAG, sizeof(FK_BUILD_TAG));
@@ -72,7 +74,7 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
         if (pool_ok(base, bytes) && !(handle & 7) && handle >= base &&
             handle - base <= bytes - 0x30) {
             b->tail_free = *(const volatile uint64_t *)(handle + 0x10);
-            b->flags = POOL_VALID;
+            b->flags |= POOL_VALID;
         }
         b->boot_step = LIVE(uint32_t, 0xa03057e18, fk_test_live[0]);
         b->dma_count = LIVE(uint32_t, 0xa02fbd820, fk_test_live[1]);
@@ -86,14 +88,31 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
         const volatile struct fk_control *c = find_control(base, bytes);
         if (!c) return OK;
         if (__atomic_load_n(&c->busy, __ATOMIC_ACQUIRE)) continue;
+        const volatile struct fk_ipu *ipu = &c->ipu;
+        uint32_t seq = __atomic_load_n(&ipu->seq, __ATOMIC_ACQUIRE);
+        uint32_t gap = __atomic_load_n(&ipu->gap, __ATOMIC_ACQUIRE);
+        uint32_t worker = __atomic_load_n(&c->telemetry.snapshot_seq, __ATOMIC_ACQUIRE);
+        if ((seq | worker) & 1) continue;
         uint32_t polls = c->poll_count, events = c->events, state = c->state;
         uint32_t error = c->last_err, slots = c->slot_states;
         uint32_t opens = c->opened, closes = c->closed, read = c->bytes_read;
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        /* Only these three ranges may cross into the native TX buffer. */
+        /* Explicit public ranges only. Neither private scratch nor node IDs cross. */
         project(b->status, &c->magic, sizeof(b->status));
         project(b->counters, &c->events, sizeof(b->counters));
         project(b->ring, c->ring, sizeof(b->ring));
+        struct fk_telemetry *t = &b->telemetry;
+        project((uint8_t *)t, &c->telemetry, sizeof(*t));
+        t->snapshot_seq = t->snapshot_seq_end = worker + seq;
+        t->proof_flags |= FK_WRITE_DISABLED_BUILD | (gap ? FK_OBSERVER_GAP : 0);
+        t->pending_mask = ipu->pending;
+        t->inflight_peak = ipu->peak;
+        t->submit_754 = ipu->submits;
+        t->complete_754 = ipu->completes;
+        t->last_retired_seq = ipu->retired;
+        t->dma754_hits = ipu->dma;
+        t->reset_count = ipu->resets;
+        if (ipu->reason && seq != c->sampled_ipu_seq) t->transition_reason = ipu->reason;
 #ifdef FK_SD_HOST_SIM
         fk_test_after_copy();
 #endif
@@ -102,6 +121,7 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
             find_control(base, bytes) != c) {
             if (!attempt) continue;
             for (unsigned i = 0x80; i < 0x800; ++i) ((uint8_t *)b)[i] = 0;
+            b->telemetry.proof_flags = FK_WRITE_DISABLED_BUILD;
             b->flags |= CHANGED;
             return OK;
         }
@@ -110,6 +130,9 @@ uint32_t fk_build_fkb3_snapshot(struct fk_fkb3 *b)
                       closes != c->closed || read != c->bytes_read || mount_changed(b);
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (__atomic_load_n(&c->busy, __ATOMIC_ACQUIRE) ||
+            seq != __atomic_load_n(&ipu->seq, __ATOMIC_ACQUIRE) ||
+            gap != __atomic_load_n(&ipu->gap, __ATOMIC_ACQUIRE) ||
+            worker != __atomic_load_n(&c->telemetry.snapshot_seq, __ATOMIC_ACQUIRE) ||
             b->counters[4] || b->counters[5] || b->counters[6] || b->counters[7]) continue;
         if (changed && !attempt) continue;
         b->flags |= PRESENT | (changed ? CHANGED : 0);
