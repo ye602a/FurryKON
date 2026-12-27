@@ -4,7 +4,7 @@
 delivers 142–169 ms LiveView gated hot-swap & auto ROM rollback, live-verified zero-write Noop SAFE exit,
 explicit `FAULT_ISOLATED (8)` on post-commit unhealthy IPU/DMA/reset events, and `REQ='3'` arbitrary
 same-skeleton custom model loading (always keep your verified stock EG backup and `SAFE.FLAG` ready).
-Original FurryKON code under [CC BY-NC-SA 4.0](../../LICENSE) and [EXCEPTIONS.md](../../EXCEPTIONS.md).
+Original FurryKON code dual-licensed under [CC BY-NC-SA 4.0](../../LICENSE) or [PolyForm-Noncommercial-1.0.0](LICENSE-DUAL.md) (both with [EXCEPTIONS.md](../../EXCEPTIONS.md)).
 No third-party loader code, firmware image, vendor model or card data is included.
 
 ## Build and inspect
