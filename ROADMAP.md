@@ -10,8 +10,8 @@
 
 1. **Phase 1 · Z5II `v1.2.0`（已完成离线与 QEMU 验证）**　保留 `v1.1.0` 纯原厂黄金输出，按[补丁契约](z5ii/patch_manifest.json)支持第三方叠加、分层跳过并重定位代码。已通过原厂回放、启动栈边界与 WSL2 QEMU 映射验证，组合包与实验低址页另做实机验收。
 2. **Phase 2 · Z8 完整集成**　M2.2 已实现 `build-z8-plugin` 和 [Z8 C 3.11 六层清单](z8/patch_manifest.json)，`BH-02d` 已升级为完整双 bank 乒乓缓冲与多头按 ID 筛选（与 Z5II Rev2 核心决策一致）。`z8-full`、`z8-full-g20_30`、`z8-core` 和 `z8-model-only` 均通过离线回放。Unicorn 已双布局满覆盖核对 AF 代码，QEMU 已验证 `z8-full` 原位及重定位叠加版的冷启动、EL1 页表 RX/RW 权限、启动 DMA 扩页清零、实时取景和菜单，以及 `z8-extended` 下 `FWEXT/PCNNP754.BIN` 加载提交。物理实机 AF、实体切眼按键和 CFexpress SAPP 回退待验证。
-   - **Phase 2.3**　与 [YCX81/z8-extended](https://github.com/YCX81/z8-extended) 协调 `compat/furrykon/`（`--with-furrykon` 非 Fork 外部适配、共享 `0x4103C954` 分发入口与独立 ROM bank）。
-3. **Phase 3 · Z5II Core 2 副 NPU 研究**　先验证调度、内存和资源隔离，再评估模型与实时对焦负载。
+   - **Phase 2.3**　通过 [YCX81/z8-extended#13](https://github.com/YCX81/z8-extended/issues/13) 与 `YCX81` 及 Z6III 社区共建跨机型 **EXPEED 7 Subject Service RFC v0.1（`.ZSP` 通用纯数据主体包）**，取代一次性单机补丁耦合。
+3. **Phase 3 · Z5II Core 2 副 NPU 调研（已完成饱和论证与路线收敛）**　四路深度审计确认全网无开源 CEVA XM6（`e_machine=0xF5`）编译器，全幅 HD 副路不可洁净室复现且超时；确定最高 ROI 主线为 **V4 同槽稳态模型 + SD 卡免重刷热切 + 单底座 `.ZSP` 多主体生态**。
 
 ### 已通关里程碑（Nikon Z5II `C 1.20` 实机验证）
 - [x] **V3.3 Group C + Design B 低 Gate 曲线**：基于尼康真实 129 点非线性 AF Gamma LUT 与半头裁边训练；零重训标定 `valopt_g25_35` / `valopt_g20_30`。
@@ -49,9 +49,9 @@
 4. **[Track 4 · 双 EXPEED 6 实验性研究预览（Z7 II / Z6 II）](experimental/dual_expeed6/)**
    - 已完成彩色 `B2-PureFix+V32` 和面向 Z7 II 原生 `384×256 Y8` 的灰度 `G4+V32`。两者依次从四个头候选中复核并微调框，再对第一名寻找眼睛。纯整数参考与冻结 ARMv7-A `SMLAD` 验证结果在 7 帧上逐层相差 0 bit。
    - 尚未在物理 Z7 II / Z6 II 上验证。下一步与 [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) 协作补齐跨角色、跨场次和空景序列，分开校准首捕和续锁。与机主核实灰度及彩色读帧、副 E6 双核耗时、三档灵敏度和原厂 AF-C 闭环合焦。
-5. **「Z5II 通用插件底座与单底座共存（[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)）」** — *底座 `v0.2.0` 已实机验证，`M4` 共存原型离线收口中*
-   - **互链缘由与边界**：在为 Z5II 寻找可长期演进、可一键 `revert` 的卡载插件底座过程中，作者将与特定拍摄题材无关的通用 `Fenestra v1.0` 底座独立拆分为 **[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)**（按上游 Fenestra 体系采用 `PolyForm-Noncommercial-1.0.0`，与本仓 `CC BY-NC-SA 4.0` 严格分仓解耦，面向所有 Z5II 摄影师）。目前 `Konestra-Z5II v0.2.0` 已在物理 Z5II `C 1.20` 完成 7 单元安全底座（Safe Format / 可选 Virtual NVM / 双卡槽 / 29 语言）与 0 新增 NOR 纯 SD 社区 WLM / OpenVG 渲染实机验收。
-   - **后续融合计划**：下一阶段 `M4` 将在独立红队审计与物理实机 IPU 活跃窗口验证全部闭合后，探索单一低侵入底座同时承载通用 Fenestra 插件与 `FurryKON` 兽装对焦热加载，避免 Z5II 用户二选一（在 `M4` 通过实机验收前，两仓继续独立安装使用）。
+5. **「Z5II 通用插件底座与单底座共存（[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)）」** — *`v0.3.0` 9 单元 `M4` 单底座已实机验收，`M5-A` 12 单元 Stage 1 已实机通过*
+   - **互链缘由与边界**：在为 Z5II 寻找可长期演进、可一键 `revert` 的卡载插件底座过程中，作者将与特定拍摄题材无关的通用 `Fenestra v1.0` 底座独立拆分为 **[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)**（按上游 Fenestra 体系采用 `PolyForm-Noncommercial-1.0.0`，与本仓 `CC BY-NC-SA 4.0` 严格分仓解耦，面向所有 Z5II 摄影师）。
+   - **当前实机进度**：`Konestra-Z5II v0.3.0` 已在物理 Z5II `C 1.20` 完成 **9 单元 `M4` 单底座共存实机验收（`52/52 PASS`）**，同一套底座即可同时运行标准 Fenestra `.wlm` 插件与 1.54 MB 同骨架 `754` 热切/Safe Format/带电热拔自动回滚，并落地纯 SD 内存瘦身（实增 `+203 KiB Pool 0`）与简体中文菜单修复；同时 **12 单元 `M5-A`**（完整 `BA2` 冷重载 + 4 狼头 + 后处理）已通过物理 Z5II Stage 1 6 步冷重载验收，正在推进 Stage 2 完整热切与 `.ZSP` 单卡多主体免拔卡切换。
 6. **「远期 PCNNP 编译器扩展与 `48×32` 高密头研究（Gate B → C → D）」** — *按证据纪律暂停待物理夹具*
    - 离线审计已核验 `1104`/`710`/`1100` 的 `8xxx` 扩展结构与 4 处同 selector 混装 lane 跳连原语；同时也已实锤在现有 `754` BA2 解码器上直接追加 `48×32` 第三头会撞上输出区长度超 16 位立即数、`Object` 工作区越界覆盖 `+320` 与 18 条 Rank 曲线撞 Gate 三道硬墙。
    - 因 `8xxx` 相位排列与后处理细节在无真机物理输出夹具时存在多解，Gate B 当前按证据纪律暂停，待后续取得物理夹具后再重启 Gate B → C → D 阶梯验证。
@@ -66,8 +66,8 @@
 
 1. **Phase 1 · Z5II `v1.2.0` (offline & QEMU verified)** preserves `v1.1.0` stock outputs and adds contract-driven stacking, optional layers, and RX relocation with boot-stack collision guards (third-party stacked bundles and experimental low-BSS builds still require separate hardware validation).
 2. **Phase 2 · Full Z8 integration** covers the [six-layer C 3.11 builder](z8/patch_manifest.json) in M2.2, including full dual-bank + multi-head `BH-02d`. All four profiles passed offline replay. Unicorn verified full dual-layout AF code paths, and QEMU verified cold boot, EL1 page-table RX/RW mappings, boot DMA `.bss` zero-init, Live View, and menus on both layouts, plus `FWEXT/PCNNP754.BIN` loader commit under compiled `z8-extended`. Physical AF, eye-switch key binding, and CFexpress SAPP revert are pending.
-   - **Phase 2.3** will coordinate a non-fork external `compat/furrykon/` (`--with-furrykon`) adapter, shared `0x4103C954` dispatcher, and ROM bank with [YCX81/z8-extended](https://github.com/YCX81/z8-extended).
-3. **Phase 3 · Z5II Core 2 sub-NPU research** examines scheduling, memory isolation and real-time AF load before considering deployment.
+   - **Phase 2.3** coordinates the cross-body **EXPEED 7 Subject Service RFC v0.1 (`.ZSP` pure-data subject packs)** with `YCX81` and the Z6III community via [YCX81/z8-extended#13](https://github.com/YCX81/z8-extended/issues/13), replacing brittle one-off adapters.
+3. **Phase 3 · Z5II Core 2 sub-NPU research (saturation study completed)** confirmed no open-source CEVA XM6 (`e_machine=0xF5`) compiler exists and full-frame HD sub-NPU exceeds frame budgets; mainline ROI converges on **same-slot V4 stability training + zero-reflash SD hot-load + single-base `.ZSP` multi-subject switching**.
 
 ### Completed Milestones (Live-Verified on Nikon Z5II `C 1.20`)
 - [x] **V3.3 Group C + Design B Low-Gate Curves**: Trained against Nikon's real 129-point nonlinear AF Gamma LUT & partial-head crops; zero-retrain `valopt_g25_35` / `valopt_g20_30` calibration.
@@ -105,9 +105,9 @@
 4. **[Track 4 · Dual EXPEED 6 experimental research preview for Z7 II / Z6 II](experimental/dual_expeed6/)**
    - Color `B2-PureFix+V32` and grayscale `G4+V32` targeting native Z7 II `384×256 Y8` shortlist four heads, verify and refine the boxes, then search the winner for eyes. Both integer cascades matched the frozen ARMv7-A `SMLAD` results layer by layer across seven frames with a 0-bit difference.
    - Neither camera has been tested physically. Gather more characters, sessions and empty scenes through [OpenFurryAF-Data](https://github.com/ye602a/OpenFurryAF-Data) for separate acquisition and retention calibration. Work with owners to verify native inputs, secondary E6 dual-core timing, three sensitivity settings and closed-loop stock AF-C focus.
-5. **Z5II General Plugin Base & Single-Base Coexistence ([Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II))** — *Base `v0.2.0` Live-Verified; `M4` Coexistence Prototype Offline*
-   - **Why cross-linked & boundary**: While seeking a clean, revertable card-boot base for Z5II, the author spun off the subject-agnostic `Fenestra v1.0` runtime into **[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)** (`PolyForm-Noncommercial-1.0.0`, kept strictly separate from FurryKON's `CC BY-NC-SA 4.0` for all Z5II photographers). `Konestra-Z5II v0.2.0` is live-verified on physical Z5II `C 1.20` (7-unit Safe Format / opt-in Virtual NVM / dual-slot / 29 languages + 0-new-NOR pure-SD portable WLM & OpenVG rendering).
-   - **Planned coexistence**: After `M4` clears independent red-team review and live IPU verification, we plan to support single-base coexistence so Z5II users can run both general Fenestra plugins and `FurryKON` hot-loaded AF weights on one card without choosing one over the other (until then, both repositories remain installed independently).
+5. **Z5II General Plugin Base & Single-Base Coexistence ([Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II))** — *`v0.3.0` 9U `M4` Single-Base Live-Verified; `M5-A` 12U Stage 1 Live-Verified*
+   - **Why cross-linked & boundary**: While seeking a clean, revertable card-boot base for Z5II, the author spun off the subject-agnostic `Fenestra v1.0` runtime into **[Konestra-Z5II](https://github.com/ye602a/Konestra-Z5II)** (`PolyForm-Noncommercial-1.0.0`, kept strictly separate from FurryKON's `CC BY-NC-SA 4.0` for all Z5II photographers).
+   - **Live verification status**: `Konestra-Z5II v0.3.0` is live-verified on physical Z5II `C 1.20` with **9-unit `M4` single-base coexistence (`52/52 PASS`)**, running portable Fenestra `.wlm` plugins alongside 1.54 MB same-skeleton `754` live hot-swap, Safe Format, and hot-eject ROM rollback, plus a `+203 KiB Pool 0` pure-SD diet and CJK native menu fix. **12-unit `M5-A`** has also passed physical Stage 1 6-step `BA2` safe cold-reload testing, with Stage 2 full overlay and `.ZSP` single-card multi-subject switching next.
 6. **Long-Term PCNNP Compiler Extensions & `48×32` Head Research (Gate B → C → D)** — *Paused Pending Hardware Fixtures*
    - Offline audits verified the `8xxx` upsampling structure and 4 same-selector lane-mixing skip primitives in `1104`/`710`/`1100`, alongside three stock `754` BA2 hard limits (`0x1A000` > signed 16-bit `addi`, `Object` overflow past `+320`, and 18-curve Rank-Table colliding with gates at `01F89F44`).
    - Because `8xxx` phase ordering and post-processing remain ambiguous without physical hardware output fixtures, Gate B is paused under evidence discipline until physical fixtures are available.
