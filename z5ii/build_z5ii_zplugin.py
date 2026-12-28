@@ -1436,7 +1436,10 @@ def audit_and_pack(
         summary.update(mode=loader["mode"], live_camera_golden_verified=False,
                        sd_loader_writes_754=loader["writes_754"],
                        saphist2=_verify_sd_inverse(blob, stock_eg, patched_eg, vs.records))
-    checked = (not loader and profile is not None
+    model_info = audit_meta.get("model_754") or {}
+    model_sha = model_info.get("model_sha256") or model_info.get("sha256")
+    is_v33c_or_synth = (model_sha is None or model_sha == "7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f")
+    checked = (not loader and profile is not None and is_v33c_or_synth
                and not summary["stacked"] and not summary["skipped_modules"]
                and (default_icons or profile == "z5ii-model-only"))
     if checked:
@@ -1650,10 +1653,11 @@ def build_zplugin(
             ))
             _require(
                 rom_payload_sha in (
+                    "922fc4c96e785ce42d807f032681f99a29a6f6a7a43b42dfa4ebb1450aac58ad",
                     "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134",
                     "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d",
                 ),
-                "REFUSED: --with-sd-loader-b41/--with-sd-loader-ro requires a stock Airplane or V3.3C ROM base; "
+                "REFUSED: --with-sd-loader-b41/--with-sd-loader-ro requires a stock Airplane, V3.3C, or V4.1 ROM base; "
                 "load custom same-skeleton models via exFAT SD card (prepare-z5ii-sd --req 3)",
             )
         key = "sd_loader_b41" if with_sd_loader_b41 else "sd_loader_ro"

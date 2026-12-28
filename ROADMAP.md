@@ -1,6 +1,6 @@
 # FurryKON 演进路线图 / Roadmap
 
-> **v1.4.0 当前基线**：Nikon Z5II (`C 1.20`) 纯原厂 `z5ii-full` 与 `v1.1.0` 实机黄金逐字节一致并支持可叠加、可重定位与机器契约构包，同时新增**实机全线 PASS 的 Stage B4-2 一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload` + `prepare-z5ii-sd` + `sd-diag` / FurryKON × FPW Studio v2 诊断）**；**Nikon Z8 (`C 3.11`) 完整六层（含双 bank + 多头筛选 `BH-02d`）已落地并通过 Unicorn 满覆盖与 `z8-qemu 11.1.1` 双布局冷启动/页表/DMA清零/菜单与三洞实跑验证（物理 Z8 实机 AF 与 CFexpress SAPP 回滚待验收）**；`v1.0.5+` 已开放跨机型 `build-model` 离线组装与多机型 `FurryKON × FPW Studio` WPD 直连。
+> **v1.5.0 当前基线**：全线 CLI（`build-model` / `build-z5ii` / `build-z8-plugin` / `prepare-z5ii-sd`）正式默认升级至 **`V4.1 (WiSE-FT a55)`** 同槽帕累托前沿模型（38 场饱和研发收口，离线 129 点 LUT + 8,000 帧 R82 比特精确仿真 Eye AP50 `36.79% → 40.52%`、重度失焦 `12×`、慢帧头宽抖动 `-31.5%`、零缩框；同时完整保留 14,752 帧已实机验证的 `V3.3C` 黄金基线，可通过 `--model-version v3.3c` 随时复现）；Stage B4-2 SD 卡热切引擎同步升级至 `b41-187b44b7`（原生白名单支持 `V4.1` / `V3.3C` / 原厂飞机）；**Nikon Z8 (`C 3.11`) 完整六层（含双 bank + 多头筛选 `BH-02d`）** 已通过 Unicorn 满覆盖与 `z8-qemu 11.1.1` 双布局冷启动验证（物理 Z8 实机 AF 与 CFexpress SAPP 回滚待验收）。
 
 ---
 
@@ -14,6 +14,7 @@
 3. **Phase 3 · Z5II Core 2 副 NPU 调研（已完成饱和论证与路线收敛）**　四路深度审计确认全网无开源 CEVA XM6（`e_machine=0xF5`）编译器，全幅 HD 副路不可洁净室复现且超时；确定最高 ROI 主线为 **V4 同槽稳态模型 + SD 卡免重刷热切 + 单底座 `.ZSP` 多主体生态**。
 
 ### 已通关里程碑（Nikon Z5II `C 1.20` 实机验证）
+- [x] **V4.1 (`WiSE-FT a55`) 同槽饱和研发收口与发布（`v1.5.0` 默认 · 离线比特精确验证，实机 A/B 待验）**：完成 38 场受控实验（含 36 场完整 8,000 帧 R82 四维盲测 754 模型 + 2 场 54M 双分辨率对照教师），实证 `PCNNP 754` `0.7M` 骨架容量墙并通过同盆地 WiSE-FT 权重融合（`0.45·V3.3C + 0.55·V41_B`）在严格零缩框（`11.31 px`）与零 `valopt_g25_35` 改动下实现 Eye AP50 `+3.73 pp`、Zero-FP `91.14%`、重度失焦 `12×` 与 R82 慢帧宽抖 `-31.5%`；SD 卡热切引擎同步升级支持 `V4.1` 白名单（`b41-187b44b7` / `0x2AD63642`）。
 - [x] **V3.3 Group C + Design B 低 Gate 曲线**：基于尼康真实 129 点非线性 AF Gamma LUT 与半头裁边训练；零重训标定 `valopt_g25_35` / `valopt_g20_30`。
 - [x] **Stage 2A**：模式 6 隔离 `extent=2`（原厂 `750` 车辆 0 回归）+ 方案 `A+` 左右眼空间连续性防跳锁。
 - [x] **Stage 2B-1（IPU BA2 Design B）**：在 512 KiB BA2 控制固件内为 Job `754` 专属升级全图全局 Top-32，打破原厂 32 槽先到先得截断。
@@ -60,7 +61,7 @@
 
 ## English Roadmap
 
-> **v1.4.0 current baseline** preserves byte-identical Nikon Z5II `C 1.20` live-verified golden outputs (`v1.1.0` / `v1.2.1` stackable & relocatable), adds **live-verified Stage B4-2 zero-reflash exFAT SD model hot-loading (`--with-sd-hotload`, `prepare-z5ii-sd`, and `FKB3 v2` read-only diagnostics)**, and includes full six-layer Nikon Z8 `C 3.11` composition (including full dual-bank + multi-head `BH-02d`), verified in Unicorn and `z8-qemu 11.1.1` (physical Z8 live AF & CFexpress SAPP revert pending).
+> **v1.5.0 current baseline** upgrades all CLI defaults (`build-model` / `build-z5ii` / `build-z8-plugin` / `prepare-z5ii-sd`) to **`V4.1 (WiSE-FT a55)`** (culmination of 38 saturation experiments; offline bit-exact verified across 129-pt AF Gamma LUT + 8,000-frame R82 with `+3.73 pp` Eye AP50, `12×` heavy-defocus Eye AP, `-31.5%` slow-frame jitter, and zero eye-box shrinkage; physical A/B check pending), preserves byte-identical `V3.3C` live-verified golden outputs via `--model-version v3.3c`, updates the Stage B4-2 exFAT SD hot-loader PIC (`b41-187b44b7`) to allowlist `V4.1`, and includes full six-layer Nikon Z8 `C 3.11` composition verified in Unicorn and `z8-qemu 11.1.1`.
 
 ### Three phases
 
@@ -70,6 +71,7 @@
 3. **Phase 3 · Z5II Core 2 sub-NPU research (saturation study completed)** confirmed no open-source CEVA XM6 (`e_machine=0xF5`) compiler exists and full-frame HD sub-NPU exceeds frame budgets; mainline ROI converges on **same-slot V4 stability training + zero-reflash SD hot-load + single-base `.ZSP` multi-subject switching**.
 
 ### Completed Milestones (Live-Verified on Nikon Z5II `C 1.20`)
+- [x] **V4.1 (`WiSE-FT a55`) Same-Slot Saturation R&D & Release (`v1.5.0` Default · Offline Bit-Exact Verified, Physical A/B Pending)**: Completed 38 controlled experiments (36 full 8,000-frame R82 754 evaluations + 2 54M dual-resolution reference teachers), mapped the `0.7M` same-slot capacity wall, and delivered `0.45·V3.3C + 0.55·V41_B` with `+3.73 pp` Eye AP50, `91.14%` Zero-FP, `12×` heavy-defocus Eye AP, `-31.5%` R82 width jitter, and zero eye-box shrinkage under existing `valopt_g25_35` curves; SD hot-loader PIC (`b41-187b44b7`) updated to allowlist `V4.1` (`0x2AD63642`).
 - [x] **V3.3 Group C + Design B Low-Gate Curves**: Trained against Nikon's real 129-point nonlinear AF Gamma LUT & partial-head crops; zero-retrain `valopt_g25_35` / `valopt_g20_30` calibration.
 - [x] **Stage 2A**: Mode-6-isolated `extent=2` (0 regression on stock `750` Vehicle) + `A+` spatial L/R eye continuity lock.
 - [x] **Stage 2B-1 (IPU BA2 Design B)**: 100% Job-754-isolated Global Rank Top-32 inside the 512 KiB IPU BA2 control firmware.

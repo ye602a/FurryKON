@@ -1,10 +1,11 @@
 # FurryKON 模型研发与软硬件协同全流程复盘
 
-> **v1.4.0** · Nikon Z5II C 1.20 与 Z8 C 3.11（及同骨架 EXPEED 7 机型）的 754 模型训练复盘。Z5II `v1.4.0` 已支持通过 `--with-sd-hotload` + `prepare-z5ii-sd` 一次部署后经 exFAT SD 卡免重刷热切同骨架模型；Z8 纯权重热加载推荐面向 [YCX81/z8-extended](https://github.com/YCX81/z8-extended)（基于原厂 Z8 `C 3.11` 构建的 `C 4.71`），早期的 [fenestra-z8](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
+> **v1.5.0** · Nikon Z5II C 1.20 与 Z8 C 3.11（及同骨架 EXPEED 7 机型）的 754 模型训练复盘（`V1 → V3.3C → V4.1/V4.2` 共 38 场饱和研发完整记录）。`v1.5.0` 默认内置 **`V4.1 (WiSE-FT a55)`** 帕累托最优模型（离线比特精确仿真通过，实机 A/B 验证推进中），并完整保留已实机验证的 `V3.3C` 黄金基线（`--model-version v3.3c`）。Z5II 已支持通过 `--with-sd-hotload` + `prepare-z5ii-sd` 一次部署后经 exFAT SD 卡免重刷热切同骨架模型；Z8 纯权重热加载推荐面向 [YCX81/z8-extended](https://github.com/YCX81/z8-extended)（基于原厂 Z8 `C 3.11` 构建的 `C 4.71`），早期的 [fenestra-z8](https://github.com/YCX81/fenestra-z8/blob/f6e9827/README.md#L14-L28) 仅用于模拟器，不得刷入实机。
 > **目标槽位**：`PCNNP 754`（`1,540,736 B`，原厂飞机槽，Z8 与 Z5II 逐字节一致，**零侵入完整保留原厂人/动物/鸟类/车辆模式**）  
-> **当前黄金生产基线（已实机全焦段验证封版）**：
-> - **模型权重**：`pcnnp_754_fursuit_v3_3c.bin`（`1,540,736 B`，SHA-256 `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f`）
-> - **Stage 2B 专配曲线表**：`rank_table_754_v3_3c_designB_valopt_g25_35.bin`（`48,068 B`，`gates = 0.25/0.35/0.80`，SHA-256 `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821`）
+> **v1.5.0 默认主力权重（离线比特精确验证封版，实机 A/B 推进中）**：
+> - **默认模型权重（`V4.1 · WiSE-FT a55`）**：`pcnnp_754_fursuit_v3_3c.bin`（`v1.5.0` 默认组装沿用兼容文件名，`1,540,736 B`，SHA-256 `9afc22010f38479a7047e20897c7a99246b07a046d95c3a13642b30a01de882e`；洁净室 `.npz` `7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7`；载荷 CRC32 `0x2AD63642`）
+> - **历史黄金实机基线（`V3.3C`，14,752 帧实机验证）**：`pcnnp_754_fursuit_v3_3c.bin`（`1,540,736 B`，SHA-256 `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f`）
+> - **Stage 2B 专配曲线表（V3.3C 与 V4.1 通用）**：`rank_table_754_v3_3c_designB_valopt_g25_35.bin`（`48,068 B`，`gates = 0.25/0.35/0.80`，SHA-256 `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821`）
 > - **Z5II 固件侧联动**：Stage 2A（左右眼防跳 A+ & 750 车辆隔离）+ Stage 2B（原生动态 ROI `1.5×/1.8×` + BA2 全图全局 Top-32 Design B）+ **Stage 2D `BH-02d`**（基于 `BH-02c` 取景器原生 `< >` 切眼、主眼 `Role 1` 自动同步与 `OK` 键联动取消，新增双眼中点 + 头部中心 `+2A0` + 头宽 `+298` 几何防乒乓跳；`BH-02c` 保留为 `--profile z5ii-bh02c` 回退档）
 > - **推理额外延迟**：**`0.0 ms`**（原生 EXPEED 7 IPU 硬件执行）
 
@@ -121,11 +122,45 @@ flowchart LR
 
 ---
 
-## 五、当前黄金基线产物注册表（均已过全套二进制安全门禁）
+## 五、`V3.3C → V4.1 / V4.2` 38 场饱和研发总复盘（`v1.5.0` 核心升级）
+
+在 `V3.3C` 封板后，我们围绕 `PCNNP 754` 同槽骨架（严格锁死 `1,540,736 B / 5,681` 指令 / `113` 组 FP16 权重 / 原厂 `valopt_g25_35` `min_rank=951`）进行了 **38 场受控饱和实验**（36 场完整导出 `754` 容器并在 129 点 LUT + Global Top-32 + 8,000 帧实拍回放缓存 R82 上做四维比特精确盲测，外加 2 场 54M 大容量外部对照教师实验）。
+
+<p align="center">
+  <img src="benchmarks/v41_training_curves.png" alt="FurryKON V3.3C to V4.2 38-Experiment Master Curves" width="96%" />
+</p>
+
+### 5.1 双 54M 对照教师实证：`0.7M` 同槽骨架的物理容量墙
+- 原生 **`384×256` 输入的 `LRTeacher384`（54M 参数）** 与 **`768×512` 的 `HDTeacher768`（54M 参数）** 在锁定 198 图盲测上曲线几乎重合：`LRTeacher384` 仅用 `384×256` 即打出 **SmallEye `92.13%` (`82/89`) / Eye AP30 `85.60%` / 眼心误差 `1.19 px` / `0` 眼误报**（vs `HDTeacher768` 的 `96.63%` / `86/89`）。
+- 这证明 **`384×256` 分辨率本身只丢了约 4 颗小眼，剩余约 85% 差距源于 `PCNNP 754` 锁死的 `0.7M` 参数量 + stride-16 池化容量墙**。因此在同槽内继续硬卷复杂损失函数的边际收益极低；真正跨代跃升远景 `8–12 px` 极小眼，需依靠 **Z5II 动态 ROI `1.5×/1.8×` + 短遮挡持锁** 及 **Z8 副路高清复核**。
+
+### 5.2 八项核心技术路线科学判决（实证有效 vs 证伪淘汰）
+
+| 技术方向 | 关键对照 | 四维盲测实证结论 | 最终判决 |
+| :--- | :--- | :--- | :---: |
+| **1. 清洗漏标 + 外部批 + 54M `HDTeacher768` 双视角蒸馏 + `V3.3C` 锚定** | `V41_B` vs `V3.3C` | Eye AP50 `36.79% → 41.18% (+4.39 pp)`、重度失焦 `10×–13.5×`、R82 宽抖 `21.60% → 12.39%`、暗灰写实狼片段多抓 `+1,361` 颗眼 | **✅ 最大净赢家（底座）** |
+| **2. 同盆地 WiSE-FT / Model Soup 权重融合** | `V4.1 (WiSE-FT a55)`、`a30`、`v42_soup_highap` | 零重训拉回 R82 大眼续锁至 `99.12%–99.24%`、水平翻转大降 `65%–70%`、Zero-FP 提至 `91.14%`，同时保住 `39.2%–40.5%` Eye AP50 与 R82 宽抖 PASS | **✅ 最终发版收口** |
+| **3. 1,830 张零泄漏未标注原图半监督蒸馏** | `V42_I` vs `V41_B` | R82 慢帧宽抖压至 `10.69%`、`σ=2` 轻糊兽头最高 `66.67%`，静态 Eye AP50 略降（`38.37%`） | **✅ 稳态增强（Soup 原料）** |
+| **4. 原生 `384×256` 同分辨率强教师 `LRTeacher384` 蒸馏** | `V42_L` vs `V41_B` | R82 慢帧宽抖首次破 10%（`9.83%`, `-54%`）、Zero-FP `91.14%`，静态 Eye AP50 为 `37.64%` | **✅ 极致稳态（Soup 原料）** |
+| **5. `85% LUT` 专精域（`lut_focused`）** | `V42_J` vs `V41_B` | 轻度失焦 `σ=2` 眼 AP 最高 `33.94%`、R82 宽抖 `11.26%`，但静态锐图泛化略逊于 `hybrid` | **🟡 特定域强** |
+| **6. `L44 (32×48)` 局部眼周特征蒸馏（教师 `K` / 几何 `G`）** | `V42_H / V42_K` vs `V41_B` | 与 `0.7M` 的 64 通道 `L44` 抢检测容量，Head AP50 降 `1.8%–3.0%`、Eye AP50 降 `4.6%–6.1%` | **❌ 证伪淘汰** |
+| **7. 小眼 3×3 邻域 `ignore` 分配策略** | `V42_A` vs `V42_D` | 10px 小眼开 48×48 邻域 ignore 后吐出 `+26` 个 NMS 无法合并的幽灵重复眼，Eye AP50 砸穿至 `23.75%` | **❌ 证伪淘汰** |
+| **8. `CIoU (0.5)` + 仅 GT 格蒸馏（丢弃非 GT 暗知识）** | `V42_D` vs `V41_B` | 丢失非 GT 格软概率暗知识后，盲测 Eye AP50 跌至 `33.33%` | **❌ 淘汰** |
+
+### 5.3 为什么选择 **`V4.1 (WiSE-FT a55)`** 作为 `v1.5.0` 默认公开权重？
+- 配方为 **`0.45·V3.3C + 0.55·V41_B`**，在帕累托前沿取得 **高精 (`Eye AP50 40.52%`) × 洁净 (`Zero-FP 91.14%`) × 大光圈失焦 (`σ=4: 18.3%` / `σ=6.5: 6.45%`, `12×`) × 连拍稳态 (`R82 慢帧宽抖 14.80% PASS`, `R82 大眼 99.12%`)** 的全局最佳均衡；
+- 通过 EXPEED 7 PDAF `col_span ≤ 4` 眼框宽度防缩审计：新模型预测眼宽中位值 **`11.31 px`**（`pred/gt = 0.999`，宽于 `V3.3C` 的 `10.95 px`），**零缩框近飘风险**；
+- 100% 复用既有 `valopt_g25_35` 曲线表、Stage 2D `BH-02d` 与 Stage B4-2 SD 卡热切，无需改动任何固件逻辑。
+
+---
+
+## 六、产物注册表（均已过全套二进制安全门禁）
 
 | 产物文件 | 本地洁净组装命令输出（`furrykon_cli.py`） | 字节数 | SHA-256 | 门禁状态 |
 | :--- | :--- | ---: | :--- | :--- |
-| **`pcnnp_754_fursuit_v3_3c.bin`** | `build/z5ii/assembled_model/pcnnp_754_fursuit_v3_3c.bin` | `1,540,736` | `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f` | `immutable_diff=0`, `bad_fp16=0`, `113/113` 组通过 |
+| **`V4.1` 紧凑模型** ★ | `build/z5ii/assembled_model/pcnnp_754_fursuit_v3_3c.bin`（`v1.5.0` 默认，兼容文件名） | `1,540,736` | `9afc22010f38479a7047e20897c7a99246b07a046d95c3a13642b30a01de882e` | `immutable_diff=0`, `bad_fp16=0`, `113/113` 组通过（离线比特精确验证） |
+| **`V4.1` Z8M1 热切载荷** ★ | `build/model/PCNNP754_FURSUIT_V3_3C.BIN`（`v1.5.0` 默认，兼容文件名） | `1,540,614` | `65541f5ee4b765856de4b90ebc304d8a9efca6e24d330221a26c65eb858019a6` | 载荷 SHA-256 `922fc4c9...58ad` / CRC32 `0x2AD63642` |
+| `pcnnp_754_fursuit_v3_3c.bin` | `build/z5ii/assembled_model/pcnnp_754_fursuit_v3_3c.bin`（`--model-version v3.3c`） | `1,540,736` | `7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f` | `immutable_diff=0`, `bad_fp16=0`（14,752 帧实机黄金基线） |
 | `PCNNP754_FURSUIT_V3_3C.BIN` | `build/model/PCNNP754_FURSUIT_V3_3C.BIN`（Z8 C 3.11 Z8M1 离线组装） | `1,540,614` | `c51824ed32192f95378b1992b1d27604440128c16e12ad4862af17a396c535dd` | 与 PCNNP 载荷 `60467b53...3134` 逐字节一致 |
 | **`rank_table_754_v3_3c_designB_valopt_g25_35.bin`** | `build/z5ii/assembled_model/rank_table_754_v3_3c_designB_valopt_g25_35.bin` | `48,068` | `e3cb29170a1dafd9e69c4a845281111a3e2fbb839bcbc6e234a068b1f8b03821` | `verify_v3_delivery.py` PASS (`gates=0.25/0.35/0.80`) |
 | `rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `build/z5ii/assembled_model/rank_table_754_v3_3c_designB_valopt_g20_30.bin` | `48,068` | `5f1ec75fccfeb16f2205ab7972aeae4f3f297339558b904a87738dffba5cbb6b` | `verify_v3_delivery.py` PASS (`gates=0.20/0.30/0.80`) |
@@ -133,10 +168,8 @@ flowchart LR
 
 ---
 
----
+## 七、复现与洁净组装说明
 
-## 六、复现与洁净组装说明
+本仓库采用 **100% Clean-Room（零原厂字节）** 发布架构：不分发任何尼康原厂固件或已封装的 `.zplugin` 镜像，仅公开纯自训 FP16 权重（默认 `model/weights/furrykon_754_v4_1_weights_fp16.npz` 与历史基线 `model/weights/furrykon_754_v3_3c_weights_fp16.npz`）、曲线参数（`model/weights/furrykon_754_v3_3c_designB_curves.json`）与开源组装/完整性校验脚本。请使用根目录 `furrykon_cli.py` 在本地基于您自己的原厂备份完成确定性组装与全量 SHA-256 核验。
 
-本仓库采用 **100% Clean-Room（零原厂字节）** 发布架构：不分发任何尼康原厂固件或已封装的 `.zplugin` 镜像，仅公开纯自训 FP16 权重（`model/weights/furrykon_754_v3_3c_weights_fp16.npz`）、曲线参数（`model/weights/furrykon_754_v3_3c_designB_curves.json`）与开源组装/完整性校验脚本。请使用根目录 `furrykon_cli.py` 在本地基于您自己的原厂备份完成确定性组装与全量 SHA-256 核验。
-
-v1.2.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+v1.5.0 · `furrykon_754_v4_1_weights_fp16.npz` SHA-256 `7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7` · `furrykon_754_v3_3c_designB_curves.json` (LF) SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`

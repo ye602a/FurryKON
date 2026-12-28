@@ -23,6 +23,7 @@ BRIDGE_EXE = pathlib.Path(__file__).resolve().parent / "bridge" / "Z5iiPtpBridge
 FK_PTP_DIAG_OPCODE = 0x94F0
 FK_PTP_DIAG_PARAM1 = 0x464B5344
 FK_KNOWN_PAYLOAD_DIGESTS = {
+    "V4.1": {"crc32": 0x2AD63642, "sha256": "922fc4c96e785ce42d807f032681f99a29a6f6a7a43b42dfa4ebb1450aac58ad"},
     "V3.3C": {"crc32": 0xEEDC884B, "sha256": "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"},
     "stock": {"crc32": 0xA00B1350, "sha256": "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d"},
 }

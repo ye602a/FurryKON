@@ -33,7 +33,8 @@ from .outputs import OutputBatch, basename
 from .container import Z8M1Metadata, pack_container, parse_container
 from .parser import parse_payload, repack_weights, unpack_weights
 
-BUILTIN_WEIGHTS_SHA256 = "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba"
+BUILTIN_WEIGHTS_SHA256 = "7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7"
+LEGACY_V3_3C_WEIGHTS_SHA256 = "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba"
 MAX_WEIGHTS_BYTES = 16 * 1024 * 1024
 WEIGHTS_FORMAT = "furrykon_cleanroom_pcnnp754_weights_v1"
 STOCK_754_SHA256 = "3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44"
@@ -489,6 +490,7 @@ def assemble(args, batch: OutputBatch):
     batch.stage(manifest_out).write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     print(f"[DONE] SHA-256: payload passed, PCNNP {'passed' if exact_template_match else 'skipped'}, "
           f"Z8M1 {'passed' if check_z8m1 else 'skipped'} -> {manifest_out}")
+    return report
 
 
 def main(argv: list[str] | None = None) -> None:

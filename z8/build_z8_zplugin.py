@@ -712,8 +712,10 @@ def audit_and_pack(stock, base, patched, out_path, batch: OutputBatch, profile, 
     default_icons = (all(rec["sha256"] == spec["default_sha256"]
                          for rec, spec in zip(meta["icons"], LAYERS["ui_icons"]["icons"], strict=True))
                      if ui else None)
+    model_sha = (meta.get("model_754") or {}).get("sha256")
+    is_v33c_or_synth = (model_sha is None or model_sha == "7902ba5c8c3f51dd08548dff9c4c7153c0921c0b176ab46850b01f5c79f9745f")
     defaults = ui and ba2 and default_icons and af == profile.startswith("z8-full")
-    checked = not stacked and (profile == "z8-model-only" or defaults)
+    checked = not stacked and is_v33c_or_synth and (profile == "z8-model-only" or defaults)
     hashes = result.expected_hash.hex(), _sha(plugin.read_bytes())
     if checked:
         _require(hashes == RELEASE_DIGESTS[profile], f"{profile} offline SHA-256 mismatch: {hashes}")
@@ -748,14 +750,19 @@ def build_zplugin(*, stock, base, provenance, model_path, rank_table_path, out_p
     filename = rank_filename(profile, no_ba2)
     specs = json.loads(CURVES.read_text(encoding="utf-8"))["profiles"]
     ranks = {s["filename"]: s for s in specs}
-    for key, path, expected in (
-        ("model_754", model_path, LAYERS["model_754"]["result_sha256"]),
-        ("rank_table_754", rank_table_path, ranks[filename]["expected_sha256"]),
+    allowed_models = {
+        LAYERS["model_754"]["result_sha256"],
+        "9afc22010f38479a7047e20897c7a99246b07a046d95c3a13642b30a01de882e",
+    }
+    for key, path, allowed in (
+        ("model_754", model_path, allowed_models),
+        ("rank_table_754", rank_table_path, {ranks[filename]["expected_sha256"]}),
     ):
         data = path.read_bytes()
-        _require(len(data) == LAYERS[key]["size"] and _sha(data) == expected, f"{profile} {key} mismatch")
+        actual_sha = _sha(data)
+        _require(len(data) == LAYERS[key]["size"] and actual_sha in allowed, f"{profile} {key} mismatch")
         buf[_span(LAYERS[key])] = data
-        meta[key] = dict(sha256=expected, units=LAYERS[key]["units"])
+        meta[key] = dict(sha256=actual_sha, units=LAYERS[key]["units"])
     meta["rank_table_754"].update(filename=filename, gates=ranks[filename]["gates"])
     if ba2:
         meta["stage2b1_ba2_top32"] = apply_stage2b1_ba2_top32(buf)

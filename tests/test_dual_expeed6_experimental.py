@@ -215,6 +215,7 @@ class DualExpeed6Tests(unittest.TestCase):
         public_urls = (
             "https://github.com/" + owner + "a/OpenFurryAF-Data",
             "https://github.com/" + owner + "a/FurryKON",
+            "https://github.com/" + owner + "a/Konestra-Z5II",
         )
         hw_markers = ("40" + "90", "30" + "60", "R" + "TX", "CU" + "DA", "NV" + "IDIA", "Open" + "CL")
         markers = (owner, "HA" + "NO", *hw_markers, "G" + ":\\", "192" + ".168.", "One" + "Drive")

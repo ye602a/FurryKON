@@ -37,6 +37,7 @@ TEXT_EXTS = {".py", ".md", ".txt", ".json", ".html", ".css", ".js", ".cs", ".ps1
              ".c", ".h", ".s", ".ld", ".inc"}
 
 EXPECTED_CLEANROOM_SHA256 = {
+    "model/weights/furrykon_754_v4_1_weights_fp16.npz": "7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7",
     "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",
     "model/weights/furrykon_754_v3_3c_designB_curves.json": "364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9",
     "experimental/dual_expeed6/weights/b2_purefix_v32_color_int8.npz": "816f8a02a59131888f6fcce4e0e0c7bc645ba67b55911da032578a75767c1849",

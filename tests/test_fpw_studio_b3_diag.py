@@ -98,6 +98,9 @@ class WireTests(unittest.TestCase):
         bad_digest = bytearray(vector())
         bad_digest[0xC7] ^= 1
         self.assertIsNone(ptp.parse_fkb3_diag(bad_digest)["known_payload"])
+        struct.pack_into("<I", bad_digest, 0xA4, 0x2AD63642)
+        bad_digest[0xA8:0xC8] = bytes.fromhex("922fc4c96e785ce42d807f032681f99a29a6f6a7a43b42dfa4ebb1450aac58ad")
+        self.assertEqual(ptp.parse_fkb3_diag(bad_digest)["known_payload"], "V4.1")
         struct.pack_into("<I", bad_digest, 0xA4, 0xA00B1350)
         self.assertEqual(ptp.parse_fkb3_diag(bad_digest)["known_payload"], "stock")
 

@@ -14,17 +14,17 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Model-V4.1_WiSE--FT_a55_(Default)-E04426?style=flat-square&labelColor=17171A" alt="V4.1 WiSE-FT a55 Default" />
   <img src="https://img.shields.io/badge/Nikon_Z5II-C_1.20_%2B_SD_Hot--Load_Verified-245943?style=flat-square&labelColor=17171A" alt="Z5II C 1.20 + SD Hot-Load Verified" />
   <img src="https://img.shields.io/badge/Nikon_Z8-C_3.11_6--Layer_QEMU_Verified-2C3E4A?style=flat-square&labelColor=17171A" alt="Z8 C 3.11 6-Layer QEMU Verified" />
   <img src="https://img.shields.io/badge/Dual_EXPEED_6-Z7II_%2F_Z6II_Experimental-8A5A2B?style=flat-square&labelColor=17171A" alt="Dual EXPEED 6 Experimental" />
-  <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-E04426?style=flat-square&labelColor=17171A" alt="Zero Latency" />
-  <img src="https://img.shields.io/badge/Clean--Room-0_Vendor_Bytes-3F3F46?style=flat-square&labelColor=17171A" alt="Clean-Room" />
+  <img src="https://img.shields.io/badge/Latency-%2B0.0_ms_Native_IPU-3F3F46?style=flat-square&labelColor=17171A" alt="Zero Latency" />
   <img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0_%2B_Commercial_Photo-6B5B45?style=flat-square&labelColor=17171A" alt="License" />
 </p>
 
 > **100% Clean-Room Release**：本仓库包含 **0 字节** 尼康原厂固件、原厂指令、解密密钥、原厂模型头或成品 `.zplugin`。所有目标二进制均在用户本地通过 **纯 Python 3.10+ & NumPy（无需 PyTorch）** 基于用户自己的相机备份确定性组装并通过全量 SHA-256 / 离线回放完整性校验。
 
-> v1.4.0 · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) · SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
+> **v1.5.0（默认内置 `V4.1 · WiSE-FT a55`）** · `model/weights/furrykon_754_v4_1_weights_fp16.npz` SHA-256 `7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7`（向下完整保留黄金实机基线 `V3.3C`，可通过 `--model-version v3.3c` / `--mode v33c` 随时切回） · `model/weights/furrykon_754_v3_3c_designB_curves.json` (LF) SHA-256 `364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9`
 >
 > 随附的 `mksappatch.py` 基于 [ZFlashCore a4e9eb9](https://github.com/AnyZcam/ZFlashCore/blob/a4e9eb9/host/mksappatch.py)，含两处 Z5II C 1.20 扩展，即 `FW_VERSIONS` 和 NOR EG `EXTENTS`。公开载荷目录仍登记 C 1.10，设备端检查不能代替主机端完整 EG 哈希验证。升级工具链前应单独确认载荷兼容性。
 > **⚠️ 上游 `ZFlashCore v0.2.1` 已知问题提醒**：在 Z5II `C 1.20` 上使用上游 `0.2.1` 刷写成功后，首次查询 `history` 会因上游 `payload/history_mixed.c:29` 仍比对旧目录版本号而报 `HISTORY state=orphaned revertable=no`（`detail=10`）。**切勿执行 `history purge`**，建议保留现有归档等待上游 [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) 修复，详见 [安全刷写手册](docs/03_z5ii_backup_build_flash_guide.md)。
@@ -49,7 +49,8 @@
 - 复用原厂 `PCNNP 754`（飞机）槽位（`1,540,736 B`，Z5II 与 Z8 逐字节一致），**完整保留原厂人物、动物、鸟类、车辆对焦 0 回归**；
 - **`+0.0 ms` 额外推理延迟**：完全在 EXPEED 7 IPU 协处理器原位运行；
 - 打通 **硬件动态 ROI 变焦 × 129 点原厂 Gamma LUT × IPU BA2 全局 Top-32 × ARM64 防跳追踪器 × 取景器原生 `< >` 左右切眼** 五层软硬件协同闭环；
-- **`v1.4.0` 一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload`，实机验证）**：LiveView 实时取景下插卡约 `~0.16 s` 无感切换 V4 / Kiger 等同骨架自训模型或原厂飞机，拔卡或放 `SAFE.FLAG` 自动回滚回 ROM。
+- **`v1.5.0` 全线默认升级 `V4.1 (WiSE-FT a55)` 同槽帕累托前沿模型**：38 场饱和研发收口（`0.45·V3.3C + 0.55·V41_B`），100% 锁死原厂 `5,681` 指令骨架与 `valopt_g25_35` 曲线（`0 NaN/Inf/Subnormal`、`xor_bits=0`）。同口径 129 点 LUT + 8,000 帧 R82 离线比特精确仿真中：**Eye AP50 `36.79% → 40.52% (+3.73 pp)`**、**Zero-FP `89.87% → 91.14%`**、**大光圈重度失焦起跳 `0.54% → 6.45% (12×)`**、**慢帧头宽抖动 `21.60% → 14.80% (-31.5%)`**，且眼框宽度中位值 `11.31 px`（零缩框，规避 PDAF 近飘）；向下完整保留已实机验证的 `V3.3C`（`--model-version v3.3c`）；
+- **`v1.4.0+` 一次部署 · 免重刷 SD 卡模型热切（`--with-sd-hotload`，实机验证）**：LiveView 实时取景下插卡约 `~0.16 s` 无感切换 `V4.1` / `V3.3C` / Kiger 等同骨架自训模型或原厂飞机（内置白名单已新增 `V4.1` 载荷 `0x2AD63642`），拔卡或放 `SAFE.FLAG` 自动回滚回 ROM。
 
 ---
 
@@ -127,10 +128,36 @@
 
 ---
 
-### 4. 14,752 帧真实 Z5II 实机战绩 & 训练演进
+### 4. `v1.5.0` · V4.1 模型饱和研发跃升 & 14,752 帧真实 Z5II 实机基线
 
-全部数据来自真实 **Nikon Z5II (C 1.20)** 机内实拍轨迹录制（6 组共 `14,752` 帧）及真实 129 点非线性 AF Gamma LUT 域下的锁定盲测集：
+> **验证边界声明**：**`V4.1 (WiSE-FT a55)`** 的全套升级数据均来自 **EXPEED 7 离线比特精确 FP16-RTZ-FTZ 仿真**（129 点原厂 AF Gamma LUT + Global Top-32 + `valopt_g25_35` `min_rank=951` + 8,000 帧实拍回放缓存 R82，`0 NaN/Inf/Subnormal`、`xor_bits=0`），已通过同槽 `5,681` 指令骨架守卫与眼宽防缩审计，**物理机实拍 A/B 手感验收正在推进中**；现役 **`V3.3C`** 保持完整的 **14,752 帧真实 Nikon Z5II (C 1.20) 实机验证记录**，随时可通过 `--model-version v3.3c` 回退。
 
+#### `V3.3C → V4.1 (WiSE-FT a55)` 四维硬核跃升总览（38 场饱和研发 · 0.7M 同槽帕累托前沿）
+<p align="center">
+  <img src="docs/assets/v41_upgrade_dashboard.png" alt="FurryKON V4.1 WiSE-FT a55 vs V3.3C Upgrade Dashboard" width="100%" />
+</p>
+
+| 核心指标（同口径 129 点 AF Gamma LUT + Global Top-32 + `min_rank=951`） | `V3.3C`（实机基线） | **`V4.1`（`v1.5.0` 默认）** | 提升 / 说明 |
+| :--- | :---: | :---: | :--- |
+| **兽眼精定位 `Eye AP50` (`IoU≥0.5`)** | `36.79%` | **`40.52%`** | **`+3.73 pp`**（同槽单模型容量墙帕累托最优） |
+| **困难负样本纯净度 `Zero-FP`**（79 张路人/玩偶/真动物） | `89.87%` | **`91.14%`** | **`+1.27 pp`**（FP/图 `0.190 → 0.177`） |
+| **大光圈中度失焦 `σ=4` 兽眼 AP** | `8.6%` | **`18.3%`** | **`2.1×`**（虚焦起跳更果断） |
+| **大光圈重度失焦 `σ=6.5` 兽眼 AP** | `0.54%` | **`6.45%`** | **`12.0×`**（f/1.2–f/1.4 全虚焦显著改善） |
+| **8,000 帧 R82 慢帧头宽抖动**（门禁 `≤17.3%`） | `21.60%` | **`14.80%` PASS** | **`-31.5%`**（连拍对焦框更稳） |
+| **8,000 帧 R82 大眼续锁** / **Live405 锁眼率** | `99.43%` / `96.5%` | **`99.12%`** / **`97.3%`** | 保持高续锁并压低黑灰写实兽头漏检 |
+| **EXPEED 7 PDAF 眼框宽度审计**（防 `col_span≤4` 近飘） | `10.95 px` | **`11.31 px`** (`pred/gt=0.999`) | **零缩框**，不引入近飘退化 |
+
+<details>
+<summary>📈 点击展开 V3.3C → V4.2 38 场饱和研发损失 / 验证曲线（含 54M 双教师物理容量墙实证）</summary>
+<br />
+<p align="center">
+  <img src="docs/benchmarks/v41_training_curves.png" alt="FurryKON V3.3C to V4.2 38-Experiment Training and Teacher Curves" width="96%" />
+</p>
+
+> **双 54M 外部对照教师揭示的物理规律**：原生 `384×256` 输入的 `LRTeacher384`（54M）与 `768×512` 的 `HDTeacher768`（54M）几乎重合——`384×256` 本身仅丢约 4 颗小眼，剩余约 85% 差距来自原厂 `PCNNP 754` 锁死的 `0.7M` 参数 + stride-16 池化容量墙。因此后续远景 `8–12 px` 极小眼的跨代跃升将转向 **Z5II 动态 ROI `1.5×/1.8×` + 短遮挡持锁** 及 **Z8 副路高清复核**，而同槽单模型已在 `V4.1` 达到极佳均衡。完整 8 项消融与证伪清单见 [docs/01_model_training_retrospective.md](docs/01_model_training_retrospective.md)。
+</details>
+
+#### 14,752 帧真实 Nikon Z5II (C 1.20) 实机基线战绩（V1 → V3.3C + Stage 2B/2D）
 <p align="center">
   <img src="docs/assets/benchmark_evolution_dashboard.png" alt="14,752-Frame Real Camera & 129-Point LUT Benchmark Dashboard" width="100%" />
 </p>
@@ -141,7 +168,7 @@
 <p align="center">
   <img src="docs/benchmarks/v3_3c_training_curves.png" alt="FurryKON V3.3 Group C Training Curves" width="88%" />
 </p>
-详细跨版本消融（V1 → V2 → V3.2 → V3.3A/C → 严格拦截 V3.4 → Design B 零重训低 Gate）及 10 大硬核踩坑复盘请阅读：[docs/01_model_training_retrospective.md](docs/01_model_training_retrospective.md)。
+详细跨版本消融（V1 → V2 → V3.2 → V3.3A/C → 严格拦截 V3.4 → Design B 零重训低 Gate → V4.1/V4.2 38 场饱和研发）及 10 大硬核踩坑复盘请阅读：[docs/01_model_training_retrospective.md](docs/01_model_training_retrospective.md)。
 </details>
 
 ---
@@ -193,18 +220,19 @@ AF 轨迹录制对连续重复帧做字节级去重，逐帧遥测仍完整保�
 
 #### 方式 A（Tier 0 · 跨机型 EXPEED 7 模型组装）：`build-model`（兼容别名 `build-z8`）
 
-自训 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。
+自训 `V4.1`（`v1.5.0` 默认）与 `V3.3C` FP16 权重天生机型无关，适用于所有共享同款 `5,681` 条指令骨架的 EXPEED 7 `PCNNP 754` 机型（Z5II `C 1.20` 与 Z8 `C 3.11` 模板逐字节一致；若其他 EXPEED 7 机型仅 176 B 容器头不同但不可变指令图完全一致，可加 `--allow-compatible-header` 安全装配）。
 
-**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。将 `PCNNP754_FURSUIT_V3_3C.BIN` 复制为卡根目录下的 `FWEXT/PCNNP754.BIN`（旧目录 `FENESTRA/`）并在扩展菜单开启 AI AF 策略开关（离线 QEMU 11.1.1 已验证卡加载器提交 `COMMITTED` 且载荷 CRC 一致，实机 IPU 识别待验收）。零刷写仅指已装兼容运行时后的权重更换。与上游协调的 `compat/furrykon/`（`--with-furrykon`）外部适配器见 [Phase 2.3 计划](ROADMAP.md)。
+**Z8 纯权重热加载**推荐搭配 [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout)（由原厂 Z8 `C 3.11` 构建的 `C 4.71`）。将组装输出的 `PCNNP754_FURSUIT_V3_3C.BIN`（`V4.1` 与 `V3.3C` 沿用同文件名以兼容既有脚本，以 `assembled_manifest.json` 内的 SHA-256 区分：`V4.1` Z8M1 为 `65541f5e...19a6`）复制为卡根目录下的 `FWEXT/PCNNP754.BIN`（旧目录 `FENESTRA/`）并在扩展菜单开启 AI AF 策略开关（离线 QEMU 11.1.1 已验证卡加载器提交 `COMMITTED` 且载荷 CRC 一致，实机 IPU 识别待验收）。零刷写仅指已装兼容运行时后的权重更换。与上游协调的 `compat/furrykon/`（`--with-furrykon`）外部适配器见 [Phase 2.3 计划](ROADMAP.md)。
 
 ```bash
 pip install -r requirements.txt
+# 默认组装 V4.1（WiSE-FT a55），输出 pcnnp_754_fursuit_v3_3c.bin (9afc2201...) 与 PCNNP754_FURSUIT_V3_3C.BIN (65541f5e...)
 python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/model
+# 如需切回已实机验证的 V3.3C 黄金基线，追加 --model-version v3.3c
 # （其他 EXPEED 7 机型如仅容器头不同可附加 --allow-compatible-header；保留 build-z8 兼容别名）
-# 输出 pcnnp_754_fursuit_v3_3c.bin 与 PCNNP754_FURSUIT_V3_3C.BIN
 ```
 
-默认使用内建 V3.3C。可追加 `--weights <path.npz>` 挂载完整的洁净室 PCNNP 754 FP16 权重包，建议用 `--weights-sha256 <sha256>` 核对从独立可信渠道取得的文件摘要（64 位十六进制，忽略大小写）。来源与校验状态见 `assembled_manifest.json`。外部权重仅供离线组装，`build-z5ii` 不接受这两个参数。
+默认使用内建 `V4.1`（可通过 `--model-version v3.3c` 切换为 `V3.3C`）。可追加 `--weights <path.npz>` 挂载完整的洁净室 PCNNP 754 FP16 权重包，建议用 `--weights-sha256 <sha256>` 核对从独立可信渠道取得的文件摘要（64 位十六进制，忽略大小写）。来源与校验状态见 `assembled_manifest.json`。外部权重仅供离线组装，`build-z5ii` 不接受 `--weights` 参数。
 
 #### 方式 B（Tier 1 · 零密钥本地构包）：Nikon Z5II C 1.20 满血 `.zplugin` 一键组装与完整性校验
 ```bash
@@ -214,8 +242,9 @@ pip install -r requirements.txt
 # 同机双读比较全部字节。单独使用 --eg 仅允许离线构包。
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 
-# 2. 一键完成权重注入 + 低 Gate 曲线 + Stage 2A/2B/2D BH-02d + 图标菜单 + SAPLUGIN v6 离线回放校验
+# 2. 一键完成 V4.1 权重注入 + 低 Gate 曲线 + Stage 2A/2B/2D BH-02d + 图标菜单 + SAPLUGIN v6 离线回放校验
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
+# 如需复现 14,752 帧已实机验证的 V3.3C 黄金基线（EG 5ea6af53...4fed），显式传入 --model-version v3.3c
 
 # 可选：切出原厂 EG 并核对 SHA-256。默认 flash eg 成功后会清除 NAND 回滚历史。
 python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_eg_c120.bin
@@ -225,7 +254,7 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 | `--profile` 配置档 | 包含特性 | 适用场景 |
 | :--- | :--- | :--- |
-| **`z5ii-full`** *(默认)* | V3.3C + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2D `BH-02d` 双眼防跳** + 狼头图标 & 第 2 位菜单 | **当前实机黄金基线**（默认图标 EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`） |
+| **`z5ii-full`** *(默认)* | **`V4.1`（默认；传 `--model-version v3.3c` 复现 V3.3C 实机黄金）** + `valopt_g25_35` (`0.25/0.35/0.80`) + Stage 2A + Stage 2B (BA2 Top-32 + 动态 ROI `1.5×/1.8×`) + **Stage 2D `BH-02d` 双眼防跳** + 狼头图标 & 第 2 位菜单 | **主力推荐配置**（`V3.3C` 默认图标黄金 EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`） |
 | `z5ii-full-g20_30` | 同上，启用极限远景小眼曲线表（`0.20/0.30/0.80`） | 极远距离广角小兽眼极限压榨 |
 | `z5ii-bh02c` | `valopt_g25_35` + Stage 2A/2B + Stage 2C `BH-02c` | 回退到 v1.0.5 / v1.0.6 的完整配置 |
 | `z5ii-model-only` | 仅替换 `PCNNP 754` + 原厂 BA2 兼容表（`0.30/0.50/0.80`），0 代码/0 UI 改动 | 最小化尝鲜 |
@@ -236,31 +265,33 @@ python furrykon_cli.py extract-eg --p0 backups/P0_read1.bin --out backups/stock_
 
 > USB 断线但仍有电时严禁抠电池。正常退出、断线和真实断电的处理见[事务恢复](docs/03_z5ii_backup_build_flash_guide.md)。
 
-#### Z5II v1.4.0 · 一次部署，免重刷 SD 卡模型热切（Stage B4-2 · 实机验证）
+#### Z5II v1.4.0+ · 一次部署，免重刷 SD 卡模型热切（Stage B4-2 · 实机验证）
 
-如果你希望以后升级 **V4**、体验 **Kiger** 等同骨架自训模型，或者临时切回原厂**飞机**，都不再进 SAPP 重刷固件，只需在构建 Z5II 插件时加上 `--with-sd-hotload`（别名 `--with-sd-loader-b41`）：
+如果你希望以后在 **`V4.1` / `V3.3C`**、**Kiger** 等同骨架自训模型或原厂**飞机**之间随时热切，不再进 SAPP 重刷固件，只需在构建 Z5II 插件时加上 `--with-sd-hotload`（别名 `--with-sd-loader-b41`）：
 
 ```bash
-# 1. 构建带 SD 热切引擎的 Z5II 插件（49 单元；不加此开关则保持 45 单元 v1.1.0 黄金基线完全不变）
+# 1. 构建带 SD 热切引擎的 Z5II 插件（49 单元；默认写入 V4.1 作为 ROM 底包，也可加 --model-version v3.3c）
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --with-sd-hotload --out-dir ../z5ii-build
-# 默认产物：z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin（49 单元，仅支持原厂飞机或 V3.3C 作为 ROM 底包）
+# 默认产物：z5ii-fursuit-v4_1-stage2d-bh02d-c120-sd-b41.zplugin（49 单元；v1.5.0 PIC 内置白名单支持原厂飞机 / V3.3C / V4.1）
 
 # 2. 用 prepare-z5ii-sd 校验并往 exFAT 存储卡写入热切包（--out-dir 必须指向仓库外或 SD 卡根目录）
-# 2a) 切回原厂飞机（自动写 REQ='1'）
+# 2a) 一键制作 V4.1 热切卡（默认 --mode v4.1，自动写 REQ='1'，已刷旧版 SD 热切底座的机主可直接免重刷升级体验 V4.1！）
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode v4.1 --out-dir E:\
+# 2b) 切回 V3.3C 或原厂飞机（自动写 REQ='1'）
 python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir E:\
-# 2b) 热切任意同骨架自训模型（如未来 V4 / Kiger .npz，自动离线核对 5,658 段骨架 + 714,372 个 FP16 并写 REQ='3'）
+# 2c) 热切任意同骨架自训模型（如 Kiger / 自训 .npz，自动离线核对 5,658 段骨架 + 714,372 个 FP16 并写 REQ='3'）
 python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights /path/to/custom_754.npz --out-dir E:\
-# 2c) 或直接校验并写入已有 1,540,614 B Z8M1 模型文件（--z8m1）
+# 2d) 或直接校验并写入已有 1,540,614 B Z8M1 模型文件（--z8m1）
 python furrykon_cli.py prepare-z5ii-sd --z8m1 /path/to/PCNNP754_CUSTOM.BIN --out-dir E:\
-# 2d) 应急旁路/回滚卡（仅在根目录放一个空 SAFE.FLAG）
+# 2e) 应急旁路/回滚卡（仅在根目录放一个空 SAFE.FLAG）
 python furrykon_cli.py prepare-z5ii-sd --safe-flag --out-dir E:\
 ```
 
 - **实机表现（Nikon Z5II `C 1.20` 实测通过）**：LiveView 30 Hz 取景状态下无需关机、无需切菜单，插卡约 `~142–169 ms` 闭门（约拦截 4–5 帧、肉眼几乎无感）即完成模型热切；**直接拔卡**或放一张含 `SAFE.FLAG` 的卡，约 `~156–169 ms` 自动回滚回机内 ROM 模型。
 - **每次开机一轮热切规则（必读）**：一旦拔卡回滚、插入 `SAFE.FLAG`、或触发异常锁入 `SAFE` / `REJECTED`，热切后台任务会在本次开机内安全退出；**如需再热切下一张模型卡，将相机开关机重启一次即可**。
 - **双卡格式与 `SAFE.FLAG` 规则**：插入机身的存储卡必须**均为 exFAT**（或只插一张 exFAT 卡、另一槽留空；FAT32 会因 8.3 文件名限制拒绝 `SAFE.FLAG` 探测并返回 `0x80001001` 锁入 `SAFE`）。`prepare-z5ii-sd` 写入目录时若检测到已有 `SAFE.FLAG` 会给出警告但**绝不自动删除**，需你手动移除后才会热切。
-- **请求档位与双重校验**：`prepare-z5ii-sd` 默认 `--req auto`（原厂飞机 / V3.3C 写 `1`；其他合法同骨架自定义模型自动写 `3`；测试强制重刷同模型可显式传 `--req 2`）；主机与相机双重核对 5,658 段骨架 + 714,372 个 FP16 权重 + 64-bit 读回校验，任何不匹配自动拒载并保持 ROM 不变。
-- **只读诊断（Windows WPD · 不导出任意内存）**：首次在 Windows 上先编译一次桥接（`pwsh -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1`，或直接双击运行一次 `studio\Launch_FurryKON_Studio.vbs`），即可插上 USB-C 运行 `python studio/z5ii_ptp_companion.py sd-diag`（加 `--json` 输出完整 64 条事件环）或打开 `FurryKON × FPW Studio` 查看版本号（`FurryKON v1.4.0-sd-rw` / `b41-04593ae2`）、生效模型 CRC32、闭门耗时、Pool 0 内存水位和 32-bit 诊断位图（详见 [studio/README.md](studio/README.md)）。另提供 `--with-sd-loader-ro` 纯只读观测模式（零写 754）。
+- **请求档位与双重校验**：`prepare-z5ii-sd` 默认 `--req auto`（`v1.5.0` 内置白名单 `V4.1` / `V3.3C` / 原厂飞机写 `1`；若你的相机里刷的是 `v1.4.0` 旧版 `b41-04593ae2` 热切引擎，升级体验 `V4.1` 时显式加 `--req 3` 即可零重刷直接热切；其他合法同骨架自定义模型自动写 `3`；测试强制重刷同模型可显式传 `--req 2`）；主机与相机双重核对 5,658 段骨架 + 714,372 个 FP16 权重 + 64-bit 读回校验，任何不匹配自动拒载并保持 ROM 不变。
+- **只读诊断（Windows WPD · 不导出任意内存）**：首次在 Windows 上先编译一次桥接（`pwsh -NoProfile -ExecutionPolicy Bypass -File studio\bridge\build_bridge.ps1`，或直接双击运行一次 `studio\Launch_FurryKON_Studio.vbs`），即可插上 USB-C 运行 `python studio/z5ii_ptp_companion.py sd-diag`（加 `--json` 输出完整 64 条事件环）或打开 `FurryKON × FPW Studio` 查看版本号（`FurryKON v1.4.0-sd-rw` / `b41-187b44b7`）、生效模型 CRC32（`V4.1` = `0x2AD63642`、`V3.3C` = `0xEEDC884B`）、闭门耗时、Pool 0 内存水位和 32-bit 诊断位图（详见 [studio/README.md](studio/README.md)）。另提供 `--with-sd-loader-ro` 纯只读观测模式（零写 754）。
 
 #### Z5II v1.2 · 离线叠加与代码重定位
 
@@ -292,7 +323,7 @@ python furrykon_cli.py build-z8-plugin --eg stock_z8_c311_main.bin --profile z8-
 
 | 配置 | 写入内容 |
 | --- | --- |
-| `z8-full`（默认） | V3.3C 与 `valopt_g25_35` 排序表、BA2 Top-32（单元 499）、动态 ROI、Stage 2A、BH-02d 和 Z8 界面 |
+| `z8-full`（默认） | `V4.1`（默认；传 `--model-version v3.3c` 切回 V3.3C）与 `valopt_g25_35` 排序表、BA2 Top-32（单元 499）、动态 ROI、Stage 2A、BH-02d 和 Z8 界面 |
 | `z8-full-g20_30` | 六层相同，排序表改用 `valopt_g20_30` |
 | `z8-core` | 仅模型与排序表、BA2 和界面，保留 AF 代码与 `.bss` |
 | `z8-model-only` | 仅模型与原厂兼容排序表（0.30/0.50/0.80） |
@@ -400,10 +431,11 @@ FurryKON/
 
 ## English
 
-**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying `PCNNP754_FURSUIT_V3_3C.BIN` to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified. The external `--with-furrykon` adapter is planned for [Phase 2.3](ROADMAP.md).
+**FurryKON** provides in-camera fursuit detection and dual-eye switching on Z5II C 1.20 with a matching stock EG digest. **`v1.5.0` defaults all CLI builds to the new `V4.1 (WiSE-FT a55)` model** (`0.45·V3.3C + 0.55·V41_B`, same `5,681`-command skeleton & `valopt_g25_35` curves, offline bit-exact verified across 129-point AF Gamma LUT + 8,000-frame R82), while preserving the 14,752-frame live-verified `V3.3C` baseline via `--model-version v3.3c`. For a **Z8 weights-only hot swap**, we recommend [YCX81/z8-extended](https://github.com/YCX81/z8-extended#memory-card-layout) C 4.71 built from stock Z8 C 3.11. Confirm that the installed runtime accepts slot 754 and Z8M1 before copying the assembled `PCNNP754_FURSUIT_V3_3C.BIN` (legacy filename retained for script compatibility; verify V4.1 Z8M1 SHA-256 `65541f5e...19a6` in `assembled_manifest.json`) to `FWEXT/PCNNP754.BIN` on the card (legacy directory `FENESTRA/`). Only subsequent weight swaps are zero-flash. The upstream card list does not currently document this file. Offline assembly is verified. The external `--with-furrykon` adapter is planned for [Phase 2.3](ROADMAP.md).
 
-### Highlights (Hardware-Verified on Live Nikon Z5II C 1.20 & EXPEED 7 QEMU)
-- **Zero-Reflash Live SD Model Hot-Loading (`v1.4.0`, `--with-sd-hotload`, Live-Verified)**: Flash once on Z5II `C 1.20`, then hot-swap future V4 / Kiger same-skeleton models or stock Airplane directly from an **exFAT** SD card in ~`142–192 ms` during 30 Hz LiveView (zero reboot, zero menu toggle; ejecting the card or inserting `SAFE.FLAG` auto-restores ROM). Paired with `prepare-z5ii-sd` and read-only `0x94F0` `sd-diag` / `FurryKON × FPW Studio` diagnostics.
+### Highlights (`v1.5.0` · V4.1 Model Upgrade + Live-Verified Z5II C 1.20 Stack)
+- **`v1.5.0` Default `V4.1 (WiSE-FT a55)` Model Upgrade (Offline Bit-Exact Verified)**: Culmination of 38 controlled saturation experiments under identical `5,681`-command `PCNNP 754` skeleton & `valopt_g25_35` (`min_rank=951`, `0 NaN/Inf/Subnormal`, `xor_bits=0`). On 129-pt LUT + 8,000-frame R82 replay vs `V3.3C`: **Eye AP50 `36.79% → 40.52% (+3.73 pp)`**, **Zero-FP `89.87% → 91.14%`**, **heavy defocus `σ=6.5` Eye AP `0.54% → 6.45% (12×)`**, **slow-frame head-width jitter `21.60% → 14.80% (-31.5%)`**, and **zero eye-box shrinkage** (`11.31 px` median vs `10.95 px` on V3.3C, avoiding EXPEED 7 PDAF `col_span≤4` front-focus). Physical camera A/B validation is underway; legacy live-verified `V3.3C` remains selectable via `--model-version v3.3c`.
+- **Zero-Reflash Live SD Model Hot-Loading (`v1.4.0+`, `--with-sd-hotload`, Live-Verified)**: Flash once on Z5II `C 1.20`, then hot-swap `V4.1` / `V3.3C` / Kiger same-skeleton models or stock Airplane directly from an **exFAT** SD card in ~`142–169 ms` during 30 Hz LiveView (zero reboot, zero menu toggle; ejecting the card or inserting `SAFE.FLAG` auto-restores ROM). Paired with `prepare-z5ii-sd` and read-only `0x94F0` `sd-diag` / `FurryKON × FPW Studio` diagnostics (`V4.1` `0x2AD63642` added to PIC allowlist & diagnostics).
 - **Zero Regression to Stock AF**: Reuses the stock slot `PCNNP 754` (Airplane, `1,540,736 B`, byte-identical across Z8 & Z5II), leaving stock **People, Animal, Bird, and Vehicle** AF 100% untouched.
 - **5-Layer Hardware/Firmware Co-Design (`z5ii-full`)**:
   1. **V3.3 Group C + `valopt_g25_35`**: FP16-RTZ-FTZ weights trained against Nikon's real 129-point nonlinear AF Gamma LUT + partial-head edge crops.
@@ -421,13 +453,13 @@ For **Z6III C 2.01 and Z50II C 1.11**, follow the [read-only seed testing guide]
 ```bash
 pip install -r requirements.txt
 
-# Tier 0 — Cross-camera EXPEED 7 / Nikon Z8 C 3.11 offline Z8M1 assembly (`build-z8` alias also supported)
+# Tier 0 — Cross-camera EXPEED 7 / Nikon Z8 C 3.11 offline Z8M1 assembly (defaults to V4.1; pass --model-version v3.3c for V3.3C)
 python furrykon_cli.py build-model --stock-model /path/to/pcnnp_754_airplane.bin --out-dir build/model
 
 # Optional for build-model / build-z8 only: --weights <path.npz> --weights-sha256 <sha256>
-# Use a complete clean-room PCNNP 754 FP16 pack and an independently trusted digest. Default: bundled V3.3C.
+# Use a complete clean-room PCNNP 754 FP16 pack and an independently trusted digest. Default: bundled V4.1.
 
-# Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full Golden .zplugin Build
+# Tier 1 (Zero Decryption Keys) — Nikon Z5II C 1.20 Verify & Full .zplugin Build (defaults to V4.1; pass --model-version v3.3c for live-verified V3.3C golden)
 # Accepts either 128 MiB --p0 (via AnyZcam ZFlashCore dev_extract + ZFlashCli nor-pull) or standalone --eg stock_eg_c120.bin
 python furrykon_cli.py verify-dump --p0 backups/P0_read1.bin --p0-second backups/P0_read2.bin
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --out-dir build/z5ii
@@ -435,7 +467,7 @@ python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full 
 
 | Z5II `--profile` | Configuration |
 | :--- | :--- |
-| **`z5ii-full`** (default) | V3.3C + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. Live-verified with default icons (45 units; EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). Add `--with-sd-hotload` (49 units) for Stage B4-2 live SD model hot-loading. |
+| **`z5ii-full`** (default) | **`V4.1` (default; pass `--model-version v3.3c` for live-verified V3.3C golden)** + `valopt_g25_35` + Stage 2A + Stage 2B (Top-32 and Dynamic ROI) + Stage 2D **`BH-02d`**. V3.3C default-icon baseline is live-verified (45 units; EG `5ea6af53...4fed` / `.zplugin` `aebfaa5e...4ae0`). Add `--with-sd-hotload` (49 units) for Stage B4-2 live SD model hot-loading. |
 | `z5ii-full-g20_30` | Same Stage 2D stack with `valopt_g20_30` for distant eyes. |
 | `z5ii-bh02c` | Legacy rollback to the v1.0.5 / v1.0.6 full build with `valopt_g25_35` and Stage 2C `BH-02c`. |
 | `z5ii-model-only` | PCNNP 754 and the stock BA2-compatible table only. No code or UI changes. |
@@ -446,15 +478,16 @@ Upstream open-source flashing & card tools: [AnyZcam/ZFlashKit](https://github.c
 
 > **⚠️ Upstream `ZFlashCore v0.2.1` Known Issue (`archive=orphan`)**: On Z5II `C 1.20` (`0x00010014`), after a successful `install` (`DONE PLUGIN active`), the first `history` query with upstream `ZFlashCore 0.2.1` (`a4e9eb9` / `41095cdf`) returns `HISTORY state=orphaned revertable=no` (`detail=10`) because `payload/history_mixed.c:29` still checks `m->firmware != dev->firmware` against the catalog's `C 1.10` (`0x0001000a`) constant. **Do NOT run `history purge`** — keep the intact NAND `SAPHIST2` archive until upstream [AnyZcam/ZFlashCore#1](https://github.com/AnyZcam/ZFlashCore/issues/1) ships a fix (or use your verified `stock_eg_c120.bin` via normal `ZFlashCli flash eg` without `--force` if urgent stock recovery is required; note `flash eg` writes all 1,220 NOR units and clears NAND rollback history on success). See [docs/03_z5ii_backup_build_flash_guide.md](docs/03_z5ii_backup_build_flash_guide.md) for details.
 
-### Z5II v1.4.0 Live SD Model Hot-Loading (Stage B4-2 · Hardware-Verified)
+### Z5II v1.4.0+ Live SD Model Hot-Loading (Stage B4-2 · Hardware-Verified)
 
-Flash once with `--with-sd-hotload` (alias `--with-sd-loader-b41`, **49 units**, default output `z5ii-fursuit-v3_3c-stage2d-bh02d-c120-sd-b41.zplugin`; builds without it keep the exact 45-unit `v1.1.0` golden hashes) to swap future V4 / Kiger same-skeleton weights or switch back to stock Airplane directly from an **exFAT** SD card during live 30 Hz LiveView (`~142–169 ms` gated swap, zero reboot, zero menu toggle; ejecting the card or inserting a `SAFE.FLAG` card automatically restores the ROM model in `~156–169 ms`).
+Flash once with `--with-sd-hotload` (alias `--with-sd-loader-b41`, **49 units**, default output `z5ii-fursuit-v4_1-stage2d-bh02d-c120-sd-b41.zplugin`; pass `--model-version v3.3c` without `--with-sd-hotload` for the exact 45-unit `v1.1.0` golden hashes) to swap `V4.1` / `V3.3C` / Kiger same-skeleton weights or switch back to stock Airplane directly from an **exFAT** SD card during live 30 Hz LiveView (`~142–169 ms` gated swap, zero reboot, zero menu toggle; ejecting the card or inserting a `SAFE.FLAG` card automatically restores the ROM model in `~156–169 ms`).
 
 ```bash
-# 1. Build the 49-unit Z5II plugin with Stage B4-2 live SD hot-loading (requires stock Airplane or V3.3C ROM base)
+# 1. Build the 49-unit Z5II plugin with Stage B4-2 live SD hot-loading (v1.5.0 PIC allowlists Stock, V3.3C, and V4.1)
 python furrykon_cli.py build-z5ii --p0 backups/P0_read1.bin --profile z5ii-full --with-sd-hotload --out-dir ../z5ii-build
 
 # 2. Validate 5,658 fixed skeleton spans + 714,372 FP16 halfwords and stage onto an exFAT SD card
+python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode v4.1 --out-dir /path/to/exfat_sd                       # V4.1 (default; pass --req 3 on older v1.4.0 camera loader)
 python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --mode stock --out-dir /path/to/exfat_sd                      # Stock Airplane (REQ='1')
 python furrykon_cli.py prepare-z5ii-sd --p0 backups/P0_read1.bin --weights /path/to/custom.npz --out-dir /path/to/exfat_sd   # Custom model (auto REQ='3')
 python furrykon_cli.py prepare-z5ii-sd --z8m1 /path/to/PCNNP754_CUSTOM.BIN --out-dir /path/to/exfat_sd                       # Pre-assembled 1,540,614 B Z8M1
@@ -465,9 +498,9 @@ python studio/z5ii_ptp_companion.py sd-diag          # summary (version, state, 
 python studio/z5ii_ptp_companion.py sd-diag --json   # full parsed JSON + 64-entry ring
 ```
 
-- **Expected build fingerprint**: For default-icon `z5ii-full --with-sd-hotload` (`FurryKON v1.4.0-sd-rw` / `build_tag=b41-04593ae2`), `offline_replay_verified` must be `true`, EG SHA-256 is `b422fb39...8e95`, and `.zplugin` SHA-256 is `87e974c9...fca7`. Note that `matches_live_verified_golden_*` intentionally stays `false` because those flags track the 45-unit `v1.1.0` baseline only.
+- **Build fingerprint & golden flags**: For `v1.5.0` `--with-sd-hotload` (`FurryKON v1.4.0-sd-rw` / `build_tag=b41-187b44b7`), `offline_replay_verified` must be `true` and the PIC allowlist covers `stock`, `V3.3C`, and `V4.1` (`0x2AD63642`). Note that `matches_live_verified_golden_*` intentionally tracks the 45-unit `v1.1.0` `V3.3C` baseline only.
 - **One hot-load + rollback cycle per boot**: Once `SAFE` is latched (including after card-eject ROM rollback, `SAFE.FLAG`, or `0x80001001`) or `REJECTED`, the background worker exits for that boot — **power-cycle the camera (OFF → ON)** before inserting another hot-load card.
-- **Dual-slot exFAT & `SAFE.FLAG` rules**: Every inserted SD card must be **exFAT** (or leave the second slot empty); a FAT32 card in either slot fails `SAFE.FLAG` 8.3 lookup with `0x80001001` and latches `SAFE`. `--req auto` writes `'1'` for allowlisted Stock/V3.3C, `'3'` for arbitrary same-skeleton models (`--req 2` forces a write on matching models). `prepare-z5ii-sd` warns if `SAFE.FLAG` already exists on the card and never auto-deletes it.
+- **Dual-slot exFAT & `SAFE.FLAG` rules**: Every inserted SD card must be **exFAT** (or leave the second slot empty); a FAT32 card in either slot fails `SAFE.FLAG` 8.3 lookup with `0x80001001` and latches `SAFE`. `--req auto` writes `'1'` for allowlisted Stock/V3.3C/V4.1 (`--req 3` lets an existing `v1.4.0` `b41-04593ae2` loader hot-swap `V4.1` without reflashing), and `'3'` for arbitrary same-skeleton models (`--req 2` forces a write on matching models). `prepare-z5ii-sd` warns if `SAFE.FLAG` already exists on the card and never auto-deletes it.
 - **Read-only observer option**: Pass `--with-sd-loader-ro` instead of `--with-sd-hotload` for a zero-write diagnostic build. See [studio/README.md](studio/README.md) for status codes (`ACTIVE`, `BUSY_IPU`, `0x80001001`, `FAULT_ISOLATED`).
 
 ### Z5II stacking and relocation (v1.2)

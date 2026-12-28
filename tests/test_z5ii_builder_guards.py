@@ -123,13 +123,18 @@ class BuilderTests(unittest.TestCase):
                 cli.main()
                 args = build.call_args.kwargs
                 self.assertEqual(args["profile"], profile or "z5ii-full")
-                self.assertEqual(args["out_path"].name, f"z5ii-fursuit-v3_3c-{suffix}-c120.zplugin")
+                self.assertEqual(args["out_path"].name, f"z5ii-fursuit-v4_1-{suffix}-c120.zplugin")
                 table = f"_designB_valopt_{rank}" if rank else ""
                 self.assertEqual(args["rank_table_path"].name, f"rank_table_754_v3_3c{table}.bin")
                 self.assertEqual(args["stage2c_bh02c"], profile == "z5ii-bh02c")
                 self.assertEqual(args["stage2d_bh02d"], suffix.startswith("stage2d"))
                 for key in ("stage2a", "stage2b_top32", "stage2b_roi"):
                     self.assertEqual(args[key], rank is not None)
+                if profile is None:
+                    sys.argv = ["cli", "build-z5ii", "--eg", "fixture", "--model-version", "v3.3c"]
+                    cli.main()
+                    self.assertEqual(build.call_args.kwargs["out_path"].name,
+                                     f"z5ii-fursuit-v3_3c-{suffix}-c120.zplugin")
                 if profile:
                     sys.argv = ["builder", "--eg", "fixture", "--out", "test.zplugin", *flags]
                     b.main()

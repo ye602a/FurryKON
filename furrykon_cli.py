@@ -40,7 +40,13 @@ import tempfile
 import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
-WEIGHTS_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_weights_fp16.npz"
+WEIGHTS_V4_1_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_754_v4_1_weights_fp16.npz"
+WEIGHTS_V3_3C_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_weights_fp16.npz"
+WEIGHTS_NPZ = WEIGHTS_V4_1_NPZ
+MODEL_WEIGHTS_MAP = {
+    "v4.1": WEIGHTS_V4_1_NPZ,
+    "v3.3c": WEIGHTS_V3_3C_NPZ,
+}
 CURVES_JSON = REPO_ROOT / "model" / "weights" / "furrykon_754_v3_3c_designB_curves.json"
 DEFAULT_ICONS_DIR = REPO_ROOT / "z5ii" / "assets" / "icons"
 
@@ -299,11 +305,13 @@ def cmd_build_model(args: argparse.Namespace) -> None:
     from pcnnp_tools.assemble_release import cmd_assemble
 
     out_dir = args.out_dir.resolve()
+    mv = getattr(args, "model_version", None)
+    weights = getattr(args, "weights", None) or (MODEL_WEIGHTS_MAP[mv] if mv else WEIGHTS_NPZ)
     cmd_assemble(
         _model_args(
             out_dir,
             stock=args.stock_model.resolve(),
-            weights=getattr(args, "weights", WEIGHTS_NPZ),
+            weights=weights,
             weights_sha256=getattr(args, "weights_sha256", None),
             allow_compatible_header=bool(getattr(args, "allow_compatible_header", False)),
         )
@@ -322,29 +330,32 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
     out_dir = args.out_dir.resolve()
     assembled_dir = out_dir / "assembled_model"
     model_bin = assembled_dir / "pcnnp_754_fursuit_v3_3c.bin"
+    mv = getattr(args, "model_version", None) or "v4.1"
+    weights_path = MODEL_WEIGHTS_MAP[mv]
+    ver_slug = "v4_1" if mv == "v4.1" else "v3_3c"
     profile = args.profile
     if profile == "z5ii-model-only":
         mode = "model-only"
-        default_name = "z5ii-fursuit-v3_3c-model-only-c120.zplugin"
+        default_name = f"z5ii-fursuit-{ver_slug}-model-only-c120.zplugin"
     elif profile in ("z5ii-full", "z5ii-bh02c"):
         mode = "full"
         stage = "stage2c-bh02c" if profile == "z5ii-bh02c" else "stage2d-bh02d"
-        default_name = f"z5ii-fursuit-v3_3c-{stage}-c120.zplugin"
+        default_name = f"z5ii-fursuit-{ver_slug}-{stage}-c120.zplugin"
     elif profile == "z5ii-full-g20_30":
         mode = "full"
-        default_name = "z5ii-fursuit-v3_3c-stage2d-bh02d-g20_30-c120.zplugin"
+        default_name = f"z5ii-fursuit-{ver_slug}-stage2d-bh02d-g20_30-c120.zplugin"
     else:
         raise ValueError(f"Unknown profile: {profile}")
 
     rank_bin = assembled_dir / z5ii_builder.rank_filename(profile, args.no_ba2)
     if args.stack_zplugin or args.base_eg or args.no_ui or args.no_ba2 or args.no_af_hooks:
-        default_name = f"{profile}-custom-c120.zplugin"
+        default_name = f"{profile}-{ver_slug}-custom-c120.zplugin"
     if args.with_sd_loader_b41:
         default_name = default_name.replace(".zplugin", "-sd-b41.zplugin")
     elif args.with_sd_loader_ro:
         default_name = default_name.replace(".zplugin", "-sd-ro-b2.zplugin")
     out_plugin = args.out.absolute() if args.out else (out_dir / default_name)
-    model_args = _model_args(assembled_dir, p0=p0_path, eg=eg_path)
+    model_args = _model_args(assembled_dir, p0=p0_path, eg=eg_path, weights=weights_path)
     inputs = assembly_inputs(model_args) + [args.stack_zplugin, args.base_eg]
     if mode != "model-only" and not args.no_ui:
         inputs.extend(args.icons_dir / x[2] for x in z5ii_builder.ICON_SPECS)
@@ -426,6 +437,7 @@ def cmd_build_z5ii(args: argparse.Namespace) -> None:
 
 _Z5II_SD_SPANS_PATH = REPO_ROOT / "z5ii" / "sd_loader" / "src" / "fk_spans.inc"
 _Z5II_SD_ALLOWLIST = {
+    (0x2AD63642, "922fc4c96e785ce42d807f032681f99a29a6f6a7a43b42dfa4ebb1450aac58ad"): "v41",
     (0xEEDC884B, "60467b53e0e0d4c9001206962cb16581cb69cef99ca94d9efbadeea310573134"): "v33c",
     (0xA00B1350, "66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d"): "stock_airplane",
 }
@@ -535,8 +547,9 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
         }, indent=2, ensure_ascii=False))
         return
 
-    mode = args.mode or "v33c"
-    weights_path = (args.weights or WEIGHTS_NPZ).resolve()
+    mode = args.mode or "v4.1"
+    default_weights = WEIGHTS_V3_3C_NPZ if mode == "v33c" else WEIGHTS_V4_1_NPZ
+    weights_path = (args.weights or default_weights).resolve()
     req_choice = args.req or "auto"
     inputs: list[pathlib.Path] = []
     if args.z8m1 is not None:
@@ -589,7 +602,7 @@ def cmd_prepare_z5ii_sd(args: argparse.Namespace) -> None:
         req_byte = req_choice
         if req_byte in ("1", "2") and not info["allowlisted"]:
             raise ValueError(
-                f"Custom model (crc32={info['payload_crc32_hex']}) is not in the strict 2-model allowlist; "
+                f"Custom model (crc32={info['payload_crc32_hex']}) is not in the strict 3-model allowlist; "
                 "use --req 3 or --req auto for Stage B4-2 custom same-skeleton hot-loading."
             )
 
@@ -626,13 +639,16 @@ def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
     from pcnnp_tools.assemble_release import assemble
 
     profile = args.profile or "z8-full"
+    mv = getattr(args, "model_version", None) or "v4.1"
+    weights_path = MODEL_WEIGHTS_MAP[mv]
+    ver_slug = "v4_1" if mv == "v4.1" else "v3_3c"
     icons_dir = args.icons_dir or z8_builder.DEFAULT_ICONS_DIR
     out_dir = args.out_dir or pathlib.Path("build/z8")
     ui, ba2, af = z8_builder.check_options(profile, args.no_ui, args.no_ba2, args.no_af_hooks)
     custom = args.stack_zplugin or args.base_eg or args.no_ui or args.no_ba2 or args.no_af_hooks
-    name = f"{profile}{'-custom' if custom else ''}-c311.zplugin"
+    name = f"{profile}-{ver_slug}{'-custom' if custom else ''}-c311.zplugin"
     out = (args.out or out_dir / name).absolute()
-    inputs = [args.p0, args.eg, args.stack_zplugin, args.base_eg, WEIGHTS_NPZ, CURVES_JSON,
+    inputs = [args.p0, args.eg, args.stack_zplugin, args.base_eg, weights_path, CURVES_JSON,
               z8_builder.MANIFEST_PATH]
     if ui:
         inputs.extend(icons_dir / i["filename"] for i in z8_builder.LAYERS["ui_icons"]["icons"])
@@ -649,12 +665,12 @@ def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory() as tmp, OutputBatch(inputs) as batch:
         print("[1/2] Staging Z8 model and rank tables...")
         stage = pathlib.Path(tmp)
-        model_args = _model_args(stage, stock=stage / "model.bin")
+        model_args = _model_args(stage, stock=stage / "model.bin", weights=weights_path)
         model_args.stock_rank_table = stage / "rank.bin"
         model_args.curves = CURVES_JSON
         for path, key in ((model_args.stock_model, "model_754"), (model_args.stock_rank_table, "rank_table_754")):
             path.write_bytes(stock[z8_builder._span(z8_builder.LAYERS[key])])
-        with OutputBatch([model_args.stock_model, model_args.stock_rank_table, WEIGHTS_NPZ, CURVES_JSON]) as assembly:
+        with OutputBatch([model_args.stock_model, model_args.stock_rank_table, weights_path, CURVES_JSON]) as assembly:
             assemble(model_args, assembly)
             print(f"[2/2] Building and verifying {profile}...")
             summary = z8_builder.build_zplugin(
@@ -708,7 +724,8 @@ def main(argv=None) -> None:
         help="Tier 0 (Cross-Camera EXPEED 7): Assemble PCNNP 754 & Z8M1 offline binaries from any compatible stock 754 template (zero ROM writes)",
     )
     p_mod.add_argument("--stock-model", type=pathlib.Path, required=True, help="Path to your extracted stock pcnnp_754_airplane.bin")
-    p_mod.add_argument("--weights", type=pathlib.Path, default=WEIGHTS_NPZ, help="Clean-room PCNNP 754 FP16 .npz (default: bundled V3.3C)")
+    p_mod.add_argument("--model-version", choices=("v4.1", "v3.3c"), default="v4.1", help="Bundled model weights (default: v4.1; v3.3c for legacy golden)")
+    p_mod.add_argument("--weights", type=pathlib.Path, default=None, help="Optional custom clean-room PCNNP 754 FP16 .npz (overrides --model-version)")
     p_mod.add_argument("--weights-sha256", help="Independently published SHA-256 of the .npz (64 hex digits)")
     p_mod.add_argument("--allow-compatible-header", action="store_true", help="Allow other EXPEED 7 bodies whose 176 B header differs if the 5,681-command immutable skeleton matches 100%%")
     p_mod.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path("build/model"), help="Output directory")
@@ -718,11 +735,12 @@ def main(argv=None) -> None:
     z5_src = p_z5.add_mutually_exclusive_group(required=True)
     z5_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to your own 128 MiB Z5II C 1.20 P0_read1.bin (recommended, zero keys)")
     z5_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="Path to standalone plaintext Z5II C 1.20 stock EG (79,915,381 B or +2 B unverified)")
+    p_z5.add_argument("--model-version", choices=("v4.1", "v3.3c"), default="v4.1", help="Bundled model weights: v4.1 (default, WiSE-FT a55) or v3.3c (live-verified golden)")
     p_z5.add_argument(
         "--profile",
         choices=z5ii_builder.RELEASE_DIGESTS,
         action=z5ii_builder.StoreOnce,
-        help="z5ii-full (default: V3.3C + Stage 2A/2B/2D BH-02d + UI), "
+        help="z5ii-full (default: Stage 2A/2B/2D BH-02d + UI), "
              "z5ii-bh02c (legacy Stage 2C rollback), "
              "z5ii-full-g20_30 (max distant eye), or z5ii-model-only (0 code/UI edits)",
     )
@@ -734,6 +752,7 @@ def main(argv=None) -> None:
 
     p_z8 = sub.add_parser("build-z8-plugin", help="Build and replay an offline Z8 C 3.11 SAPLUGIN v6")
     z8_builder.add_arguments(p_z8)
+    p_z8.add_argument("--model-version", choices=("v4.1", "v3.3c"), default="v4.1", help="Bundled model weights: v4.1 (default) or v3.3c (legacy)")
     p_z8.set_defaults(func=cmd_build_z8_plugin)
 
     p_sd = sub.add_parser(
@@ -741,12 +760,12 @@ def main(argv=None) -> None:
         help="Validate & stage FWEXT/PCNNP754.BIN + FURRYKON/Z5II.REQ (or SAFE.FLAG) for Stage B4-2 Z5II exFAT SD hot-loading",
     )
     sd_src = p_sd.add_mutually_exclusive_group(required=True)
-    sd_src.add_argument("--z8m1", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Pre-assembled 1,540,614 B Z8M1 container (V3.3C, Stock Airplane, or custom V4/Kiger)")
+    sd_src.add_argument("--z8m1", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Pre-assembled 1,540,614 B Z8M1 container (V4.1, V3.3C, Stock Airplane, or custom V4/Kiger)")
     sd_src.add_argument("--p0", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 128 MiB Z5II C 1.20 P0_read1.bin to assemble from")
     sd_src.add_argument("--eg", type=pathlib.Path, action=z5ii_builder.StoreOnce, help="Verified 79,915,381 B Z5II C 1.20 stock EG to assemble from")
     sd_src.add_argument("--safe-flag", action="store_true", help="Write only empty SAFE.FLAG at --out-dir root for emergency bypass/rollback")
-    p_sd.add_argument("--mode", choices=("v33c", "stock"), action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg: stage bundled/custom weights (v33c, default) or stock Airplane (stock)")
-    p_sd.add_argument("--weights", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg --mode v33c: clean-room FP16 .npz weights (default: bundled V3.3C)")
+    p_sd.add_argument("--mode", choices=("v4.1", "v33c", "stock"), action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg: stage V4.1 (default), legacy V3.3C (v33c), or stock Airplane (stock)")
+    p_sd.add_argument("--weights", type=pathlib.Path, action=z5ii_builder.StoreOnce, default=None, help="With --p0/--eg: clean-room FP16 .npz weights (default: bundled V4.1)")
     p_sd.add_argument("--weights-sha256", action=z5ii_builder.StoreOnce, default=None, help="Optional expected SHA-256 of --weights .npz")
     p_sd.add_argument("--req", choices=("auto", "1", "2", "3"), action=z5ii_builder.StoreOnce, default=None, help="Z5II.REQ byte: auto (default: 1 for allowlisted, 3 for custom same-skeleton), 1, 2 (forced write), or 3 (custom)")
     p_sd.add_argument("--out-dir", type=pathlib.Path, action=z5ii_builder.StoreOnce, required=True, help="External staging directory or exFAT SD card root (must be outside this repository)")

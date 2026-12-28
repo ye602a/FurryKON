@@ -78,15 +78,20 @@ class OutputTests(TempCase):
 class CoefficientTests(unittest.TestCase):
     def test_release_fp16(self):
         groups = [SimpleNamespace(name=f"group_{i:03d}") for i in range(113)]
-        meta, arrays, digest = release._load_weights(cli.WEIGHTS_NPZ, None, SimpleNamespace(groups=groups))
-        self.assertEqual(digest, release.BUILTIN_WEIGHTS_SHA256)
-        self.assertEqual(meta["version"], "V3.3C")
-        self.assertEqual(meta["stock_template_sha256"], release.STOCK_754_SHA256)
-        self.assertEqual(len(arrays), 226)
-        for key, arr in arrays.items():
-            self.assertEqual(arr.dtype, np.dtype("<f2"), key)
-            self.assertTrue(np.isfinite(arr).all(), key)
-        release._check_fp16_clean(arrays)
+        for npz_path, expected_sha, expected_ver in (
+            (cli.WEIGHTS_NPZ, release.BUILTIN_WEIGHTS_SHA256, "v41_B_wiseft_a55"),
+            (cli.WEIGHTS_V3_3C_NPZ, release.LEGACY_V3_3C_WEIGHTS_SHA256, "V3.3C"),
+        ):
+            with self.subTest(weights=npz_path.name):
+                meta, arrays, digest = release._load_weights(npz_path, None, SimpleNamespace(groups=groups))
+                self.assertEqual(digest, expected_sha)
+                self.assertEqual(meta["version"], expected_ver)
+                self.assertEqual(meta["stock_template_sha256"], release.STOCK_754_SHA256)
+                self.assertEqual(len(arrays), 226)
+                for key, arr in arrays.items():
+                    self.assertEqual(arr.dtype, np.dtype("<f2"), key)
+                    self.assertTrue(np.isfinite(arr).all(), key)
+                release._check_fp16_clean(arrays)
 
     def test_nonfinite_and_subnormal(self):
         for bad in (np.nan, np.inf, -np.inf, 2 ** -24):
