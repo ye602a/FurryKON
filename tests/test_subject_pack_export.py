@@ -52,6 +52,8 @@ class SubjectPackExportTests(unittest.TestCase):
             self.assertEqual(subject_doc["id"], "ye602a.furrykon")
             self.assertEqual(subject_doc["template"], "pcnnp754-v1")
             self.assertEqual(subject_doc["name"]["zh-CN"], "兽装")
+            self.assertEqual(subject_doc["minimum_capabilities"], ["bh02d", "min_eye_px_2", "rank_sidecar"])
+            self.assertEqual(subject_doc["enhanced_capabilities"], ["coproc_top32", "dynamic_roi", "hud_icon"])
 
             focus_doc = json.loads((out_dir / "FOCUS.JSON").read_text("utf-8"))
             self.assertEqual(focus_doc["scene"], "vehicle")

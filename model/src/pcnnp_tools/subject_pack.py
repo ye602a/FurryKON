@@ -228,12 +228,14 @@ def export_subject_pack(
             "head": "head",
             "eye_left": "eye_left",
         },
-        "recommended_capabilities": [
+        "minimum_capabilities": [
+            "bh02d",
+            "min_eye_px_2",
             "rank_sidecar",
+        ],
+        "enhanced_capabilities": [
             "coproc_top32",
             "dynamic_roi",
-            "min_eye_px_2",
-            "bh02d",
             "hud_icon",
         ],
     }
