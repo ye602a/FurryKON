@@ -101,4 +101,52 @@ for i, s in enumerate(cases, 1):
                 if key in step:
                     print(f'CHECK(b.{field}=={step[key]});')
     print('bh02d.on_deactivate(&b,E7_STOP_MEDIA);CHECK(!b.epoch);puts("PASS '+s["id"]+'");')
-print("return 0;}")
+print("""/* Dual-bank same-eye deduplication regression (RFC 03-af-extensions.md sec 4.3). */
+reset();
+eyes(104,100,80,80,1);
+CHECK(pick.primary==1 && pick.secondary==65535 && !b.paired && b.side==1);
+{
+    E7Candidate v[4]={
+        {{54,96,154,144},1,980,0,0,1,0,255,0},
+        {{75,115,85,125},1,960,0,0,2,0,0,0},
+        {{77,116,87,126},1,958,1,0,2,0,0,0},
+        {{123,115,133,125},1,955,1,0,2,0,0,0}};
+    step(v,4,1,15,b.frame+1,2);
+    CHECK(pick.primary==1 && pick.secondary==3 && b.paired && b.side==1);
+}
+{
+    E7Candidate v[3]={
+        {{54,96,154,144},1,980,0,0,1,0,255,0},
+        {{75,115,85,125},1,960,0,0,2,0,0,0},
+        {{77,117,83,123},1,958,1,0,2,0,0,0}};
+    step(v,3,1,7,b.frame+1,3);
+    CHECK(pick.primary==1 && pick.secondary==65535 && b.opposite==0);
+}
+{
+    /* Left eye occluded while both banks detect the surviving Right eye -> guard must hold. */
+    E7Candidate v[3]={
+        {{54,96,154,144},1,980,0,0,1,0,255,0},
+        {{123,115,133,125},1,960,0,0,2,0,0,0},
+        {{124,115,134,125},1,958,1,0,2,0,0,0}};
+    step(v,3,1,7,b.frame+1,4);
+    CHECK(pick.primary==65535 && pick.secondary==65535 && b.side==1 && b.opposite==1);
+}
+{
+    /* Distinct adjacent eyes in tight 3/4 view (20% overlap) and 90-deg tilt must NOT merge. */
+    reset();
+    E7Candidate v[3]={
+        {{39,96,139,144},2,980,0,0,1,0,255,0},
+        {{80,115,90,125},2,960,0,0,2,0,0,0},
+        {{88,115,98,125},2,955,1,0,2,0,0,0}};
+    step(v,3,1,7,b.frame+1,10);
+    CHECK(pick.primary==1 && pick.secondary==2 && b.paired);
+    reset();
+    E7Candidate tilt[3]={
+        {{60,80,140,160},3,980,0,0,1,0,255,0},
+        {{95,100,105,110},3,960,0,0,2,0,0,0},
+        {{95,130,105,140},3,955,1,0,2,0,0,0}};
+    step(tilt,3,1,7,b.frame+1,11);
+    CHECK(pick.primary==1 && pick.secondary==2 && b.paired);
+}
+bh02d.on_deactivate(&b,E7_STOP_MEDIA);CHECK(!b.epoch);puts("PASS S9_dual_bank_same_eye_dedup");
+return 0;}""")

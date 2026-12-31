@@ -53,6 +53,17 @@ static BhPoint center(E7Box z) {
 static BhPoint sub(BhPoint a,BhPoint b) { return (BhPoint){a.x-b.x,a.y-b.y}; }
 static int64_t dot(BhPoint a,BhPoint b) { return (int64_t)a.x*b.x+(int64_t)a.y*b.y; }
 static int64_t dist(BhPoint a,BhPoint b) { BhPoint d=sub(a,b); return dot(d,d); }
+static bool same_eye(E7Box u,E7Box v) {
+    BhPoint cu=center(u),cv=center(v);
+    if (cu.x==cv.x && cu.y==cv.y) return true;
+    int ix0=u.x0>v.x0 ? u.x0:v.x0,iy0=u.y0>v.y0 ? u.y0:v.y0;
+    int ix1=u.x1<v.x1 ? u.x1:v.x1,iy1=u.y1<v.y1 ? u.y1:v.y1;
+    if (ix1<=ix0 || iy1<=iy0) return false;
+    uint64_t inter=(uint64_t)(ix1-ix0)*(uint64_t)(iy1-iy0);
+    uint64_t au=(uint64_t)(u.x1-u.x0)*(uint64_t)(u.y1-u.y0);
+    uint64_t av=(uint64_t)(v.x1-v.x0)*(uint64_t)(v.y1-v.y0);
+    return 2u*inter>=(au<av ? au:av);
+}
 static bool eye(const E7Candidate *c) {
     return c->part==E7_PART_EYE_LEFT || c->part==E7_PART_EYE_RIGHT;
 }
@@ -123,8 +134,14 @@ static int32_t pick(void *ptr,const E7Frame *f,const E7Ranking *r,E7Pick *out) {
     unsigned a=NONE,c=NONE;
     for (unsigned j=0;j<f->count;j++) {
         if (!(r->keep&(1u<<j)) || !eye(v+j) || v[j].parent_index!=parent) continue;
-        if (a==NONE || r->score[j]>r->score[a]) { c=a; a=j; }
-        else if (c==NONE || r->score[j]>r->score[c]) c=j;
+        if (a==NONE || r->score[j]>r->score[a]) a=j;
+    }
+    if (a!=NONE) {
+        for (unsigned j=0;j<f->count;j++) {
+            if (j==a || !(r->keep&(1u<<j)) || !eye(v+j) ||
+                v[j].parent_index!=parent || same_eye(v[a].box,v[j].box)) continue;
+            if (c==NONE || r->score[j]>r->score[c]) c=j;
+        }
     }
     if (b->track!=head->track_id || f->frame_id-b->frame>19)
         *b=(Bh02d){.epoch=b->epoch,.sequence=b->sequence,.track=head->track_id};
@@ -134,8 +151,12 @@ static int32_t pick(void *ptr,const E7Frame *f,const E7Ranking *r,E7Pick *out) {
     else if (c==NONE) {
         if (choose_single(b,h,center(v[a].box),head->box.x1-head->box.x0)) out->primary=(uint16_t)a;
     } else {
-        if (center(v[a].box).x>center(v[c].box).x) { unsigned tmp=a; a=c; c=tmp; }
-        choose_pair(b,h,center(v[a].box),center(v[c].box),f->timestamp_us);
+        BhPoint la=center(v[a].box),lc=center(v[c].box);
+        if (la.x>lc.x || (la.x==lc.x && la.y>lc.y)) {
+            unsigned tmp=a; a=c; c=tmp;
+            BhPoint pt=la; la=lc; lc=pt;
+        }
+        choose_pair(b,h,la,lc,f->timestamp_us);
         *out=b->side==1 ? (E7Pick){(uint16_t)a,(uint16_t)c}:(E7Pick){(uint16_t)c,(uint16_t)a};
     }
     return E7_AF_OK;
