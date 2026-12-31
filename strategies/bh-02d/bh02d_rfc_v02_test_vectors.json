@@ -1,0 +1,4039 @@
+{
+  "$schema_note": "BH-02d Reference Test Scenarios for EXPEED 7 Subject Service RFC v0.2 (frozen 6f3a1d7, e7_af_strategy_v0.h rev 3; S1-S8 full per-frame vectors)",
+  "version": "1.2.0",
+  "license": "GPL-3.0-only OR CC-BY-NC-SA-4.0",
+  "source_baseline": {
+    "z5ii_firmware": "Z5II C 1.20 (Stage 2A Patch 1 + Stage 2A Patch 2 + Stage 2B-2 ROI + Stage 2D BH-02d Rev2)",
+    "z8_reference_asm": "stage2a_z8.S / stage2b2_roi_z8.S / stage2d_bh02d_z8.S",
+    "e7_af_strategy_header": "e7_af_strategy_v0.h (E7_AF_API_V0=0, E7_AF_REVISION=3, commit 6f3a1d7dd9ce2228d9a8e30794f2d892c7ca393d)",
+    "e7_mapping_convention": {
+      "box_format": "E7Box half-open [x0, y0, x1, y1] on 384x256 common plane where x0 = cx - floor(w/2), y0 = cy - floor(h/2), x1 = x0 + w, y1 = y0 + h",
+      "part_mapping_754_v33c": "Per RFC v0.2 03-af-extensions.md section 4 & furrykon.c, all Class-12 eye detections from pcnnp754-v1 carry part = E7_PART_EYE_LEFT (2) and eye_side = E7_SIDE_UNKNOWN (0); BH-02d infers geometric left/right side dynamically.",
+      "bank_and_head_tags": "E7Candidate.bank and E7Candidate.head are source tags only (never parent indices); same-frame head link uses parent_index (or E7_AF_NO_PARENT = 255).",
+      "guard_frame_pick_note": "On single-eye opposite-side guard frames 1..3, native BH-02d clears the opposite-eye association row for the selected head (Z5II 0x401CC6A4/0x401CC730 holds previous eye x=80 in native tracker; Z8 stage2d_bh02d_z8.S L614-643 clears row & L949-950 blocks secondary). Under E7Pick, (65535, 65535) denotes 'no same-frame eye recommendation' (let native hold/fallback); if a Port maps head fallback directly into E7Pick, that variant yields (head_idx, 65535)."
+    },
+    "constants": {
+      "E7_AF_NO_INDEX": 65535,
+      "E7_AF_NO_PARENT": 255,
+      "E7_PART_HEAD": 1,
+      "E7_PART_EYE_LEFT": 2,
+      "E7_SIDE_UNKNOWN": 0,
+      "E7_SIDE_LEFT": 1,
+      "E7_SIDE_RIGHT": 2,
+      "E7_AF_PREV_EYE": 1,
+      "E7_AF_NEXT_EYE": 2,
+      "E7_AF_CANCEL": 3,
+      "common_af_plane_wh": [
+        384,
+        256
+      ],
+      "stock_class12_extent": 8,
+      "patched_mode6_class12_extent": 2,
+      "dominance_ratio_num": 9,
+      "dominance_ratio_den": 5,
+      "dominance_timer_threshold_us": 400001,
+      "single_eye_guard_frames": 3,
+      "single_eye_release_on_frame": 4,
+      "fallback_distance_formula": "64 * d^2 <= 25 * W_head^2",
+      "max_single_eye_carry_age": 19,
+      "max_single_eye_carry_frames": 18,
+      "z8_history_recall_max_gen_delta": 18
+    },
+    "coordinate_scale_audit_note": {
+      "q10_inverse_scale": "Z5II 0x40FBBD6C..0x40FBBE4C: centers add Q10 ROI offset before shift; width/height have zero offset and use roundQ(n) = sign(n) * ((abs(n) + 512) >> 10). Full-frame uses q=1024; 568 is the Stage 2B-2 1.8x ROI target candidate (Z5II 0x401CA1B8 -> 0x41090434/0x41090BB8; Z8 stage2b2_roi_z8.S L95-103; native 0x4109068C..0x410906C0 may clamp effective scale up to 595 depending on input aspect).",
+      "edge_trim": "Z5II 0x40FBA940..0x40FBA9C4: per axis with limit N in {384, 256}, a = c - trunc(s/2), s' = s - 2*max(0, -a) - 2*max(0, a + s - (N - 1)) with no clamp. E.g. 8x8 at (3,3) or (380,252) -> 6x6; at (381,253) -> 4x4.",
+      "admission_gate": "Z5II 0x40FC45B8..0x40FC45D8 & 0x40FC4820..0x40FC4864 (stock table 0x43E82A54 = 8; mode 6 & class 12 patched to 2; W15 = class & ~1 == 4 bypasses size only for classes 4/5): on this path, once rank >= threshold and other host gates pass, admission requires max(w', h') >= extent (i.e. w' >= extent || h' >= extent; rejects only when w' < extent && h' < extent).",
+      "z5ii_vs_z8_differences": "Single-eye carry clears dominance timer on Z5II whereas Z8 (stage2d_bh02d_z8.S L346-347) preserves it; Z5II (0x401CC86C..0x401CC878) also falls back to 64*d^2<=25*W^2 if reference left/right eye XY coincide, whereas Z8 (L571-612) does not; history_recall_max_gen_delta<=18 is Z8 L373-386."
+    }
+  },
+  "scenarios": [
+    {
+      "id": "S1_small_eye_admission_before_after",
+      "title": "Before vs after small-eye extent gate (stock 8 vs mode-6 patched 2) on 384x256 common AF plane",
+      "plane": {
+        "width": 384,
+        "height": 256
+      },
+      "rank_threshold_search": 950,
+      "cases": [
+        {
+          "name": "full_frame_6x6_eye",
+          "detector_input_cxcywh": [
+            192,
+            128,
+            6,
+            6
+          ],
+          "effective_roi_scale_q10": 1024,
+          "roi_offset_q10_xy": [
+            0,
+            0
+          ],
+          "common_plane_box": {
+            "x0": 189,
+            "y0": 125,
+            "x1": 195,
+            "y1": 131
+          },
+          "common_plane_post_trim_wh": [
+            6,
+            6
+          ],
+          "rank": 960,
+          "expected_admit_stock_extent_8": false,
+          "expected_admit_patched_extent_2": true
+        },
+        {
+          "name": "full_frame_7x8_asymmetric_eye_proves_max_not_min",
+          "detector_input_cxcywh": [
+            220,
+            128,
+            7,
+            8
+          ],
+          "effective_roi_scale_q10": 1024,
+          "roi_offset_q10_xy": [
+            0,
+            0
+          ],
+          "common_plane_box": {
+            "x0": 217,
+            "y0": 124,
+            "x1": 224,
+            "y1": 132
+          },
+          "common_plane_post_trim_wh": [
+            7,
+            8
+          ],
+          "rank": 960,
+          "expected_admit_stock_extent_8": true,
+          "expected_admit_patched_extent_2": true,
+          "note": "rank 960 >= 950 and max(7,8)=8 >= 8 passes Z5II 0x40FC4834..0x40FC4864; min(7,8)=7 would fail."
+        },
+        {
+          "name": "full_frame_1x1_subthreshold_eye",
+          "detector_input_cxcywh": [
+            160,
+            128,
+            1,
+            1
+          ],
+          "effective_roi_scale_q10": 1024,
+          "roi_offset_q10_xy": [
+            0,
+            0
+          ],
+          "common_plane_box": {
+            "x0": 160,
+            "y0": 128,
+            "x1": 161,
+            "y1": 129
+          },
+          "common_plane_post_trim_wh": [
+            1,
+            1
+          ],
+          "rank": 960,
+          "expected_admit_stock_extent_8": false,
+          "expected_admit_patched_extent_2": false
+        },
+        {
+          "name": "edge_trimmed_8x8_at_3_3_shrinks_to_6x6",
+          "detector_input_cxcywh": [
+            3,
+            3,
+            8,
+            8
+          ],
+          "effective_roi_scale_q10": 1024,
+          "roi_offset_q10_xy": [
+            0,
+            0
+          ],
+          "common_plane_box": {
+            "x0": 0,
+            "y0": 0,
+            "x1": 6,
+            "y1": 6
+          },
+          "common_plane_post_trim_wh": [
+            6,
+            6
+          ],
+          "rank": 960,
+          "expected_admit_stock_extent_8": false,
+          "expected_admit_patched_extent_2": true,
+          "note": "0x40FBA940 trims 2*max(0,-a): a=3-4=-1 -> 8-2=6 per axis (same 6x6 at (380,252); (381,253) trims to 4x4)."
+        },
+        {
+          "name": "roi_effective_q568_11x11_detector_eye_maps_to_6x6_common_plane",
+          "detector_input_cxcywh": [
+            192,
+            128,
+            11,
+            11
+          ],
+          "effective_roi_scale_q10": 568,
+          "roi_offset_q10_xy": [
+            87552,
+            58368
+          ],
+          "common_plane_box": {
+            "x0": 189,
+            "y0": 125,
+            "x1": 195,
+            "y1": 131
+          },
+          "common_plane_post_trim_wh": [
+            6,
+            6
+          ],
+          "rank": 960,
+          "expected_admit_stock_extent_8": false,
+          "expected_admit_patched_extent_2": true,
+          "note": "Illustrative centered 1.8x ROI with effective q=568 and Q10 offset (87552, 58368): roundQ(11*568)=6; proves extent check runs on post-ROI common 384x256 plane."
+        }
+      ]
+    },
+    {
+      "id": "S2_eye_bank_dropout_brief_hold_and_recovery",
+      "title": "Single eye-bank brief dropout (1-3 frames) holds active side and recovers cleanly on both Z5II and Z8",
+      "plane": {
+        "width": 384,
+        "height": 256
+      },
+      "note": "HEAD.cx = 104 (exact midpoint of Left=80 and Right=128) ensures deterministic initial LEFT lock on both Z5II (0x401CC0D4..0x401CC1F8) and Z8 (stage2d_bh02d_z8.S L406-428); only the eye bank drops out while HEAD remains in bank 0.",
+      "steps": [
+        {
+          "frame_id": 1,
+          "timestamp_us": 1000000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Initial 2-eye frontal lock: Left (idx 1, bank 0, x=80), Right (idx 2, bank 1, x=128), Head (idx 0, x=104) -> active side LEFT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 2,
+          "timestamp_us": 1033333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Subcase A: Secondary eye bank 1 briefly drops out; only active Left eye (idx 1) present",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0
+          },
+          "invariants": [
+            "secondary == E7_AF_NO_INDEX",
+            "primary != secondary"
+          ]
+        },
+        {
+          "frame_id": 3,
+          "timestamp_us": 1066666,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Subcase B (guard 1/3): Primary eye bank 0 drops out (HEAD stays in bank 0); only opposite Right eye (idx 1) present -> suppress opposite hijack",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 1
+          }
+        },
+        {
+          "frame_id": 4,
+          "timestamp_us": 1100000,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Guard 2/3: Primary eye bank 0 still absent; hold active_side=LEFT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 2
+          }
+        },
+        {
+          "frame_id": 5,
+          "timestamp_us": 1133333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Guard 3/3: Final guard frame holds active_side=LEFT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 3
+          }
+        },
+        {
+          "frame_id": 6,
+          "timestamp_us": 1166666,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Recovery before 4th frame: Both eye banks return -> restores Left primary, Right secondary with zero flip",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 101,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 101,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "S3_single_eye_occlusion_4th_frame_flip_non_collision",
+      "title": "2-eye -> 1-eye occluded -> 3-frame guard -> 4th-frame side flip with secondary == E7_AF_NO_INDEX (AUTOlightup Z6III invariant)",
+      "plane": {
+        "width": 384,
+        "height": 256
+      },
+      "native_z5ii_r65_track_x_sequence": [
+        80,
+        80,
+        80,
+        80,
+        128,
+        129
+      ],
+      "steps": [
+        {
+          "frame_id": 1,
+          "timestamp_us": 2000000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Frontal 2-eye lock on Left (idx 1, x=80), Right (idx 2, x=128), Head (idx 0, x=104)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 2,
+          "timestamp_us": 2033333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Profile turn: Left occluded, Right surviving (guard 1/3)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 1
+          }
+        },
+        {
+          "frame_id": 3,
+          "timestamp_us": 2066666,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Guard 2/3",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 2
+          }
+        },
+        {
+          "frame_id": 4,
+          "timestamp_us": 2100000,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Guard 3/3",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 3
+          }
+        },
+        {
+          "frame_id": 5,
+          "timestamp_us": 2133333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "4th consecutive opposite frame -> release & flip active_side 1->2; secondary MUST be E7_AF_NO_INDEX (never collide onto surviving eye)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 2,
+            "opposite_count": 0
+          },
+          "invariants": [
+            "primary == 1",
+            "secondary == E7_AF_NO_INDEX",
+            "if primary != E7_AF_NO_INDEX then secondary != primary"
+          ]
+        },
+        {
+          "frame_id": 6,
+          "timestamp_us": 2166666,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Both eyes return (head shifts +1 px): stays committed on newly flipped Right side (no snap-back)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 201,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                105,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 55,
+                "y0": 78,
+                "x1": 155,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                81,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 75,
+                "y0": 114,
+                "x1": 87,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 201,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                129,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 123,
+                "y0": 114,
+                "x1": 135,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 2,
+            "secondary": 1
+          },
+          "expected_state": {
+            "active_side": 2,
+            "opposite_count": 0
+          },
+          "invariants": [
+            "primary != secondary"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S4_head_motion_compensated_fast_pan",
+      "title": "Fast same-direction head pan (+24 px/frame x 8, constant y) with single visible eye: 0 false holds",
+      "plane": {
+        "width": 384,
+        "height": 256
+      },
+      "formula": "U = E_new - (H_cur - H_ref); compare ||U - L_ref||^2 vs ||U - R_ref||^2",
+      "initial_2eye": {
+        "track_id": 301,
+        "head_cx": 100,
+        "head_cy": 128,
+        "head_w": 100,
+        "left_cx": 80,
+        "right_cx": 128,
+        "eye_cy": 120,
+        "active_side": 1
+      },
+      "trajectory_k_1_to_8": {
+        "head_cx_formula": "100 + 24 * k",
+        "head_cy": 128,
+        "surviving_eye_cx_formula": "80 + 24 * k",
+        "surviving_eye_cy": 120,
+        "expected_head_cx": [
+          124,
+          148,
+          172,
+          196,
+          220,
+          244,
+          268,
+          292
+        ],
+        "expected_primary_cx": [
+          104,
+          128,
+          152,
+          176,
+          200,
+          224,
+          248,
+          272
+        ]
+      },
+      "expected_false_holds": 0,
+      "expected_secondary_each_step": 65535,
+      "steps": [
+        {
+          "frame_id": 1,
+          "timestamp_us": 4000000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Initial 2-eye lock: Head x=100, Left x=80, Right x=128 -> active_side=LEFT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                100,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 50,
+                "y0": 78,
+                "x1": 150,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 75,
+                "y0": 115,
+                "x1": 85,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 123,
+                "y0": 115,
+                "x1": 133,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 2,
+          "timestamp_us": 4033333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 1/8: Head cx=124, surviving Left eye cx=104; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                124,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 78,
+                "x1": 174,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                104,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 99,
+                "y0": 115,
+                "x1": 109,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 3,
+          "timestamp_us": 4066666,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 2/8: Head cx=148, surviving Left eye cx=128; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                148,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 98,
+                "y0": 78,
+                "x1": 198,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                128,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 123,
+                "y0": 115,
+                "x1": 133,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 4,
+          "timestamp_us": 4099999,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 3/8: Head cx=172, surviving Left eye cx=152; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                172,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 78,
+                "x1": 222,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                152,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 147,
+                "y0": 115,
+                "x1": 157,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 5,
+          "timestamp_us": 4133332,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 4/8: Head cx=196, surviving Left eye cx=176; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                196,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 146,
+                "y0": 78,
+                "x1": 246,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                176,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 171,
+                "y0": 115,
+                "x1": 181,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 6,
+          "timestamp_us": 4166665,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 5/8: Head cx=220, surviving Left eye cx=200; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                220,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 170,
+                "y0": 78,
+                "x1": 270,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                200,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 195,
+                "y0": 115,
+                "x1": 205,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 7,
+          "timestamp_us": 4199998,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 6/8: Head cx=244, surviving Left eye cx=224; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                244,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 194,
+                "y0": 78,
+                "x1": 294,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                224,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 219,
+                "y0": 115,
+                "x1": 229,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 8,
+          "timestamp_us": 4233331,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 7/8: Head cx=268, surviving Left eye cx=248; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                268,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 218,
+                "y0": 78,
+                "x1": 318,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                248,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 243,
+                "y0": 115,
+                "x1": 253,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        },
+        {
+          "frame_id": 9,
+          "timestamp_us": 4266664,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Pan step 8/8: Head cx=292, surviving Left eye cx=272; motion-compensated U=(80,120) -> 0 false holds",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 301,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                292,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 242,
+                "y0": 78,
+                "x1": 342,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 301,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                272,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 267,
+                "y0": 115,
+                "x1": 277,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 0,
+            "paired": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S5_dominance_hysteresis_1p8x_400001us",
+      "title": "2-eye geometric dominance ratio > 1.8 strict and elapsed >= 400,001 us timer boundary",
+      "plane": {
+        "width": 384,
+        "height": 256
+      },
+      "initial_active_side": 1,
+      "note": "Pre-locked on LEFT (side=1); both eyes share y=120 and head_y=120, so common axis length |L_x - R_x| = 42 scales both dot products identically (factor 42 cancels in 5*dL vs 9*dR).",
+      "subcases": [
+        {
+          "name": "exact_1p8_ratio_does_not_start_timer",
+          "left_x": 80,
+          "right_x": 122,
+          "head_x": 107,
+          "axis_span": 42,
+          "dL_raw": 27,
+          "dR_raw": 15,
+          "dot_L": 1134,
+          "dot_R": 630,
+          "lhs_5_dot_L": 5670,
+          "rhs_9_dot_R": 5670,
+          "expected_timer_started": false,
+          "expected_active_side": 1,
+          "steps": [
+            {
+              "frame_id": 1,
+              "timestamp_us": 5000000,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "Initial 2-eye pre-lock on LEFT (head_x=100, L=80, R=122)",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 501,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 50,
+                    "y0": 80,
+                    "x1": 150,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": false
+              }
+            },
+            {
+              "frame_id": 2,
+              "timestamp_us": 5033333,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "Exact 1.8x boundary (head_x=107, 5*dot_L == 9*dot_R == 5670): must NOT start timer",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 501,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    107,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 57,
+                    "y0": 80,
+                    "x1": 157,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": false
+              }
+            },
+            {
+              "frame_id": 3,
+              "timestamp_us": 5500000,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "After +466,667 us at exact 1.8x: timer still inactive, remains LEFT",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 501,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    107,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 57,
+                    "y0": 80,
+                    "x1": 157,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 501,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "above_1p8_ratio_boundary_timestamps",
+          "left_x": 80,
+          "right_x": 122,
+          "head_x": 108,
+          "axis_span": 42,
+          "dL_raw": 28,
+          "dR_raw": 14,
+          "dot_L": 1176,
+          "dot_R": 588,
+          "lhs_5_dot_L": 5880,
+          "rhs_9_dot_R": 5292,
+          "timestamps_us": [
+            {
+              "elapsed_us": 0,
+              "expected_active_side": 1,
+              "note": "starts dominance timer"
+            },
+            {
+              "elapsed_us": 399999,
+              "expected_active_side": 1
+            },
+            {
+              "elapsed_us": 400000,
+              "expected_active_side": 1
+            },
+            {
+              "elapsed_us": 400001,
+              "expected_active_side": 2,
+              "note": "flips at >= 400,001 us (0x61a81) on both Z5II 0x401CC130..0x401CC1E4 and Z8 L430-495"
+            }
+          ],
+          "steps": [
+            {
+              "frame_id": 1,
+              "timestamp_us": 6000000,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "Initial 2-eye pre-lock on LEFT (head_x=100, L=80, R=122)",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 502,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 50,
+                    "y0": 80,
+                    "x1": 150,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": false
+              }
+            },
+            {
+              "frame_id": 2,
+              "timestamp_us": 6033333,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "Above 1.8x (head_x=108, 5*dot_L=5880 > 9*dot_R=5292): elapsed=0 starts timer",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 502,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    108,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 58,
+                    "y0": 80,
+                    "x1": 158,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": true
+              }
+            },
+            {
+              "frame_id": 3,
+              "timestamp_us": 6433332,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "elapsed=399,999 us: still holds LEFT",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 502,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    108,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 58,
+                    "y0": 80,
+                    "x1": 158,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": true
+              }
+            },
+            {
+              "frame_id": 4,
+              "timestamp_us": 6433333,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "elapsed=400,000 us: still holds LEFT",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 502,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    108,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 58,
+                    "y0": 80,
+                    "x1": 158,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 2
+              },
+              "expected_state": {
+                "active_side": 1,
+                "timing": true
+              }
+            },
+            {
+              "frame_id": 5,
+              "timestamp_us": 6433334,
+              "default_index": 1,
+              "keep_mask": 7,
+              "description": "elapsed=400,001 us (>= 0x61a81): flips active_side 1->2 and stops timer",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 502,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    108,
+                    120,
+                    100,
+                    80
+                  ],
+                  "box": {
+                    "x0": 58,
+                    "y0": 80,
+                    "x1": 158,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                },
+                {
+                  "idx": 2,
+                  "track_id": 502,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 1,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 955,
+                  "cxcywh": [
+                    122,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 117,
+                    "y0": 115,
+                    "x1": 127,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 2,
+                "secondary": 1
+              },
+              "expected_state": {
+                "active_side": 2,
+                "timing": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S6_fallback_distance_64d2_le_25w2",
+      "title": "Fallback distance gate when reference head center is invalid (64*d^2 <= 25*W_head^2)",
+      "trigger_condition": "Reference head center invalid (stationary valid head center still runs head-motion compensation with dH=0; Z5II 0x401CC86C..0x401CC878 also triggers fallback if reference left/right eye XY coincide, Z8 L571-612 does not).",
+      "fixture": {
+        "old_active_eye_x": 80,
+        "new_eye_x": 120,
+        "same_y": 120,
+        "initial_opposite_count": 0
+      },
+      "formula": "64 * d^2 <= 25 * W_head^2",
+      "subcases": [
+        {
+          "d": 40,
+          "W_head": 64,
+          "lhs_64d2": 102400,
+          "rhs_25w2": 102400,
+          "expected_decision": "ACCEPT_SAME_SIDE",
+          "expected_opposite_count": 0,
+          "steps": [
+            {
+              "frame_id": 1,
+              "timestamp_us": 7000000,
+              "default_index": 1,
+              "keep_mask": 3,
+              "description": "Single-eye bootstrap (unpaired, head W=64, eye x=80 -> active_side=LEFT)",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 601,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    64,
+                    80
+                  ],
+                  "box": {
+                    "x0": 68,
+                    "y0": 80,
+                    "x1": 132,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 601,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 65535
+              },
+              "expected_state": {
+                "active_side": 1,
+                "opposite_count": 0,
+                "paired": false
+              }
+            },
+            {
+              "frame_id": 2,
+              "timestamp_us": 7033333,
+              "default_index": 1,
+              "keep_mask": 3,
+              "description": "Single-eye jump d=40 with W_head=64: 64*40^2=102400 <= 25*64^2=102400 -> ACCEPT_SAME_SIDE",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 601,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    64,
+                    80
+                  ],
+                  "box": {
+                    "x0": 68,
+                    "y0": 80,
+                    "x1": 132,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 601,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    120,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 115,
+                    "y0": 115,
+                    "x1": 125,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 65535
+              },
+              "expected_state": {
+                "active_side": 1,
+                "opposite_count": 0,
+                "paired": false
+              }
+            }
+          ]
+        },
+        {
+          "d": 40,
+          "W_head": 63,
+          "lhs_64d2": 102400,
+          "rhs_25w2": 99225,
+          "expected_decision": "OPPOSITE_GUARD",
+          "expected_opposite_count": 1,
+          "steps": [
+            {
+              "frame_id": 1,
+              "timestamp_us": 7100000,
+              "default_index": 1,
+              "keep_mask": 3,
+              "description": "Single-eye bootstrap (unpaired, head W=63, eye x=80 -> active_side=LEFT)",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 602,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    63,
+                    80
+                  ],
+                  "box": {
+                    "x0": 69,
+                    "y0": 80,
+                    "x1": 132,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 602,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    80,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 75,
+                    "y0": 115,
+                    "x1": 85,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 1,
+                "secondary": 65535
+              },
+              "expected_state": {
+                "active_side": 1,
+                "opposite_count": 0,
+                "paired": false
+              }
+            },
+            {
+              "frame_id": 2,
+              "timestamp_us": 7133333,
+              "default_index": 1,
+              "keep_mask": 3,
+              "description": "Single-eye jump d=40 with W_head=63: 64*40^2=102400 > 25*63^2=99225 -> OPPOSITE_GUARD",
+              "candidates": [
+                {
+                  "idx": 0,
+                  "track_id": 602,
+                  "part": 1,
+                  "eye_side": 0,
+                  "parent_index": 255,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 980,
+                  "cxcywh": [
+                    100,
+                    120,
+                    63,
+                    80
+                  ],
+                  "box": {
+                    "x0": 69,
+                    "y0": 80,
+                    "x1": 132,
+                    "y1": 160
+                  }
+                },
+                {
+                  "idx": 1,
+                  "track_id": 602,
+                  "part": 2,
+                  "eye_side": 0,
+                  "parent_index": 0,
+                  "bank": 0,
+                  "head": 0,
+                  "flags": 0,
+                  "score": 960,
+                  "cxcywh": [
+                    120,
+                    120,
+                    10,
+                    10
+                  ],
+                  "box": {
+                    "x0": 115,
+                    "y0": 115,
+                    "x1": 125,
+                    "y1": 125
+                  }
+                }
+              ],
+              "expected_pick": {
+                "primary": 65535,
+                "secondary": 65535
+              },
+              "expected_state": {
+                "active_side": 1,
+                "opposite_count": 1,
+                "paired": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S7_manual_lock_next_prev_override_and_cancel",
+      "title": "Manual eye lock (E7_AF_NEXT_EYE / E7_AF_PREV_EYE) survives 4-frame occlusion and snaps back until E7_AF_CANCEL",
+      "steps": [
+        {
+          "step": 1,
+          "event": "initial_2eye_frontal",
+          "expected_active_side": 1,
+          "expected_manual_side": 0
+        },
+        {
+          "step": 2,
+          "event": "E7_AF_NEXT_EYE_then_2eye_confirm",
+          "expected_active_side": 2,
+          "expected_manual_side": 2
+        },
+        {
+          "step": 3,
+          "event": "3_frames_only_left_eye_guard",
+          "expected_opposite_counts": [
+            1,
+            2,
+            3
+          ],
+          "expected_manual_side": 2,
+          "expected_secondary": 65535
+        },
+        {
+          "step": 4,
+          "event": "4th_frame_only_left_eye_release",
+          "expected_surviving_eye_admitted": true,
+          "expected_manual_side_preserved": 2,
+          "expected_secondary": 65535
+        },
+        {
+          "step": 5,
+          "event": "2_eyes_return",
+          "expected_active_side": 2,
+          "expected_manual_side": 2,
+          "note": "Manual lock overrides 4th-frame single-eye release and restores RIGHT"
+        },
+        {
+          "step": 6,
+          "event": "E7_AF_PREV_EYE_then_2eye_confirm",
+          "expected_active_side": 1,
+          "expected_manual_side": 1,
+          "note": "Immediate manual switch back to LEFT"
+        },
+        {
+          "step": 7,
+          "event": "E7_AF_CANCEL_then_next_selection",
+          "expected_manual_side": 0,
+          "note": "Next selection clears manual lock and returns cleanly to automatic mode"
+        }
+      ],
+      "frames": [
+        {
+          "frame_id": 1,
+          "timestamp_us": 8000000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Initial 2-eye frontal lock on LEFT, manual_side=0",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "manual_side": 0,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 2,
+          "timestamp_us": 8033333,
+          "default_index": 1,
+          "keep_mask": 7,
+          "input_before": {
+            "action": 2,
+            "name": "E7_AF_NEXT_EYE"
+          },
+          "description": "Manual E7_AF_NEXT_EYE -> confirms RIGHT primary, manual_side=2",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 2,
+            "secondary": 1
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 2,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 3,
+          "timestamp_us": 8066666,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Only Left eye visible: guard 1/3 holds manual RIGHT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 2,
+            "opposite_count": 1
+          }
+        },
+        {
+          "frame_id": 4,
+          "timestamp_us": 8100000,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Only Left eye visible: guard 2/3 holds manual RIGHT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 2,
+            "opposite_count": 2
+          }
+        },
+        {
+          "frame_id": 5,
+          "timestamp_us": 8133333,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "Only Left eye visible: guard 3/3 holds manual RIGHT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 2,
+            "opposite_count": 3
+          }
+        },
+        {
+          "frame_id": 6,
+          "timestamp_us": 8166666,
+          "default_index": 1,
+          "keep_mask": 3,
+          "description": "4th frame only Left eye: admits surviving eye while preserving manual_side=2",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "manual_side": 2,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 7,
+          "timestamp_us": 8200000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Both eyes return: manual lock overrides single-eye release and snaps back to RIGHT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 2,
+            "secondary": 1
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 2,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 8,
+          "timestamp_us": 8233333,
+          "default_index": 1,
+          "keep_mask": 7,
+          "input_before": {
+            "action": 1,
+            "name": "E7_AF_PREV_EYE"
+          },
+          "description": "Manual E7_AF_PREV_EYE -> immediate switch to LEFT, manual_side=1",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "manual_side": 1,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 9,
+          "timestamp_us": 8266666,
+          "default_index": 1,
+          "keep_mask": 7,
+          "input_before": {
+            "action": 3,
+            "name": "E7_AF_CANCEL"
+          },
+          "description": "E7_AF_CANCEL clears manual_side to 0 while keeping active_side=LEFT",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                104,
+                128,
+                100,
+                100
+              ],
+              "box": {
+                "x0": 54,
+                "y0": 78,
+                "x1": 154,
+                "y1": 178
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 74,
+                "y0": 114,
+                "x1": 86,
+                "y1": 126
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                128,
+                120,
+                12,
+                12
+              ],
+              "box": {
+                "x0": 122,
+                "y0": 114,
+                "x1": 134,
+                "y1": 126
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "manual_side": 0,
+            "opposite_count": 0
+          }
+        },
+        {
+          "frame_id": 10,
+          "timestamp_us": 8300000,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "Post-cancel automatic dominance starts timer when right eye dominates (>1.8x)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                116,
+                120,
+                100,
+                80
+              ],
+              "box": {
+                "x0": 66,
+                "y0": 80,
+                "x1": 166,
+                "y1": 160
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 75,
+                "y0": 115,
+                "x1": 85,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                122,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 117,
+                "y0": 115,
+                "x1": 127,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "expected_state": {
+            "active_side": 1,
+            "manual_side": 0,
+            "timing": true
+          }
+        },
+        {
+          "frame_id": 11,
+          "timestamp_us": 8700001,
+          "default_index": 1,
+          "keep_mask": 7,
+          "description": "After +400,001 us, automatic dominance flips LEFT->RIGHT (proves manual lock cleared)",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 701,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                116,
+                120,
+                100,
+                80
+              ],
+              "box": {
+                "x0": 66,
+                "y0": 80,
+                "x1": 166,
+                "y1": 160
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 75,
+                "y0": 115,
+                "x1": 85,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 701,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                122,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 117,
+                "y0": 115,
+                "x1": 127,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 2,
+            "secondary": 1
+          },
+          "expected_state": {
+            "active_side": 2,
+            "manual_side": 0,
+            "timing": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S8_multi_head_parent_isolation",
+      "title": "Two heads in same frame: primary/secondary never cross parent_index and single-eye guard stays scoped to locked Head 0",
+      "steps": [
+        {
+          "frame_id": 1,
+          "timestamp_us": 3000000,
+          "default_index": 1,
+          "keep_mask": 63,
+          "description": "Two heads visible; lock onto Head 0 (idx 0, x=96) with Left (idx 1, x=80) and Right (idx 2, x=112); Head 3 (idx 3, x=280) with eyes idx 4, 5 stays intact",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 401,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                96,
+                128,
+                80,
+                80
+              ],
+              "box": {
+                "x0": 56,
+                "y0": 88,
+                "x1": 136,
+                "y1": 168
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 401,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 960,
+              "cxcywh": [
+                80,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 75,
+                "y0": 115,
+                "x1": 85,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 401,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                112,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 107,
+                "y0": 115,
+                "x1": 117,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 3,
+              "track_id": 402,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 1,
+              "flags": 0,
+              "score": 975,
+              "cxcywh": [
+                280,
+                128,
+                80,
+                80
+              ],
+              "box": {
+                "x0": 240,
+                "y0": 88,
+                "x1": 320,
+                "y1": 168
+              }
+            },
+            {
+              "idx": 4,
+              "track_id": 402,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 3,
+              "bank": 0,
+              "head": 1,
+              "flags": 0,
+              "score": 958,
+              "cxcywh": [
+                264,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 259,
+                "y0": 115,
+                "x1": 269,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 5,
+              "track_id": 402,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 3,
+              "bank": 1,
+              "head": 1,
+              "flags": 0,
+              "score": 952,
+              "cxcywh": [
+                296,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 291,
+                "y0": 115,
+                "x1": 301,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 1,
+            "secondary": 2
+          },
+          "invariants": [
+            "primary.parent_index == secondary.parent_index == 0",
+            "Head 3 (idx 3) and its eyes (idx 4, 5) remain untouched in keep_mask"
+          ]
+        },
+        {
+          "frame_id": 2,
+          "timestamp_us": 3033333,
+          "default_index": 1,
+          "keep_mask": 31,
+          "description": "Head 0's Left eye is occluded (candidate list re-indexed: Head 0's Right eye is idx 1; Head 3 is idx 2 with eyes idx 3, 4) -> guard suppresses ONLY Head 0's opposite eye idx 1; Head 3's eyes idx 3, 4 remain untouched and never pair with Head 0",
+          "candidates": [
+            {
+              "idx": 0,
+              "track_id": 401,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 0,
+              "flags": 0,
+              "score": 980,
+              "cxcywh": [
+                96,
+                128,
+                80,
+                80
+              ],
+              "box": {
+                "x0": 56,
+                "y0": 88,
+                "x1": 136,
+                "y1": 168
+              }
+            },
+            {
+              "idx": 1,
+              "track_id": 401,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 0,
+              "bank": 1,
+              "head": 0,
+              "flags": 0,
+              "score": 955,
+              "cxcywh": [
+                112,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 107,
+                "y0": 115,
+                "x1": 117,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 2,
+              "track_id": 402,
+              "part": 1,
+              "eye_side": 0,
+              "parent_index": 255,
+              "bank": 0,
+              "head": 1,
+              "flags": 0,
+              "score": 975,
+              "cxcywh": [
+                280,
+                128,
+                80,
+                80
+              ],
+              "box": {
+                "x0": 240,
+                "y0": 88,
+                "x1": 320,
+                "y1": 168
+              }
+            },
+            {
+              "idx": 3,
+              "track_id": 402,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 2,
+              "bank": 0,
+              "head": 1,
+              "flags": 0,
+              "score": 958,
+              "cxcywh": [
+                264,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 259,
+                "y0": 115,
+                "x1": 269,
+                "y1": 125
+              }
+            },
+            {
+              "idx": 4,
+              "track_id": 402,
+              "part": 2,
+              "eye_side": 0,
+              "parent_index": 2,
+              "bank": 1,
+              "head": 1,
+              "flags": 0,
+              "score": 952,
+              "cxcywh": [
+                296,
+                120,
+                10,
+                10
+              ],
+              "box": {
+                "x0": 291,
+                "y0": 115,
+                "x1": 301,
+                "y1": 125
+              }
+            }
+          ],
+          "expected_pick": {
+            "primary": 65535,
+            "secondary": 65535
+          },
+          "expected_pick_if_head_fallback": {
+            "primary": 0,
+            "secondary": 65535
+          },
+          "expected_state": {
+            "active_side": 1,
+            "opposite_count": 1
+          },
+          "invariants": [
+            "primary NOT IN {3, 4} and secondary NOT IN {3, 4} (never cross parent_index)",
+            "Head 3 eyes (idx 3, 4) keep bits remain set (suppression scoped to Head 0 only)"
+          ]
+        }
+      ]
+    }
+  ]
+}

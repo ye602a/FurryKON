@@ -56,6 +56,7 @@ from z8 import build_z8_zplugin as z8_builder  # noqa: E402
 
 from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
 from pcnnp_tools.expeed7_probe import EXPEED7_NOR_PROFILES, probe  # noqa: E402
+from pcnnp_tools.subject_pack import export_subject_pack  # noqa: E402
 
 GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
@@ -691,6 +692,21 @@ def cmd_build_z8_plugin(args: argparse.Namespace) -> None:
         print("       UI Note: Slot 754 keeps the stock Airplane or third-party label and icon.")
 
 
+def cmd_export_subject_pack(args: argparse.Namespace) -> None:
+    npz_path = args.weights.resolve() if args.weights else MODEL_WEIGHTS_MAP[args.model_version]
+    revision = args.revision or ("V4.1" if args.model_version == "v4.1" else "V3.3C")
+    summary = export_subject_pack(
+        out_dir=args.out.resolve(),
+        npz_path=npz_path,
+        curves_path=CURVES_JSON,
+        icons_dir=args.icons_dir.resolve(),
+        revision=revision,
+        source_commit=args.source_commit,
+        emit_zsp2=args.emit_zsp2,
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -770,6 +786,19 @@ def main(argv=None) -> None:
     p_sd.add_argument("--req", choices=("auto", "1", "2", "3"), action=z5ii_builder.StoreOnce, default=None, help="Z5II.REQ byte: auto (default: 1 for allowlisted, 3 for custom same-skeleton), 1, 2 (forced write), or 3 (custom)")
     p_sd.add_argument("--out-dir", type=pathlib.Path, action=z5ii_builder.StoreOnce, required=True, help="External staging directory or exFAT SD card root (must be outside this repository)")
     p_sd.set_defaults(func=cmd_prepare_z5ii_sd)
+
+    p_exp = sub.add_parser(
+        "export-subject-pack",
+        help="Export a zero-firmware clean-room EXPEED 7 Subject Package RFC v0.2 pack (ye602a.furrykon)",
+    )
+    p_exp.add_argument("--model-version", choices=("v3.3c", "v4.1"), default="v3.3c", help="Bundled model revision (default: v3.3c for real-shot baseline; v4.1 for WiSE-FT a55)")
+    p_exp.add_argument("--weights", type=pathlib.Path, default=None, help="Optional custom clean-room PCNNP 754 FP16 .npz (overrides --model-version)")
+    p_exp.add_argument("--revision", default=None, help="Revision string for SOURCE.JSON (default: V3.3C or V4.1)")
+    p_exp.add_argument("--source-commit", default="69ed893", help="Upstream FurryKON commit SHA recorded in SOURCE.JSON")
+    p_exp.add_argument("--icons-dir", type=pathlib.Path, default=DEFAULT_ICONS_DIR, help="Native 4-PNG icons directory")
+    p_exp.add_argument("--emit-zsp2", action="store_true", help="Also emit a zero-firmware 1,506,592 B ZSP2 v2 file (S01.ZSP)")
+    p_exp.add_argument("--out", type=pathlib.Path, required=True, help="Output directory (e.g., build/subject_pack/ye602a.furrykon)")
+    p_exp.set_defaults(func=cmd_export_subject_pack)
 
     args = ap.parse_args(argv)
     if args.cmd == "build-z5ii" and args.profile is None:
