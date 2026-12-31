@@ -1,3 +1,6 @@
+> [!WARNING]
+> **当前分支 `exp/furrykon-744-zerohook-preview`**：包含面向全系 EXPEED 7 纯权重加载器（`z52-fxcore` / `z8-extended` / `zf-mods` / `z502`）的 **零固件钩子 `FurryKON-744 v2`（Birds 槽位）实验预览权重与本地一键合成器**。仅通过 EXPEED 7 OpenCL 硬件位精确离线仿真，尚未上实体相机实拍——详情与一键命令请先阅读 **[README_744_PREVIEW.md](README_744_PREVIEW.md)**。
+
 <p align="center">
   <img src="docs/assets/furrykon_hero_banner.png" alt="FurryKON — EXPEED 7 In-Camera Fursuit Subject & Eye-AF" width="100%" />
 </p>

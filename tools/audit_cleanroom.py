@@ -40,6 +40,8 @@ EXPECTED_CLEANROOM_SHA256 = {
     "model/weights/furrykon_754_v4_1_weights_fp16.npz": "7522e4dc2c767ed17edfb916ff06500e9978de87c27f3e35df58a55c5d0d9bd7",
     "model/weights/furrykon_754_v3_3c_weights_fp16.npz": "9969f802b70f797db61fadf1aaa467da5b5659d868c6a740b9f3590dbd2846ba",
     "model/weights/furrykon_754_v3_3c_designB_curves.json": "364788fbe86fc7e02cc0408900295df8ea394f2b50c76e83d344d8a5d636a9f9",
+    "model/weights/furrykon_744_v2_swa_hbal_weights_fp16.npz": "044db71a5ac51571913e22f1d6b21c166a775ee0d1ab274a9c100d069c6a160b",
+    "model/weights/furrykon_744_v2_swa_cal_weights_fp16.npz": "8e702e54c7ca5f7d1931ba0f3ff98bb3a5ebc190d2e11ca0cd847aec577168b5",
     "experimental/dual_expeed6/weights/b2_purefix_v32_color_int8.npz": "816f8a02a59131888f6fcce4e0e0c7bc645ba67b55911da032578a75767c1849",
     "experimental/dual_expeed6/weights/b2_purefix_v32_color_spec.json": "b0935a1aeeee1722716e3bc9982e6955e92278b38667931d72f95bd66b23b556",
     "experimental/dual_expeed6/weights/g4_v32_z7ii_gray_int8.npz": "56a9be0d6792bb2178d1845ecfe9f9b994c9c6918d107d6652ea4adac46e220a",

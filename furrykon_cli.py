@@ -57,6 +57,14 @@ from z8 import build_z8_zplugin as z8_builder  # noqa: E402
 from pcnnp_tools.outputs import OutputBatch, check_outputs  # noqa: E402
 from pcnnp_tools.expeed7_probe import EXPEED7_NOR_PROFILES, probe  # noqa: E402
 from pcnnp_tools.subject_pack import export_subject_pack  # noqa: E402
+from pcnnp_tools.pack_744 import build_744_z8m1, export_744_subject_pack  # noqa: E402
+
+WEIGHTS_744_HBAL_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_744_v2_swa_hbal_weights_fp16.npz"
+WEIGHTS_744_CAL_NPZ = REPO_ROOT / "model" / "weights" / "furrykon_744_v2_swa_cal_weights_fp16.npz"
+MODEL_744_WEIGHTS_MAP = {
+    "hbal": WEIGHTS_744_HBAL_NPZ,
+    "cal": WEIGHTS_744_CAL_NPZ,
+}
 
 GOLDEN_FULL_EG_SHA256, GOLDEN_FULL_PLUGIN_SHA256 = z5ii_builder.RELEASE_DIGESTS["z5ii-full"]
 
@@ -707,6 +715,43 @@ def cmd_export_subject_pack(args: argparse.Namespace) -> None:
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 
+def cmd_build_744_model(args: argparse.Namespace) -> None:
+    out_path = args.out.resolve()
+    try:
+        out_path.relative_to(REPO_ROOT.resolve())
+        inside_repo = True
+    except ValueError:
+        inside_repo = False
+    if inside_repo:
+        try:
+            out_path.relative_to((REPO_ROOT / "build").resolve())
+        except ValueError:
+            raise SystemExit(
+                "REFUSED: --out must point outside the tracked repository tree (or inside ignored build/)."
+            )
+    npz_path = args.weights.resolve() if args.weights else MODEL_744_WEIGHTS_MAP[args.variant]
+    summary = build_744_z8m1(
+        npz_path=npz_path,
+        stock_source=args.stock.resolve(),
+        out_path=out_path,
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+def cmd_export_744_pack(args: argparse.Namespace) -> None:
+    npz_path = args.weights.resolve() if args.weights else MODEL_744_WEIGHTS_MAP[args.variant]
+    revision = args.revision or ("744-V2-SWA-HBAL" if args.variant == "hbal" else "744-V2-SWA-CAL")
+    summary = export_744_subject_pack(
+        out_dir=args.out.resolve(),
+        npz_path=npz_path,
+        icons_dir=args.icons_dir.resolve(),
+        revision=revision,
+        source_commit=args.source_commit,
+        emit_zsp2=args.emit_zsp2,
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -799,6 +844,29 @@ def main(argv=None) -> None:
     p_exp.add_argument("--emit-zsp2", action="store_true", help="Also emit a zero-firmware 1,506,592 B ZSP2 v2 file (S01.ZSP)")
     p_exp.add_argument("--out", type=pathlib.Path, required=True, help="Output directory (e.g., build/subject_pack/ye602a.furrykon)")
     p_exp.set_defaults(func=cmd_export_subject_pack)
+
+    p_744 = sub.add_parser(
+        "build-744-model",
+        help="Experimental (Zero-Hook Birds 744): Assemble 1,543,790 B Z8M1 PCNNP 744 binary locally from your own stock firmware/pcnnp_744",
+    )
+    p_744.add_argument("--variant", choices=("hbal", "cal"), default="hbal", help="744 v2 variant: hbal (balanced default) or cal (max eye recall)")
+    p_744.add_argument("--weights", type=pathlib.Path, default=None, help="Optional custom clean-room PCNNP 744 FP16 .npz")
+    p_744.add_argument("--stock", type=pathlib.Path, required=True, help="User-supplied stock pcnnp_744_birds.bin or uncompressed EXPEED 7 firmware dump (Z5II P0/EG, Z8 MAIN, etc.)")
+    p_744.add_argument("--out", type=pathlib.Path, required=True, help="Output Z8M1 path outside this repository (e.g., build/PCNNP744_FURRYKON_HBAL.BIN)")
+    p_744.set_defaults(func=cmd_build_744_model)
+
+    p_744p = sub.add_parser(
+        "export-744-pack",
+        help="Experimental (Zero-Hook Birds 744): Export zero-firmware RFC v0.2 pcnnp744-v1 subject pack",
+    )
+    p_744p.add_argument("--variant", choices=("hbal", "cal"), default="hbal", help="744 v2 variant: hbal (balanced default) or cal (max eye recall)")
+    p_744p.add_argument("--weights", type=pathlib.Path, default=None, help="Optional custom clean-room PCNNP 744 FP16 .npz")
+    p_744p.add_argument("--revision", default=None, help="Revision string for SOURCE.JSON")
+    p_744p.add_argument("--source-commit", default="exp/furrykon-744-zerohook-preview", help="Source reference recorded in SOURCE.JSON")
+    p_744p.add_argument("--icons-dir", type=pathlib.Path, default=DEFAULT_ICONS_DIR, help="Native 4-PNG icons directory")
+    p_744p.add_argument("--emit-zsp2", action="store_true", help="Also emit zero-firmware 1,509,696 B ZSP2 v2 file (S01.ZSP)")
+    p_744p.add_argument("--out", type=pathlib.Path, required=True, help="Output directory (e.g., build/subject_pack/pcnnp744-v1)")
+    p_744p.set_defaults(func=cmd_export_744_pack)
 
     args = ap.parse_args(argv)
     if args.cmd == "build-z5ii" and args.profile is None:
